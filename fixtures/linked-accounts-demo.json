@@ -1,0 +1,344 @@
+{
+  "extraction": [
+    {
+      "candidate_id": "demo-root",
+      "version": "relations-v13",
+      "mode": "rules",
+      "status": "SUCCESS",
+      "observed_at": "2026-11-28T17:47:50Z",
+      "input_sha256": "1eacf14e9bf4792dc7db5a73b34c900abe3ef09a49384c9b4b2e1c249f88ce5e",
+      "duration_ms": 0,
+      "accepted": 0,
+      "rejected": 0,
+      "notes": [
+        "No subject-bound relationship extracted. Missing fields do not establish absence; aliases and unstructured tables may require review."
+      ]
+    },
+    {
+      "candidate_id": "demo-instagram",
+      "version": "relations-v13",
+      "mode": "rules",
+      "status": "SUCCESS",
+      "observed_at": "2026-11-28T17:47:50Z",
+      "input_sha256": "39d3033032e25a0501cec2afca0438085b28a8987b96a2f0ecf2a6394c1b04c4",
+      "duration_ms": 0,
+      "accepted": 0,
+      "rejected": 0,
+      "notes": [
+        "No subject-bound relationship extracted. Missing fields do not establish absence; aliases and unstructured tables may require review."
+      ]
+    },
+    {
+      "candidate_id": "demo-github",
+      "version": "relations-v13",
+      "mode": "rules",
+      "status": "SUCCESS",
+      "observed_at": "2026-11-28T17:47:50Z",
+      "input_sha256": "2cedc316742371d872c81ea6adb08ddc8ea8117cc75174ea9d9fae9aad7567ce",
+      "duration_ms": 0,
+      "accepted": 0,
+      "rejected": 0,
+      "notes": [
+        "No subject-bound relationship extracted. Missing fields do not establish absence; aliases and unstructured tables may require review."
+      ]
+    }
+  ],
+  "search": {
+    "organizations": [
+      "Orbit Labs"
+    ],
+    "discover_accounts": true,
+    "research": [
+      {
+        "action": "follow_link",
+        "from_url": "https://mira.example/",
+        "url": "https://www.instagram.com/pmiyc_demo_mira_7421",
+        "reason": "explicit public account self-link; ownership unverified",
+        "status": "SUCCESS",
+        "requests": 1
+      },
+      {
+        "action": "follow_link",
+        "from_url": "https://mira.example/",
+        "url": "https://github.com/pmiyc-demo-mira-7421",
+        "reason": "explicit public account self-link; ownership unverified",
+        "status": "SUCCESS",
+        "requests": 1
+      }
+    ],
+    "provider": "web",
+    "url": "https://mira.example/",
+    "id": "search-4f96e5468cf1a376",
+    "started_at": "2026-11-28T17:47:50Z",
+    "updated_at": "2026-11-28T17:47:50Z",
+    "name": "Mira Example",
+    "attempts": 1,
+    "requests_used": 3,
+    "status": "REVIEW_REQUIRED",
+    "scope": "Authored synthetic review fixture; no URL was fetched. Account URLs and source statements are illustrative and do not assert actual account existence or ownership.",
+    "config_json": "{\"searxng_url\":\"http://127.0.0.1:8888\",\"version\":\"github_experimental_v1\",\"candidate_limit\":5,\"request_budget\":20,\"max_attempts\":3,\"timeout_seconds\":15,\"session_timeout_seconds\":90,\"name_confidence\":0.3,\"username_confidence\":0.6,\"attribute_boost\":0.15,\"evidence_confidence\":1,\"discoverability\":0.5}",
+    "events": [
+      {
+        "at": "2026-11-28T17:47:50Z",
+        "operation": "synthetic:root",
+        "status": "SUCCESS",
+        "detail": "Authored synthetic fixture; no URL fetched"
+      },
+      {
+        "at": "2026-11-28T17:47:50Z",
+        "operation": "synthetic:instagram",
+        "status": "SUCCESS",
+        "detail": "Authored synthetic fixture; no URL fetched"
+      },
+      {
+        "at": "2026-11-28T17:47:50Z",
+        "operation": "synthetic:github",
+        "status": "SUCCESS",
+        "detail": "Authored synthetic fixture; no URL fetched"
+      }
+    ]
+  },
+  "schema_version": "1",
+  "target": {
+    "id": "search-4f96e5468cf1a376",
+    "name": "Mira Example"
+  },
+  "candidates": [
+    {
+      "discovery_basis": "synthetic public profile fixture; identity unverified",
+      "label": "Mira Example — synthetic demo",
+      "requires_review": true,
+      "profile_url": "https://mira.example/",
+      "display_name": "Mira Example",
+      "company_status": "no_employment_claim",
+      "id": "demo-root",
+      "matches": [
+        "Exact normalized public display name"
+      ],
+      "contradictions": [],
+      "missing": [
+        "Extraction: no unambiguous current or headline relationship; inspect history and proposals",
+        "No operator company clue",
+        "No operator location clue"
+      ],
+      "confidence": 0.3,
+      "decision": "PENDING"
+    },
+    {
+      "discovery_basis": "explicit public account self-link; ownership unverified",
+      "linked_from": "https://mira.example/",
+      "label": "Mira Example (@pmiyc_demo_mira_7421)",
+      "requires_review": true,
+      "profile_url": "https://www.instagram.com/pmiyc_demo_mira_7421",
+      "username": "pmiyc_demo_mira_7421",
+      "display_name": "Mira Example",
+      "company_status": "no_employment_claim",
+      "id": "demo-instagram",
+      "matches": [
+        "Exact normalized public display name"
+      ],
+      "contradictions": [],
+      "missing": [
+        "Extraction: no unambiguous current or headline relationship; inspect history and proposals",
+        "No operator company clue",
+        "No operator location clue"
+      ],
+      "confidence": 0.3,
+      "decision": "PENDING"
+    },
+    {
+      "discovery_basis": "explicit public account self-link; ownership unverified",
+      "linked_from": "https://mira.example/",
+      "label": "Mira Example — GitHub synthetic demo",
+      "requires_review": true,
+      "profile_url": "https://github.com/pmiyc-demo-mira-7421",
+      "username": "pmiyc-demo-mira-7421",
+      "display_name": "Mira Example",
+      "company_status": "no_employment_claim",
+      "id": "demo-github",
+      "matches": [
+        "Exact normalized public display name"
+      ],
+      "contradictions": [],
+      "missing": [
+        "Extraction: no unambiguous current or headline relationship; inspect history and proposals",
+        "No operator company clue",
+        "No operator location clue"
+      ],
+      "confidence": 0.3,
+      "decision": "PENDING"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "demo-root-name",
+      "candidate_id": "demo-root",
+      "type": "name",
+      "value": "Mira Example",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "response_sha256": "5b4bc4b365121be54b8422dca4c4228ebce6eb997fada87d684b56596d974e6b",
+          "rule": "synthetic-public-links-v1",
+          "url": "https://mira.example/",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    },
+    {
+      "id": "demo-root-page_title",
+      "candidate_id": "demo-root",
+      "type": "page_title",
+      "value": "Mira Example — synthetic demo",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "response_sha256": "5b4bc4b365121be54b8422dca4c4228ebce6eb997fada87d684b56596d974e6b",
+          "rule": "synthetic-public-links-v1",
+          "url": "https://mira.example/",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    },
+    {
+      "id": "demo-root-profile_links",
+      "candidate_id": "demo-root",
+      "type": "profile_links",
+      "value": "[{\"reason\":\"explicit public account self-link; ownership unverified\",\"url\":\"https://www.instagram.com/pmiyc_demo_mira_7421\"},{\"reason\":\"explicit public account self-link; ownership unverified\",\"url\":\"https://github.com/pmiyc-demo-mira-7421\"}]",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "response_sha256": "5b4bc4b365121be54b8422dca4c4228ebce6eb997fada87d684b56596d974e6b",
+          "rule": "synthetic-public-links-v1",
+          "url": "https://mira.example/",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    },
+    {
+      "id": "demo-instagram-username",
+      "candidate_id": "demo-instagram",
+      "type": "username",
+      "value": "pmiyc_demo_mira_7421",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "rule": "synthetic-public-links-v1",
+          "url": "https://www.instagram.com/pmiyc_demo_mira_7421",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    },
+    {
+      "id": "demo-instagram-name",
+      "candidate_id": "demo-instagram",
+      "type": "name",
+      "value": "Mira Example",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "rule": "synthetic-public-links-v1",
+          "url": "https://www.instagram.com/pmiyc_demo_mira_7421",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    },
+    {
+      "id": "demo-instagram-page_title",
+      "candidate_id": "demo-instagram",
+      "type": "page_title",
+      "value": "Mira Example (@pmiyc_demo_mira_7421)",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "rule": "synthetic-public-links-v1",
+          "url": "https://www.instagram.com/pmiyc_demo_mira_7421",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    },
+    {
+      "id": "demo-github-username",
+      "candidate_id": "demo-github",
+      "type": "username",
+      "value": "pmiyc-demo-mira-7421",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "rule": "synthetic-public-links-v1",
+          "url": "https://github.com/pmiyc-demo-mira-7421",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    },
+    {
+      "id": "demo-github-name",
+      "candidate_id": "demo-github",
+      "type": "name",
+      "value": "Mira Example",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "rule": "synthetic-public-links-v1",
+          "url": "https://github.com/pmiyc-demo-mira-7421",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    },
+    {
+      "id": "demo-github-page_title",
+      "candidate_id": "demo-github",
+      "type": "page_title",
+      "value": "Mira Example — GitHub synthetic demo",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "rule": "synthetic-public-links-v1",
+          "url": "https://github.com/pmiyc-demo-mira-7421",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "source": "synthetic:root",
+      "status": "SUCCESS"
+    },
+    {
+      "source": "synthetic:instagram",
+      "status": "SUCCESS"
+    },
+    {
+      "source": "synthetic:github",
+      "status": "SUCCESS"
+    }
+  ]
+}

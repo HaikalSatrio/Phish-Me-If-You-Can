@@ -80,6 +80,10 @@ func (c Config) Validate() error {
 }
 
 type Input struct {
+	Email                                                      string
+	Organizations                                              []string
+	DiscoverAccounts                                           bool
+	DiscoverAccountsSet                                        bool
 	Name, Username, Company, Location, Provider, Platform, URL string
 	Accounts                                                   []domain.AccountClue
 }
@@ -92,6 +96,15 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	}
 	in.Name = strings.TrimSpace(in.Name)
 	in.Username = strings.TrimPrefix(strings.TrimSpace(in.Username), "@")
+	var clueErr error
+	in.Email, clueErr = domain.NormalizeEmailClue(in.Email)
+	if clueErr != nil {
+		return domain.Case{}, clueErr
+	}
+	in.Organizations, clueErr = domain.NormalizeOrganizations(in.Organizations)
+	if clueErr != nil {
+		return domain.Case{}, clueErr
+	}
 	if len(in.Name) > 150 || len(in.Company) > 150 || len(in.Location) > 150 || len(in.Username) > 250 || len(in.URL) > 4096 {
 		return domain.Case{}, fmt.Errorf("search clues must be at most 150 bytes")
 	}
@@ -99,9 +112,10 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	configJSON, _ := json.Marshal(cfg)
 	s := domain.SearchSession{StartedAt: now, Name: in.Name, Username: in.Username, Company: in.Company, Location: in.Location, Scope: "GitHub public profile scope only. Coverage is request completion, not coverage of the person's complete public footprint.", ConfigJSON: string(configJSON), Events: []domain.SearchEvent{}}
 	s.Provider = in.Provider
+	s.Email, s.Organizations, s.DiscoverAccounts = in.Email, in.Organizations, in.DiscoverAccounts
 	if s.Provider == "" {
 		s.Provider = "github"
-		if len(in.Accounts) > 0 {
+		if len(in.Accounts) > 0 || in.Email != "" || len(in.Organizations) > 0 || in.DiscoverAccounts {
 			s.Provider = "web"
 		}
 	}
@@ -143,6 +157,21 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 		if in.Location != "" {
 			s.Location = in.Location
 		}
+		if in.Email != "" {
+			if s.Email != "" && !strings.EqualFold(s.Email, in.Email) {
+				return domain.Case{}, fmt.Errorf("start a new session to change the email clue")
+			}
+			s.Email = in.Email
+		}
+		s.Organizations, clueErr = domain.NormalizeOrganizations(append(append([]string(nil), s.Organizations...), in.Organizations...))
+		if clueErr != nil {
+			return domain.Case{}, clueErr
+		}
+		if in.DiscoverAccountsSet {
+			s.DiscoverAccounts = in.DiscoverAccounts
+		} else {
+			s.DiscoverAccounts = s.DiscoverAccounts || in.DiscoverAccounts
+		}
 	} else {
 		var id [8]byte
 		if _, err := rand.Read(id[:]); err != nil {
@@ -162,8 +191,18 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	if s.Provider != "github" {
 		s.Scope = "Public " + s.Provider + " observations only. Indexed snippets and page metadata are not verified personal facts. Coverage is request completion, not completeness across the internet."
 	}
-	if s.Name == "" && s.Username == "" && s.URL == "" && len(s.Accounts) == 0 {
-		return domain.Case{}, fmt.Errorf("provide -name, -username, -account, or -url")
+	if s.Email != "" || len(s.Organizations) > 0 {
+		switch s.Provider {
+		case "web", "searxng", "duckduckgo", "bing", "google", "brave", "google-api":
+		default:
+			return domain.Case{}, fmt.Errorf("email and organization clues require a search provider such as -source web")
+		}
+	}
+	if s.DiscoverAccounts && s.Provider != "web" {
+		return domain.Case{}, fmt.Errorf("-discover-accounts requires -source web")
+	}
+	if s.Name == "" && s.Username == "" && s.Email == "" && s.URL == "" && len(s.Accounts) == 0 {
+		return domain.Case{}, fmt.Errorf("provide -name, -email, -username, -account, or -url; an organization alone does not identify a person")
 	}
 	if s.Provider == "github" && s.Username != "" && !collector.ValidLogin(s.Username) {
 		return domain.Case{}, fmt.Errorf("invalid GitHub username")
@@ -174,7 +213,7 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.SessionTimeoutSeconds)*time.Second)
 	defer cancel()
 	ctx = collector.WithAccess(ctx, cfg.Access, cfg.RequestBudget-s.RequestsUsed)
-	r := c.Collect(ctx, collector.Query{Name: s.Name, Username: s.Username, Accounts: s.Accounts, Company: s.Company, Location: s.Location, URL: s.URL, Platform: s.Platform, Limit: cfg.CandidateLimit, Budget: cfg.RequestBudget - s.RequestsUsed})
+	r := c.Collect(ctx, collector.Query{Name: s.Name, Username: s.Username, Email: s.Email, Organizations: s.Organizations, DiscoverAccounts: s.DiscoverAccounts, Accounts: s.Accounts, Company: s.Company, Location: s.Location, URL: s.URL, Platform: s.Platform, Limit: cfg.CandidateLimit, Budget: cfg.RequestBudget - s.RequestsUsed})
 	if requests, access, enabled := collector.AccessSnapshot(ctx); enabled {
 		// Browser subprocesses have their own accounting; ordinary HTTP collectors use this transport.
 		if s.Provider != "google" {
@@ -203,6 +242,9 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	name := s.Name
 	if name == "" {
 		name = s.Username
+	}
+	if name == "" {
+		name = s.Email
 	}
 	if name == "" {
 		name = s.URL

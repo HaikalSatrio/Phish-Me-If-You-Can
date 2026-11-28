@@ -47,7 +47,7 @@ func (d *Discovery) followResearchLinks(ctx context.Context, q Query, r *Result,
 	}
 	// Appended pages may contribute the next hop. The step cap bounds depth and breadth.
 	for steps < maxSteps {
-		parent, link, ok := nextResearchLink(r.Profiles, attempted)
+		parent, link, ok := nextResearchLink(r.Profiles, attempted, q.DiscoverAccounts)
 		if !ok {
 			return
 		}
@@ -57,7 +57,21 @@ func (d *Discovery) followResearchLinks(ctx context.Context, q Query, r *Result,
 		}
 		attempted[key] = true
 		steps++
-		part := d.page.Collect(ctx, Query{URL: link.URL, Limit: 1, Budget: d.inspectionBudget(link.URL, q.Budget-r.Requests, 3)})
+		part := d.page.Collect(ctx, Query{URL: link.URL, Limit: 1, Budget: d.inspectionBudget(link.URL, q.Budget-r.Requests, 3), DiscoverAccounts: q.DiscoverAccounts})
+		if strings.HasPrefix(link.Reason, "explicit public account self-link") && len(part.Profiles) > 0 {
+			expected, _, expectedOK := publicAccountRoute(link.URL)
+			var retained []Profile
+			for _, observed := range part.Profiles {
+				actual, _, actualOK := publicAccountRoute(observed.URL)
+				if expectedOK && actualOK && actual == expected {
+					retained = append(retained, observed)
+				}
+			}
+			part.Profiles = retained
+			if len(retained) == 0 {
+				part.Status = "BLOCKED"
+			}
+		}
 		r.Requests += part.Requests
 		r.Access = append(r.Access, part.Access...)
 		for _, event := range part.Events {
@@ -85,12 +99,15 @@ func (d *Discovery) followResearchLinks(ctx context.Context, q Query, r *Result,
 	}
 }
 
-func nextResearchLink(profiles []Profile, attempted map[string]bool) (Profile, researchLink, bool) {
+func nextResearchLink(profiles []Profile, attempted map[string]bool, discoverAccounts bool) (Profile, researchLink, bool) {
 	var parent Profile
 	var selected researchLink
 	best := 0
 	for _, p := range profiles {
 		for _, link := range researchLinks(p) {
+			if _, _, account := publicAccountRoute(link.URL); account && !discoverAccounts {
+				continue
+			}
 			if attempted[discoveryURLKey(link.URL)] {
 				continue
 			}
@@ -107,6 +124,9 @@ func nextResearchLink(profiles []Profile, attempted map[string]bool) (Profile, r
 			}
 			if strings.Contains(link.Reason, "biography") {
 				score = 100
+			}
+			if strings.HasPrefix(link.Reason, "explicit public account self-link") {
+				score = 120
 			}
 			if score > best {
 				parent, selected, best = p, link, score
@@ -145,7 +165,7 @@ func (d *Discovery) researchQueries(ctx context.Context, q Query, r *Result, att
 			if q.Budget-r.Requests < 2 {
 				return
 			}
-			query := Query{Name: plan.name, Username: plan.username, Company: q.Company, Location: q.Location, Budget: 1, Limit: min(2, q.Limit-len(r.Profiles))}
+			query := Query{Name: plan.name, Username: plan.username, Email: q.Email, Organizations: q.Organizations, Company: q.Company, Location: q.Location, Budget: 1, Limit: min(2, q.Limit-len(r.Profiles))}
 			part := provider.Collect(ctx, query)
 			unavailable[providerIndex] = operationalFailure(part)
 			r.Requests += part.Requests
@@ -171,7 +191,7 @@ func (d *Discovery) researchQueries(ctx context.Context, q Query, r *Result, att
 				p.DiscoveryBasis, p.LinkedFrom = plan.reason, plan.from
 				if !attempted[key] && r.Requests < q.Budget && ctx.Err() == nil {
 					attempted[key] = true
-					page := d.page.Collect(ctx, Query{URL: p.URL, Limit: 1, Budget: d.inspectionBudget(p.URL, q.Budget-r.Requests, 2)})
+					page := d.page.Collect(ctx, Query{URL: p.URL, Limit: 1, Budget: d.inspectionBudget(p.URL, q.Budget-r.Requests, 2), DiscoverAccounts: q.DiscoverAccounts})
 					r.Requests += page.Requests
 					r.Access = append(r.Access, page.Access...)
 					for _, event := range page.Events {

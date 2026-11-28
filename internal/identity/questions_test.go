@@ -34,6 +34,14 @@ func TestFollowUpQuestionsTrackUnresolvedEvidence(t *testing.T) {
 	}
 }
 
+func TestBlockedSourceAsksForPermittedEvidence(t *testing.T) {
+	c := domain.Case{Search: &domain.SearchSession{Status: "BLOCKED", Events: []domain.SearchEvent{{Status: "BLOCKED", Detail: "CAPTCHA challenge detected"}}}}
+	got := NextQuestions(c)
+	if len(got) != 1 || got[0].Code != "SOURCE_ACCESS" {
+		t.Fatalf("blocked source treated as account absence: %+v", got)
+	}
+}
+
 func TestResearchWithoutUsefulClaimsAsksForBiographyEvidence(t *testing.T) {
 	c := domain.Case{Search: &domain.SearchSession{Research: []domain.ResearchStep{{Action: "search_handle", Status: "EMPTY"}}}, Candidates: []domain.Candidate{{ID: "a", Decision: "PENDING"}}}
 	got := NextQuestions(c)

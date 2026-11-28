@@ -225,25 +225,28 @@ type AccountClue struct {
 }
 
 type SearchSession struct {
-	Access       []AccessEvent  `json:"access,omitempty"`
-	Research     []ResearchStep `json:"research,omitempty"`
-	Accounts     []AccountClue  `json:"accounts,omitempty"`
-	Provider     string         `json:"provider,omitempty"`
-	Platform     string         `json:"platform,omitempty"`
-	URL          string         `json:"url,omitempty"`
-	ID           string         `json:"id"`
-	StartedAt    string         `json:"started_at"`
-	UpdatedAt    string         `json:"updated_at"`
-	Name         string         `json:"name"`
-	Username     string         `json:"username,omitempty"`
-	Company      string         `json:"company,omitempty"`
-	Location     string         `json:"location,omitempty"`
-	Attempts     int            `json:"attempts"`
-	RequestsUsed int            `json:"requests_used"`
-	Status       string         `json:"status"`
-	Scope        string         `json:"scope"`
-	ConfigJSON   string         `json:"config_json"`
-	Events       []SearchEvent  `json:"events"`
+	Email            string         `json:"email,omitempty"`
+	Organizations    []string       `json:"organizations,omitempty"`
+	DiscoverAccounts bool           `json:"discover_accounts,omitempty"`
+	Access           []AccessEvent  `json:"access,omitempty"`
+	Research         []ResearchStep `json:"research,omitempty"`
+	Accounts         []AccountClue  `json:"accounts,omitempty"`
+	Provider         string         `json:"provider,omitempty"`
+	Platform         string         `json:"platform,omitempty"`
+	URL              string         `json:"url,omitempty"`
+	ID               string         `json:"id"`
+	StartedAt        string         `json:"started_at"`
+	UpdatedAt        string         `json:"updated_at"`
+	Name             string         `json:"name"`
+	Username         string         `json:"username,omitempty"`
+	Company          string         `json:"company,omitempty"`
+	Location         string         `json:"location,omitempty"`
+	Attempts         int            `json:"attempts"`
+	RequestsUsed     int            `json:"requests_used"`
+	Status           string         `json:"status"`
+	Scope            string         `json:"scope"`
+	ConfigJSON       string         `json:"config_json"`
+	Events           []SearchEvent  `json:"events"`
 }
 
 // Research steps describe retrieval choices, never verified identity links.

@@ -45,6 +45,12 @@ func searchWords(s string) string {
 
 // This checks textual relevance only, never ownership of a result.
 func relevantResult(q Query, text string) bool {
+	if !emailClueMatches(q.Email, text) {
+		return false
+	}
+	if q.Email != "" && strings.TrimSpace(q.Name+q.Username) == "" {
+		return true
+	}
 	if username := strings.TrimPrefix(strings.TrimSpace(q.Username), "@"); username != "" {
 		return regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}_.-])` + regexp.QuoteMeta(username) + `(?:$|[^\p{L}\p{N}_.-])`).MatchString(text)
 	}
@@ -72,9 +78,9 @@ func discoveryPhrase(q Query) string {
 		}
 	}
 	if username := strings.TrimPrefix(strings.TrimSpace(q.Username), "@"); username != "" {
-		return searchPhrase(Query{Username: username})
+		return searchPhrase(Query{Username: username, Email: q.Email})
 	}
-	return searchPhrase(Query{Name: q.Name, Username: q.Username})
+	return searchPhrase(queryWithoutOptionalHints(q))
 }
 
 func rankResults(profiles []Profile, q Query) {
@@ -107,7 +113,7 @@ func rankResults(profiles []Profile, q Query) {
 				}
 			}
 		}
-		for _, clue := range []string{q.Company, q.Location} {
+		for _, clue := range append([]string{q.Company, q.Location}, q.Organizations...) {
 			if words := searchWords(clue); words != "" && strings.Contains(haystack, " "+words+" ") {
 				n++
 			}
@@ -119,7 +125,7 @@ func rankResults(profiles []Profile, q Query) {
 
 func (b *Bing) Collect(ctx context.Context, q Query) Result {
 	r := Result{Profiles: []Profile{}, Events: []Event{}, Status: "SUCCESS", Incomplete: true}
-	if searchWords(q.Name+" "+q.Username) == "" || q.Limit < 1 || q.Limit > 20 || q.Budget < 1 {
+	if !validIdentityQuery(q) || q.Limit < 1 || q.Limit > 20 || q.Budget < 1 {
 		r.Status = "FAILED"
 		r.Events = append(r.Events, Event{"bing:input", "FAILED", "Name or username and valid budget required"})
 		return r

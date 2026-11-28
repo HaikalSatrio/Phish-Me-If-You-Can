@@ -42,27 +42,7 @@ func attr(n *html.Node, key string) string {
 	return ""
 }
 func blockedPage(doc *html.Node) bool {
-	text := strings.ToLower(nodeText(doc))
-	for _, s := range []string{"unusual traffic from your computer network", "verify you are human", "enable javascript to continue", "before you continue to google", "access denied"} {
-		if strings.Contains(text, s) {
-			return true
-		}
-	}
-	blocked := false
-	var walk func(*html.Node)
-	walk = func(n *html.Node) {
-		if n.Type == html.ElementNode && n.Data == "a" && strings.Contains(attr(n, "href"), "/httpservice/retry/enablejs") {
-			blocked = true
-		}
-		if n.Type == html.ElementNode && n.Data == "input" && strings.EqualFold(attr(n, "type"), "password") {
-			blocked = true
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			walk(c)
-		}
-	}
-	walk(doc)
-	return blocked
+	return pageBarrierDetail(doc) != ""
 }
 
 type Page struct{ client *http.Client }
@@ -94,10 +74,10 @@ func (p *Page) Collect(ctx context.Context, q Query) Result {
 		r.Events = append(r.Events, Event{"url:page", "FAILED", "Invalid HTML"})
 		return r
 	}
-	if blockedPage(doc) {
+	if detail := pageBarrierDetail(doc); detail != "" {
 		cooldownAccess(ctx, response.URL, 15*time.Minute, "login, consent, or challenge page")
 		r.Status = "BLOCKED"
-		r.Events = append(r.Events, Event{"url:page", "BLOCKED", "Login, consent, or challenge page detected"})
+		r.Events = append(r.Events, Event{"url:page", "BLOCKED", detail})
 		return r
 	}
 	title, description := "", ""
@@ -134,12 +114,12 @@ func (p *Page) Collect(ctx context.Context, q Query) Result {
 	if len(links) > 0 {
 		facts = append(facts, Fact{"page_links", strings.Join(links, "\n")})
 	}
-	name, profileLinks := pageIdentity(doc, u, facts)
+	name, profileLinks := pageIdentity(doc, u, facts, q.DiscoverAccounts)
 	if len(profileLinks) > 0 {
 		encoded, _ := json.Marshal(profileLinks)
 		facts = append(facts, Fact{"profile_links", string(encoded)})
 	}
-	observed := Profile{Name: name, Key: keyFor("page", u.String()), Platform: platformFor(u.Hostname()), URL: u.String(), SourceURL: u.String(), ResponseSHA256: fmt.Sprintf("%x", sha256.Sum256(response.Body)), Rule: "public-page-v8", Facts: facts}
+	observed := Profile{Name: name, Key: keyFor("page", u.String()), Platform: platformFor(u.Hostname()), URL: u.String(), SourceURL: u.String(), ResponseSHA256: fmt.Sprintf("%x", sha256.Sum256(response.Body)), Rule: "public-page-v9", Facts: facts}
 	if observed.Platform == "github" && ValidLogin(strings.Trim(u.Path, "/")) {
 		adapter := DirectAdapters()[0]
 		if parsed, status, _ := parseDirect(response.Body, adapter, strings.Trim(u.Path, "/"), u.String()); status == "SUCCESS" {

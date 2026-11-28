@@ -20,6 +20,13 @@ type Question struct {
 func NextQuestions(c domain.Case) []Question {
 	out := []Question{}
 	if len(c.Candidates) == 0 {
+		if c.Search != nil {
+			for _, event := range c.Search.Events {
+				if event.Status == "BLOCKED" {
+					return []Question{{Code: "SOURCE_ACCESS", Prompt: "Which permitted public URL or authorized API can supply this evidence?", Reason: "The source restricted access. A CAPTCHA, login or cooldown is not evidence that the account is absent.", Action: "search -source web -url <permitted-public-url>"}}
+				}
+			}
+		}
 		return []Question{{Code: "PUBLIC_PROFILE_CLUE", Prompt: "Which public profile URL or platform:username can identify the intended person?", Reason: "No usable candidate was collected; failed sources do not establish absence.", Action: "search -source web -name <full-name> -account <platform:username> or -url <public-url>"}}
 	}
 	pending := []string{}

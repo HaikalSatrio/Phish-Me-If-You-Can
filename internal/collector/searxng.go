@@ -113,7 +113,7 @@ func (s *SearXNG) Collect(ctx context.Context, q Query) Result {
 	if q.Platform == "" {
 		op = "searxng:web"
 	}
-	if q.Budget < 1 || q.Limit < 1 || q.Limit > 20 || searchWords(q.Name+" "+q.Username) == "" {
+	if q.Budget < 1 || q.Limit < 1 || q.Limit > 20 || !validIdentityQuery(q) {
 		r.Events = append(r.Events, Event{op, "FAILED", "Name or username and valid limits required"})
 		return r
 	}

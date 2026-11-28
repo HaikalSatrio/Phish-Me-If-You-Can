@@ -6,16 +6,19 @@ import (
 )
 
 type Query struct {
-	Purpose  string
-	Accounts []domain.AccountClue
-	Company  string
-	Location string
-	URL      string
-	Platform string
-	Name     string
-	Username string
-	Limit    int
-	Budget   int
+	Email            string
+	Organizations    []string
+	DiscoverAccounts bool
+	Purpose          string
+	Accounts         []domain.AccountClue
+	Company          string
+	Location         string
+	URL              string
+	Platform         string
+	Name             string
+	Username         string
+	Limit            int
+	Budget           int
 }
 
 type Profile struct {

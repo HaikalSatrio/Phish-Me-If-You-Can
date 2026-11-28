@@ -19,6 +19,17 @@ func Normalize(c domain.Case) (domain.Case, error) {
 	if c.SchemaVersion != "1" || strings.TrimSpace(c.Target.ID) == "" || strings.TrimSpace(c.Target.Name) == "" {
 		return c, fmt.Errorf("schema_version 1 and target id/name are required")
 	}
+	if c.Search != nil {
+		if _, err := domain.NormalizeEmailClue(c.Search.Email); err != nil {
+			return c, fmt.Errorf("invalid saved email clue: %w", err)
+		}
+		if _, err := domain.NormalizeOrganizations(c.Search.Organizations); err != nil {
+			return c, fmt.Errorf("invalid saved organization clues: %w", err)
+		}
+		if c.Search.DiscoverAccounts && c.Search.Provider != "web" {
+			return c, fmt.Errorf("linked account discovery requires the web provider")
+		}
+	}
 	receipts := map[string]bool{}
 	for _, receipt := range c.Receipts {
 		u, err := url.Parse(receipt.URL)

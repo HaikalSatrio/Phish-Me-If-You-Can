@@ -31,7 +31,7 @@ func keyFor(prefix, value string) string {
 
 func searchPhrase(q Query) string {
 	parts := []string{}
-	for _, s := range []string{q.Name, q.Username, q.Company, q.Location} {
+	for _, s := range searchHintTerms(q) {
 		s = strings.TrimSpace(strings.NewReplacer(`"`, " ", "\n", " ", "\r", " ", "\\", " ").Replace(s))
 		if s != "" {
 			parts = append(parts, `"`+s+`"`)
@@ -47,11 +47,7 @@ func (w *Web) Collect(ctx context.Context, q Query) Result {
 		r.Events = append(r.Events, Event{w.provider + ":configuration", "BLOCKED", "Search API credentials are not configured. No request made."})
 		return r
 	}
-	term := q.Name
-	if term == "" {
-		term = q.Username
-	}
-	if strings.TrimSpace(term) == "" || q.Limit < 1 || q.Limit > 20 || q.Budget < 1 {
+	if !validIdentityQuery(q) || q.Limit < 1 || q.Limit > 20 || q.Budget < 1 {
 		r.Status = "FAILED"
 		r.Events = append(r.Events, Event{"web:input", "FAILED", "Name or username and valid limits are required"})
 		return r
@@ -169,6 +165,9 @@ func (w *Web) Collect(ctx context.Context, q Query) Result {
 				continue
 			}
 			link := u.String()
+			if !relevantSearchResult(q, link, h.title, h.snippet) {
+				continue
+			}
 			if seen[link] {
 				continue
 			}

@@ -17,12 +17,15 @@ type researchLink struct {
 }
 
 // Only explicit profile fields supply observed names. Handle splitting is separate.
-func pageIdentity(doc *html.Node, base *url.URL, facts []Fact) (string, []researchLink) {
+func pageIdentity(doc *html.Node, base *url.URL, facts []Fact, discoverAccounts bool) (string, []researchLink) {
 	name, heading := "", ""
 	links := []researchLink{}
 	seen := map[string]bool{}
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
+		if ignoredProfileNode(n) {
+			return
+		}
 		if n.Type == html.ElementNode {
 			for _, a := range n.Attr {
 				if a.Key == "hidden" || a.Key == "aria-hidden" && a.Val == "true" {
@@ -40,7 +43,7 @@ func pageIdentity(doc *html.Node, base *url.URL, facts []Fact) (string, []resear
 				name = profileFieldText(n)
 			}
 			if n.Data == "a" && len(links) < 8 {
-				label := strings.ToLower(strings.TrimSpace(nodeText(n)))
+				label := strings.ToLower(strings.TrimSpace(profileFieldText(n)))
 				reason := ""
 				for _, rel := range strings.Fields(attr(n, "rel")) {
 					if rel == "me" {
@@ -52,6 +55,18 @@ func pageIdentity(doc *html.Node, base *url.URL, facts []Fact) (string, []resear
 					reason = "same-site biography navigation"
 				case "about me", "my website", "personal website", "my portfolio", "portfolio", "resume", "curriculum vitae", "tentang saya":
 					reason = "explicit biography or portfolio link"
+				}
+				if discoverAccounts {
+					if raw, ok := explicitPublicAccountLink(n, base); ok {
+						if !seen[raw] {
+							seen[raw] = true
+							links = append(links, researchLink{raw, "explicit public account self-link; ownership unverified"})
+						}
+						return
+					}
+					if ref, err := url.Parse(attr(n, "href")); err == nil && platformFor(base.ResolveReference(ref).Hostname()) != "web" {
+						return
+					}
 				}
 				if ref, err := url.Parse(attr(n, "href")); err == nil && reason != "" && attr(n, "href") != "" && !strings.HasPrefix(attr(n, "href"), "#") {
 					if u, err := cleanURL(base.ResolveReference(ref).String()); err == nil && u.RawQuery == "" && !seen[u.String()] && !wikiNavigation(u) && (reason != "same-site biography navigation" || u.Hostname() == base.Hostname()) {

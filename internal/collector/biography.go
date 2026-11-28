@@ -20,7 +20,7 @@ func (d *Discovery) findBiography(ctx context.Context, q Query, r *Result, seen 
 		if ctx.Err() != nil || q.Budget-r.Requests < 2 || len(r.Profiles) >= q.Limit {
 			return
 		}
-		query := Query{Name: q.Name, Purpose: "biography", Budget: 1, Limit: q.Limit - len(r.Profiles)}
+		query := Query{Name: q.Name, Email: q.Email, Organizations: q.Organizations, Company: q.Company, Location: q.Location, Purpose: "biography", Budget: 1, Limit: q.Limit - len(r.Profiles)}
 		part := provider.Collect(ctx, query)
 		if part.Status == "NOT_CHECKED" && part.Requests == 0 && len(part.Events) == 0 && len(part.Profiles) == 0 {
 			continue

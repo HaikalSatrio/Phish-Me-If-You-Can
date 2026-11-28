@@ -1,0 +1,255 @@
+{
+  "schema_version": "public-discovery-validation-v1",
+  "date": "2026-11-29",
+  "base_revision": "b3d1436093943ac7f0903ee78df77cc0a10f7262",
+  "scope": "Local code, synthetic fixtures, mock HTTP transports and loopback test servers only.",
+  "external_authorization": "No live target tested; scope, authorization basis and rules of engagement are still required.",
+  "source_sha256_lf": {
+    "cmd/pmiyc/challenge.go": "dc670e417ce1fa4838351b2a11b8fa12abc99de23af48c3535fad8b256b49782",
+    "cmd/pmiyc/clues_test.go": "90760225d23e576406965cd9b287f029cf81b191cd1ca30bb194ef0a40515e9b",
+    "cmd/pmiyc/link_review_test.go": "b7f87837f873705527a6ab663dfb7c1e371f46d287f35948a5975eab6e005d68",
+    "cmd/pmiyc/search.go": "f7e39332a8d223f98559486796579121df4efd132f830f0f598284481e380681",
+    "internal/collector/anchors.go": "3fec075e0c135933fa0974f2422b0cadddba4558abdd8d3a06203da50165030f",
+    "internal/collector/barriers.go": "d114ef3310a106c47c26368bf4ca0cfb27717988f13564609ef0aa9e31b034ef",
+    "internal/collector/barriers_test.go": "ac35c2ab079154743efad04f369800b68bcae0a968ec286bd9e957885ab5cb3b",
+    "internal/collector/bing.go": "a9bc42fa2b1d70bc22fe08ff81977f764d9740411d7772c21cd30a5cfa57428f",
+    "internal/collector/biography.go": "222b2afd7c17eb7a0eadda0d1359e1a86121962940ee12c9421868b68a322aec",
+    "internal/collector/collector.go": "6c4f06ef11b98639a973bf0010a3eb4a34e943efde5565e33409ed57e9790ba4",
+    "internal/collector/discovery.go": "2fabf2dd526902e77a31e8ef64f2fffaa6cbb4a146fd55d9c182d89c094d8d1f",
+    "internal/collector/expansion.go": "740763e8ecbb4a62d9e6ce6f40ebed6fb08ef2a87af0dddf7b89b3b512e0a068",
+    "internal/collector/google_html.go": "3f703c3caab14b48a5c76ef0cc732f21f224f79ddd3c24a18e27f28ed4a4a868",
+    "internal/collector/linked_accounts.go": "da6ff30248f4c7e1721ef303a2bc58c44885c1cdfa4cb1d7c27f0c1a289cc334",
+    "internal/collector/linked_accounts_test.go": "78117a3f0f8d26cb863280906a2c948ef3c6ceea58a9cc370118308effd3459e",
+    "internal/collector/pages.go": "dc230a3cb7c9e1bd4ce775fd4417a6feda97ff3993a314ce8588882307a9c367",
+    "internal/collector/person_results.go": "3a7ca48d96de834beafc7b93ae555e15abf706e396e72d07c8af1b1fcb108c2c",
+    "internal/collector/research.go": "1ba511e8a178200da3bdc4914eb0fc9db22efc502e3536f72298bf174720210e",
+    "internal/collector/research_clues.go": "40a93cb42d540990fb6238fcbf3259542f85d59921b03fbe2cbbfcc0f6eb7bff",
+    "internal/collector/research_test.go": "e616ea87ba302fce4f5aa0c2f935cd35bec91380129263d694ace9a1c6e15840",
+    "internal/collector/search_clues.go": "cf510605d9d30545c81d48640ab799b04e56754915920a248755daa0a0ac18a1",
+    "internal/collector/search_clues_test.go": "2bf37e370c47b654b776dd3a519d88f7e418e6a0995de46a3e519a5e60e96da4",
+    "internal/collector/searxng.go": "b8a9a602f7abc2b428b7ea4f0ed74642240948ef05e191fc0d6d98517de6f33c",
+    "internal/collector/web.go": "2a8e6f28b405b028ba53d999aa0137b93deff8e0dca498243c1d2614cf2c4fbd",
+    "internal/collector/wikipedia.go": "ac21962ee9126441283009f5fa03ebc0fb7d5e48b280292d7f5bc45a189068a7",
+    "internal/domain/clues.go": "25d69ef48b4efd8391c3fb0732de6e193387ab8017ce303728cd1366af9c6934",
+    "internal/domain/clues_test.go": "2bfe29cfc10b48569097bf9ff3b53fe7e07ceb271675b8c5ef85440b24f3b1e8",
+    "internal/domain/model.go": "5a74deade07ae9b6a6aa7a4e116a95fbb2e0d029fd5c13ee3e452c2f5570b925",
+    "internal/evidence/normalize.go": "362c52694c26cee07fe0f8b1807a2b9fd0ebaf2c667b53b6725e5bfbf9168a95",
+    "internal/identity/link_review_test.go": "75c274604ac608aec7c732901423c1a4c009e00a12c2effa501b76cffc4aff49",
+    "internal/identity/questions.go": "64e7e870a9a4370856e57db242c57699b8aeacea544a09ede97580b16950548a",
+    "internal/identity/questions_test.go": "57fdb60e418ce6ad81c36361c0b84b416725dcf24412d79d015c1c8adf2c6afb",
+    "internal/identity/review.go": "44a96e1e0115e5a930941d2cb74d7ce7ee1c8f895d4ffca9ff02c3fbaebc798e",
+    "internal/search/clues_test.go": "f8660b5e839e19fbd195e2b833745c9bc7585aa4c7a41d33d747c9f960ec187e",
+    "internal/search/search.go": "86b17ead1d83731d40cfaad88baa70da04612f3091352f0b2e9c6009a01080fa"
+  },
+  "windows_binary_sha256": "a16d88526378aa935fb7abe3f615e2538e861265a8c66762fdc6c488a27766d2",
+  "go_tests": {
+    "status": "PASS",
+    "packages_passed": 16,
+    "tests_passed_including_subtests": 621,
+    "skipped_tests": 2,
+    "path": "data/public-discovery-20261129-005144/go-test.jsonl",
+    "sha256": "88531c8d9b04150abc38bbba9680ff309850b4e68e63934f5437a1184b111a3d"
+  },
+  "go_vet": "PASS",
+  "race_checks": {
+    "status": "PASS",
+    "packages": [
+      "internal/collector",
+      "internal/search",
+      "internal/domain",
+      "internal/identity"
+    ]
+  },
+  "python_reporter_tests": {
+    "status": "PASS",
+    "tests_passed": 6
+  },
+  "new_tests": [
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/cmd/pmiyc",
+      "test": "TestInvalidSearchCluesFailBeforeSnapshotOrNetwork",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/cmd/pmiyc",
+      "test": "TestReviewDisplaysLinkOriginAndUncertainty",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain",
+      "test": "TestEmailCluesArePlainAddresses",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain",
+      "test": "TestOrganizationsAreBoundedAndDoNotMutateInput",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestEmailClueRequiresExactMailboxInSourceText",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestEmailRemainsInEverySearchVariant",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestBiographyFallbackDoesNotDropEmailConstraint",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestSearXNGEmailOnlyQueryFiltersAndPreservesHints",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestPublicAccountRoutesRejectPostsAuthAndSpoofedHosts",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestRedirectedAccountCannotChangeThePublishedOwner",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestCancelledLinkedDiscoveryDoesNotFetch",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestRelMeAccountTraversalAlsoRequiresOptIn",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestAccountSelfLinksAreOptInAndExcludeUnrelatedMarkup",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestCompanySocialLinkIsNotAnAccountSelfLink",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestAccountDiscoveryBoundsChainsAndPreservesOrigins",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestAccessBarriersProduceDiagnosticsWithoutEvidence",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector",
+      "test": "TestCaptchaArticlesAndHiddenWidgetsAreNotAccessBarriers",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/search",
+      "test": "TestSearchCluesPersistWithoutBecomingProfileEvidence",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/search",
+      "test": "TestInvalidCluesAndUnsupportedSourcesDoNotCallCollector",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/search",
+      "test": "TestLinkedAccountReviewRetainsOriginEvidenceWithoutConfirmation",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/search",
+      "test": "TestLinkedAccountDemoStaysReviewOnly",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity",
+      "test": "TestReviewLinkKeysSupportKnownAccountAliasesOnly",
+      "status": "PASS"
+    },
+    {
+      "package": "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity",
+      "test": "TestBlockedSourceAsksForPermittedEvidence",
+      "status": "PASS"
+    }
+  ],
+  "native_windows_tests": {
+    "windows-collector.txt": {
+      "path": "data/public-discovery-20261129-005144/windows-collector.txt",
+      "sha256": "82009455214c34e133d38eb4c20f5d6cbbb4452a5dc7e00367bc09b8face9417",
+      "tests_passed": 13
+    },
+    "windows-search.txt": {
+      "path": "data/public-discovery-20261129-005144/windows-search.txt",
+      "sha256": "97a4ee254b4dda68cd2de38caf754e067b98f8d5739a04ebed43578cfb43a843",
+      "tests_passed": 4
+    },
+    "windows-cli.txt": {
+      "path": "data/public-discovery-20261129-005144/windows-cli.txt",
+      "sha256": "f967954a68a1ba38dd8873e70d05d06b81a4e6704f06d93ede6b058676abaa9e",
+      "tests_passed": 2
+    }
+  },
+  "regressions": {
+    "extraction-regression": {
+      "path": "data/public-discovery-20261129-005144/extraction-regression.json",
+      "sha256": "258cbb6a3a151eae6a8e7ae650d201274dec96cdbceb26a938586a43455e02ed",
+      "corpus_sha256": "247c342d37d5b4a7096f8856c4860777d20b0e39ab0d95fab6085db435042c0d",
+      "claims": {
+        "true_positive": 16,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": 1,
+        "recall": 1
+      },
+      "candidate_filter": {
+        "true_positive": 21,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    "repairs-regression": {
+      "path": "data/public-discovery-20261129-005144/repairs-regression.json",
+      "sha256": "5b13dd3db76546a08f5046128914659f130ce023051412cc00cf9200e1dda7b2",
+      "corpus_sha256": "4db941ac99fa64836fcf10c3531e6662507f26bca99c7acfb1515a2c517ed2c2",
+      "claims": {
+        "true_positive": 2,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": 1,
+        "recall": 1
+      },
+      "candidate_filter": {
+        "true_positive": 4,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": 1,
+        "recall": 1
+      }
+    }
+  },
+  "offline_demo": {
+    "fixture": "fixtures/linked-accounts-demo.json",
+    "fixture_sha256": "87befdb08a423d79de315c5b116cc6adb663233595cc5b51a2398eaf4060dbd3",
+    "candidates": 3,
+    "linked_candidates_with_source_proof": 2,
+    "all_decisions": "PENDING",
+    "pes": null
+  },
+  "limitations": [
+    "No real-world secondary-account discovery rate or identity accuracy measured.",
+    "All new scenarios are authored development regressions, not held-out evaluation.",
+    "CAPTCHA/login bypass, cookie import and private-account discovery are not implemented.",
+    "Raw validation logs remain in ignored local data; source hashes normalize line endings to LF."
+  ]
+}

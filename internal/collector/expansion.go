@@ -20,16 +20,25 @@ func searchPhrases(q Query) []string {
 		primary = username
 	}
 	if primary == "" {
+		primary = sanitizeTerm(q.Email)
+	}
+	if primary == "" {
 		return nil
 	}
 	base := quoteTerm(primary)
+	if q.Email != "" && !strings.EqualFold(primary, q.Email) {
+		base += " " + quoteTerm(sanitizeTerm(q.Email))
+	}
 	if q.Purpose == "biography" {
 		return []string{base + " biography real name"}
 	}
 	company := sanitizeTerm(q.Company)
 	location := sanitizeTerm(q.Location)
 	phrases := []string{base}
-	if username == "" && len(strings.Fields(name)) >= 3 && (q.Platform == "" || q.Platform == "linkedin") {
+	for _, organization := range q.Organizations {
+		phrases = append(phrases, base+" "+quoteTerm(sanitizeTerm(organization)))
+	}
+	if q.Email == "" && username == "" && len(strings.Fields(name)) >= 3 && (q.Platform == "" || q.Platform == "linkedin") {
 		suffix := ""
 		if q.Platform == "" {
 			suffix = " (site:linkedin.com)"

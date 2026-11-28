@@ -48,6 +48,9 @@ func partialProfileName(q Query, raw, title string) bool {
 }
 
 func relevantSearchResult(q Query, raw, title, snippet string) bool {
+	if !emailClueMatches(q.Email, title+" "+snippet) {
+		return false
+	}
 	if conflictingLeadingName(q, raw, title, snippet) {
 		return false
 	}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"golang.org/x/net/html"
 )
 
@@ -23,7 +24,7 @@ func NewDuckDuckGo(timeout time.Duration) *DuckDuckGo {
 
 func (d *DuckDuckGo) Collect(ctx context.Context, q Query) Result {
 	r := Result{Status: "FAILED", Incomplete: true}
-	if searchWords(q.Name+" "+q.Username) == "" || q.Budget < 1 || q.Limit < 1 || q.Limit > 20 {
+	if !validIdentityQuery(q) || q.Budget < 1 || q.Limit < 1 || q.Limit > 20 {
 		r.Events = append(r.Events, Event{"duckduckgo:input", "FAILED", "Name or username and valid limits required"})
 		return r
 	}
@@ -163,6 +164,14 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 		return r
 	}
 	q.Accounts = accounts
+	if _, err := domain.NormalizeEmailClue(q.Email); err != nil {
+		r.Events = []Event{{"web:input", "FAILED", err.Error()}}
+		return r
+	}
+	if _, err := domain.NormalizeOrganizations(q.Organizations); err != nil {
+		r.Events = []Event{{"web:input", "FAILED", err.Error()}}
+		return r
+	}
 	seen := map[string]int{}
 	attempted := map[string]bool{}
 	unavailable := map[int]bool{}
@@ -177,6 +186,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 			continue
 		}
 		attempted[key] = true
+		anchor.DiscoverAccounts = q.DiscoverAccounts
 		part := d.collectAnchor(ctx, anchor, q.Budget-r.Requests)
 		r.Requests += part.Requests
 		r.Access = append(r.Access, part.Access...)
@@ -193,6 +203,9 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 			p.DiscoveryBasis = "supplied public account or URL clue; ownership unverified"
 			r.Profiles = append(r.Profiles, p)
 		}
+	}
+	if q.DiscoverAccounts {
+		d.followResearchLinks(ctx, q, &r, attempted, seen, 2)
 	}
 	research := q.Budget >= 8 && (len(q.Accounts) > 0 || q.URL != "" || q.Username != "")
 	biography := q.Budget >= 8 && q.Limit >= 3 && q.Platform == "" && strings.TrimSpace(q.Name) != ""
@@ -274,7 +287,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 			continue
 		}
 		attempted[discoveryURLKey(p.URL)] = true
-		page := d.page.Collect(ctx, Query{URL: p.URL, Budget: q.Budget - r.Requests, Limit: 1})
+		page := d.page.Collect(ctx, Query{URL: p.URL, Budget: q.Budget - r.Requests, Limit: 1, DiscoverAccounts: q.DiscoverAccounts})
 		r.Requests += page.Requests
 		r.Access = append(r.Access, page.Access...)
 		for _, event := range page.Events {

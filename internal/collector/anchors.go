@@ -6,13 +6,14 @@ import (
 )
 
 type discoveryAnchor struct {
+	DiscoverAccounts        bool
 	URL, Platform, Username string
 	Derived                 bool
 }
 
 func discoveryQueries(q Query) []Query {
 	if len(q.Accounts) == 0 {
-		if q.Name == "" && q.Username == "" {
+		if q.Name == "" && q.Username == "" && q.Email == "" {
 			return nil
 		}
 		return []Query{q}
@@ -192,7 +193,7 @@ func (d *Discovery) collectAnchor(ctx context.Context, anchor discoveryAnchor, b
 		r.Events = []Event{{op, r.Status, "Invalid public URL or URL outside the requested platform"}}
 		return r
 	}
-	r = d.page.Collect(ctx, Query{URL: anchor.URL, Budget: budget, Limit: 1})
+	r = d.page.Collect(ctx, Query{URL: anchor.URL, Budget: budget, Limit: 1, DiscoverAccounts: anchor.DiscoverAccounts})
 	detail := "Public page could not be collected"
 	if len(r.Events) > 0 {
 		detail = r.Events[len(r.Events)-1].Detail

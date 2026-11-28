@@ -33,11 +33,7 @@ func NewGoogleBrowser(timeout time.Duration) *GoogleHTML {
 
 func (g *GoogleHTML) Collect(ctx context.Context, q Query) Result {
 	r := Result{Status: "SUCCESS", Profiles: []Profile{}, Events: []Event{}}
-	term := q.Name
-	if term == "" {
-		term = q.Username
-	}
-	if strings.TrimSpace(term) == "" || q.Limit < 1 || q.Limit > 20 || q.Budget < 1 {
+	if !validIdentityQuery(q) || q.Limit < 1 || q.Limit > 20 || q.Budget < 1 {
 		r.Status = "FAILED"
 		r.Events = append(r.Events, Event{"google:input", "FAILED", "Name or username and valid budget required"})
 		return r
@@ -114,6 +110,9 @@ func (g *GoogleHTML) Collect(ctx context.Context, q Query) Result {
 		// A single HTML page cannot establish exhaustive index coverage.
 		r.Incomplete = true
 		for _, profile := range profiles {
+			if !relevantIndexedProfile(q, profile) {
+				continue
+			}
 			if !seen[profile.URL] {
 				seen[profile.URL] = true
 				r.Profiles = append(r.Profiles, profile)

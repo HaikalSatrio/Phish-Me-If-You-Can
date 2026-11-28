@@ -3,6 +3,7 @@ package identity
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -26,6 +27,9 @@ type ClaimCard struct {
 }
 
 type ReviewCard struct {
+	LinkedFrom     string              `json:"linked_from,omitempty"`
+	DiscoveryBasis string              `json:"discovery_basis,omitempty"`
+	LinkEvidence   []LinkCard          `json:"link_evidence,omitempty"`
 	SocialPosts    []domain.SocialPost `json:"social_posts,omitempty"`
 	Names          []NameCard          `json:"names,omitempty"`
 	CandidateID    string              `json:"candidate_id"`
@@ -35,6 +39,12 @@ type ReviewCard struct {
 	Decision       string              `json:"decision"`
 	Claims         []ClaimCard         `json:"claims"`
 	Contradictions []string            `json:"contradictions,omitempty"`
+}
+
+type LinkCard struct {
+	EvidenceID string          `json:"evidence_id"`
+	Quote      string          `json:"quote"`
+	Sources    []domain.Source `json:"sources"`
 }
 
 type NameCard struct {
@@ -65,6 +75,31 @@ func Cards(c domain.Case) []ReviewCard {
 	cards := []ReviewCard{}
 	for _, p := range c.Candidates {
 		card := ReviewCard{CandidateID: p.ID, Name: p.DisplayName, Title: p.Label, URL: p.ProfileURL, Decision: p.Decision, Claims: []ClaimCard{}, Contradictions: append([]string(nil), p.Contradictions...)}
+		card.LinkedFrom, card.DiscoveryBasis = p.LinkedFrom, p.DiscoveryBasis
+		if p.LinkedFrom != "" {
+			for _, parent := range c.Candidates {
+				if reviewURLKey(parent.ProfileURL) != reviewURLKey(p.LinkedFrom) {
+					continue
+				}
+				for _, e := range c.Evidence {
+					if e.CandidateID != parent.ID || e.Type != "profile_links" {
+						continue
+					}
+					var links []struct {
+						URL string `json:"url"`
+					}
+					if json.Unmarshal([]byte(e.Value), &links) != nil {
+						continue
+					}
+					for _, link := range links {
+						if reviewURLKey(link.URL) == reviewURLKey(p.ProfileURL) {
+							card.LinkEvidence = append(card.LinkEvidence, LinkCard{EvidenceID: e.ID, Quote: e.Value, Sources: append([]domain.Source(nil), e.Sources...)})
+							break
+						}
+					}
+				}
+			}
+		}
 		card.Names = NameCards(c, p.ID)
 		for _, post := range c.SocialPosts {
 			if post.CandidateID == p.ID {
@@ -80,6 +115,32 @@ func Cards(c domain.Case) []ReviewCard {
 		cards = append(cards, card)
 	}
 	return cards
+}
+
+func reviewURLKey(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return raw
+	}
+	host := strings.ToLower(u.Hostname())
+	canonicalHost := strings.ToLower(u.Host)
+	for _, domain := range []string{"instagram.com", "github.com", "dev.to", "linkedin.com", "facebook.com", "x.com", "twitter.com", "tiktok.com", "youtube.com", "threads.com", "threads.net", "reddit.com", "pinterest.com", "bsky.app"} {
+		if host == domain || host == "www."+domain || domain == "linkedin.com" && strings.HasSuffix(host, ".linkedin.com") {
+			host = domain
+			if host == "twitter.com" {
+				host = "x.com"
+			}
+			if host == "threads.net" {
+				host = "threads.com"
+			}
+			u.Path = strings.ToLower(u.Path)
+			canonicalHost = host
+			break
+		}
+	}
+	u.Host, u.Fragment = canonicalHost, ""
+	u.Path = strings.TrimRight(u.Path, "/")
+	return u.String()
 }
 
 // Review applies only explicit operator decisions and retains all source evidence.

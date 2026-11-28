@@ -138,7 +138,7 @@ func TestBiographyNavigationOutranksAdditionalSocialAccounts(t *testing.T) {
 	page.client = mockClient(`<title>Laila</title><nav><a href="/about">About</a><a href="https://other.example/about">About</a></nav><main>Posts</main>`, "text/html", 200)
 	r := page.Collect(context.Background(), Query{URL: "https://laila.example/", Budget: 1})
 	seed := Profile{URL: "https://github.com/laila", Facts: []Fact{{"profile_links", `[{"url":"https://bsky.app/profile/laila.example","reason":"profile self-link"}]`}}}
-	parent, link, ok := nextResearchLink(append([]Profile{seed}, r.Profiles...), map[string]bool{})
+	parent, link, ok := nextResearchLink(append([]Profile{seed}, r.Profiles...), map[string]bool{}, false)
 	if !ok || link.URL != "https://laila.example/about" || parent.URL != "https://laila.example/" {
 		t.Fatalf("biography lost to navigation or lower-value links: %+v", link)
 	}

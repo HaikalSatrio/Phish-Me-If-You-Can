@@ -1,5 +1,7 @@
 # Phish Me If You Can
 
+Pencarian sekarang menerima `-email`, beberapa `-organization`, dan `-discover-accounts` untuk menelusuri akun publik tertaut. Hasil tetap kandidat terpisah dengan asal tautan dan bukti untuk review; tidak otomatis menjadi identitas terkonfirmasi atau fakta exposure. CAPTCHA/login dilaporkan sebagai hambatan akses, tanpa bypass. Lihat [panduan, batas, resume, dan demo offline](docs/PUBLIC-ACCOUNT-DISCOVERY.md).
+
 Mesin Go untuk analisis exposure dari evidence publik dalam penelitian defensif. Prototipe ini mengikuti Build Guidelines dan menyediakan evidence ingestion, review identitas, penyimpanan lokal, serta lima dimensi Personal Exposure Score (PES).
 
 Collector Instagram Go terintegrasi melalui `search -source instagram -username HANDLE`, URL profil, dan profil Instagram yang ditemukan dalam pencarian web. Caption, waktu unggahan, akun penerbit, dan provenance disimpan; petunjuk caption tetap belum terverifikasi. Tidak memerlukan Python. Lihat [pemakaian, batas akses, dan pengujian Instagram](docs/INSTAGRAM-COLLECTOR.md).

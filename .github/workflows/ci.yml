@@ -31,6 +31,6 @@ jobs:
         run: go build ./cmd/pmiyc
       - name: Test Python reporters
         run: python -m unittest discover -s scripts -p "test_*.py" -v
-      - name: Detect storage, collector, extraction, and search races
+      - name: Check for data races
         if: runner.os == 'Linux'
-        run: go test -race ./internal/storage ./internal/collector ./internal/extract ./internal/search
+        run: go test -race ./internal/storage ./internal/collector ./internal/extract ./internal/search ./internal/domain ./internal/identity

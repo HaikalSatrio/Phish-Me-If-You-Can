@@ -20,6 +20,17 @@ import (
 
 type accountFlags []domain.AccountClue
 
+type organizationFlags []string
+
+func (o *organizationFlags) String() string { return fmt.Sprint([]string(*o)) }
+func (o *organizationFlags) Set(value string) error {
+	values, err := domain.NormalizeOrganizations(append(append([]string(nil), *o...), value))
+	if err == nil {
+		*o = values
+	}
+	return err
+}
+
 func (a *accountFlags) String() string { return fmt.Sprint([]domain.AccountClue(*a)) }
 func (a *accountFlags) Set(value string) error {
 	platform, username, ok := strings.Cut(value, ":")
@@ -44,6 +55,10 @@ func runSearch(args []string) error {
 	platform := fs.String("platform", "", "platform name or all; web tries scoped account hints and indexed discovery")
 	pageURL := fs.String("url", "", "explicit public page URL")
 	company := fs.String("company", "", "company clue for comparison")
+	email := fs.String("email", "", "exact public email clue; sent to search providers and saved in the snapshot")
+	var organizations organizationFlags
+	fs.Var(&organizations, "organization", "organization clue for query variants and ranking; repeat up to four")
+	discoverAccounts := fs.Bool("discover-accounts", false, "follow explicit public account self-links within the web search budget; ownership requires review")
 	location := fs.String("location", "", "location clue for comparison")
 	input := fs.String("input", "", "saved search session to refine")
 	interactive := fs.Bool("interactive", false, "review collected identities interactively and save a separate reviewed snapshot")
@@ -83,7 +98,7 @@ func runSearch(args []string) error {
 		}
 	}
 	if provider == "" {
-		if len(accounts) > 0 {
+		if len(accounts) > 0 || *email != "" || len(organizations) > 0 || *discoverAccounts {
 			provider = "web"
 		} else if *pageURL != "" {
 			provider = "url"
@@ -151,7 +166,13 @@ func runSearch(args []string) error {
 	if (provider == "instagram" || provider == "devto" || provider == "bluesky" || provider == "direct" || provider == "auto") && lookupUsername == "" {
 		return fmt.Errorf("-source %s retrieves exact usernames and requires -username; to find people by name on DEV use: search -source web -platform devto -name \"Ben\"", provider)
 	}
-	project, err := search.Run(ctx, client, search.Input{Name: *name, Username: *username, Accounts: accounts, Company: *company, Location: *location, Provider: provider, Platform: *platform, URL: *pageURL}, cfg, previous)
+	discoverAccountsSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "discover-accounts" {
+			discoverAccountsSet = true
+		}
+	})
+	project, err := search.Run(ctx, client, search.Input{Name: *name, Username: *username, Email: *email, Organizations: organizations, DiscoverAccounts: *discoverAccounts, DiscoverAccountsSet: discoverAccountsSet, Accounts: accounts, Company: *company, Location: *location, Provider: provider, Platform: *platform, URL: *pageURL}, cfg, previous)
 	if err != nil {
 		return err
 	}
@@ -164,6 +185,12 @@ func runSearch(args []string) error {
 	}
 	fmt.Printf("Saved project: %s\nStatus: %s\nRequests used: %d/%d\n", path, project.Search.Status, project.Search.RequestsUsed, cfg.RequestBudget)
 	fmt.Printf("Collected: %d candidates, %d observations\n", len(project.Candidates), len(project.Evidence))
+	if project.Search.Email != "" {
+		fmt.Println("Email is a supplied search clue, not verified ownership or observed contact evidence.")
+	}
+	if project.Search.DiscoverAccounts {
+		fmt.Println("Linked accounts are public self-link candidates; no secondary-account ownership is inferred.")
+	}
 	if provider == "web" {
 		fmt.Println("Source: public account/URL clues, linked biographies, SearXNG/DuckDuckGo/Bing, Wikipedia title fallback, and bounded follow-up name searches. No API key required.")
 		if cfg.SearXNGURL != "" {

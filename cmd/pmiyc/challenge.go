@@ -20,6 +20,15 @@ import (
 func printReviewCards(w io.Writer, cards []identity.ReviewCard) {
 	for i, card := range cards {
 		fmt.Fprintf(w, "\n[%d] name=%q | %s\n  Title: %q\n  Profile: %q\n", i+1, card.Name, card.Decision, card.Title, card.URL)
+		if card.LinkedFrom != "" {
+			fmt.Fprintf(w, "  Linked from: %q\n  Discovery: %s\n  Shared ownership is not verified.\n", card.LinkedFrom, card.DiscoveryBasis)
+			for _, link := range card.LinkEvidence {
+				fmt.Fprintf(w, "  Link evidence: %s | %q\n", link.EvidenceID, link.Quote)
+				for _, source := range link.Sources {
+					fmt.Fprintf(w, "    Source: %q observed=%s response_sha256=%s\n", source.URL, source.ObservedAt, source.ResponseSHA256)
+				}
+			}
+		}
 		printPublicNames(w, card.Names)
 		printSocialPosts(w, card.SocialPosts)
 		if len(card.Contradictions) > 0 {

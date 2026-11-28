@@ -4,6 +4,8 @@ The core uses Go; HTML ingestion uses the version-pinned golang.org/x/net/html p
 
 ## Pipeline
 
+Search clues now include an exact public email, up to four organization hints, and opt-in traversal of public account self-links. Clues persist in the search session but do not become observed profile evidence. Linked candidates retain their origin URL and published-link evidence in review cards; they remain separate identities requiring operator review. CAPTCHA/login/consent barriers produce blocked-source diagnostics rather than profile facts. See [public account discovery](PUBLIC-ACCOUNT-DISCOVERY.md) for semantics, supported routes, budgets, and validation limits.
+
 1. Decode a single JSON document, rejecting unknown fields.
 2. Validate schema version, candidates, facts, provenance, and coverage.
 3. Normalize whitespace and fact categories. Merge identical observed claims within a candidate, retaining source records and original IDs as aliases.
