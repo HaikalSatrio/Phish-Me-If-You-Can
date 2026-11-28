@@ -1,6 +1,6 @@
 # Phish Me If You Can
 
-UI lokal tersedia dengan satu bar untuk nama, email, username, atau URL profil. Jalankan `powershell -ExecutionPolicy Bypass -File scripts/start-local-ui.ps1`, lalu buka `http://127.0.0.1:8787`. Pilih **Lihat contoh hasil** untuk mencoba review dan peta evidence tanpa pencarian eksternal. Lihat [panduan UI lokal](docs/LOCAL-UI.md).
+UI lokal tersedia dengan satu bar untuk nama, email, username, atau URL profil. Jalankan `powershell -ExecutionPolicy Bypass -File scripts/start-local-ui.ps1`, lalu buka `http://127.0.0.1:8787`. Halaman awal hanya menampilkan satu input pada background putih polos; tekan Enter untuk melanjutkan. Lihat [panduan UI lokal](docs/LOCAL-UI.md).
 
 Pencarian sekarang menerima `-email`, beberapa `-organization`, dan `-discover-accounts` untuk menelusuri akun publik tertaut. Hasil tetap kandidat terpisah dengan asal tautan dan bukti untuk review; tidak otomatis menjadi identitas terkonfirmasi atau fakta exposure. CAPTCHA/login dilaporkan sebagai hambatan akses, tanpa bypass. Lihat [panduan, batas, resume, dan demo offline](docs/PUBLIC-ACCOUNT-DISCOVERY.md).
 

@@ -1,6 +1,6 @@
 # UI lokal
 
-Halaman awal menggunakan satu bar pencarian. Masukkan nama, email, `github:username`, `instagram:username`, atau URL profil. Jika memakai `@username`, pilih platform pada kontrol yang muncul. Kantor, lokasi, organisasi, dan penelusuran akun tertaut tersedia melalui **Petunjuk tambahan**.
+Halaman awal hanya menampilkan satu input kosong pada background putih polos. Masukkan nama, email, `github:username`, `instagram:username`, atau URL profil, lalu tekan Enter. Jika memakai `@username`, pilih platform pada dialog yang muncul setelah Enter. Menu, judul, petunjuk tambahan, dan tombol demo tidak ditampilkan pada halaman awal.
 
 ## Menjalankan
 
@@ -22,7 +22,7 @@ SearXNG bersifat opsional, mengikuti konfigurasi collector. Untuk menyalakan mes
 
 ## Demo dan review
 
-**Lihat contoh hasil** memuat fixture Mira Example yang sintetis. Membuka UI, demo, snapshot impor, atau riwayat tidak menjalankan pengumpulan sumber eksternal. Bootstrap hanya memeriksa health SearXNG loopback. Link sumber baru dibuka jika diklik.
+Endpoint `/api/cases/demo` menyediakan fixture Mira Example yang sintetis untuk pengujian backend. Membuka UI, demo, snapshot impor, atau riwayat tidak menjalankan pengumpulan sumber eksternal. Bootstrap hanya memeriksa health SearXNG loopback. Link sumber baru dibuka jika diklik.
 
 Pilih kandidat untuk melihat sumber, kutipan tautan asal, klaim, dan jejak riset. Pilihan identitas masih berupa draf sampai **Simpan review** berhasil. Penyimpanan membutuhkan alasan dan membuat snapshot baru; snapshot awal tidak ditimpa. Angka PES dan graph mengikuti snapshot tersimpan, sehingga perubahan draf belum memengaruhinya. Konfirmasi profil tidak memverifikasi klaim pekerjaan atau pendidikan secara otomatis.
 
@@ -30,7 +30,7 @@ Tab **Peta exposure** menampilkan graph engine, dengan opsi menyertakan kandidat
 
 ## Pencarian
 
-Menekan **Telusuri** menampilkan cakupan dari query, dasar izin, serta budget dan deadline collector. Operator harus memilih data sendiri atau izin tertulis sebelum pengumpulan dimulai. Query dan petunjuk dikirim ke penyedia pencarian saat pencarian berjalan. Penelusuran akun tertaut hanya aktif jika dipilih; tautan tetap kandidat untuk review.
+Menekan Enter menampilkan cakupan dari query, dasar izin, serta budget dan deadline collector. Operator harus memilih data sendiri atau izin tertulis sebelum pengumpulan dimulai. Query dan petunjuk dikirim ke penyedia pencarian saat pencarian berjalan. Penelusuran akun tertaut hanya aktif jika dipilih; tautan tetap kandidat untuk review.
 
 Hanya satu pencarian berjalan pada satu waktu. Pencarian tetap berjalan saat tab dimuat ulang dan ditemukan kembali selama proses server yang sama hidup. **Batalkan** menghentikan pekerjaan melalui context; snapshot diagnostik parsial disimpan jika engine menghasilkannya. Restart proses tidak melanjutkan job UI yang belum selesai.
 

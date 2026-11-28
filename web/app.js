@@ -142,6 +142,7 @@ function updateDraftBar() {
 function queryKind() {
   const q = $("query").value.trim();
   $("platformPanel").hidden = !q.startsWith("@");
+  $("queryPlatform").required = q.startsWith("@");
   let label = "Sumber publik. Setiap hubungan dapat ditinjau.";
   if (/^https?:\/\//.test(q)) label = "Petunjuk: URL sumber publik";
   else if (q.startsWith("@"))
@@ -154,10 +155,7 @@ function queryKind() {
 }
 function collectInput() {
   const query = $("query").value.trim();
-  if (query.startsWith("@") && !$("queryPlatform").value) {
-    $("queryPlatform").focus();
-    throw Error("Pilih platform untuk username ini.");
-  }
+
   const organizations = $("organizations")
     .value.split(/\r?\n/)
     .map((s) => s.trim())
@@ -776,6 +774,7 @@ async function startSearch() {
   const form = new FormData($("permissionForm"));
   const data = {
     ...state.pending,
+    platform: $("queryPlatform").value,
     authorized: $("authorized").checked,
     authorization: form.get("authorization"),
   };

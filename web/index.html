@@ -56,12 +56,12 @@
               <path d="m16 16 4 4"></path></svg
             ><input
               id="query"
+              autofocus
               name="query"
               type="search"
               required
               maxlength="4096"
               autocomplete="off"
-              placeholder="Nama, email, username, atau URL profil…"
               aria-label="Nama, email, username, atau URL profil"
             /><button
               class="button primary search-submit"
@@ -83,24 +83,6 @@
             >
               <span class="plus-mark">+</span> Petunjuk tambahan
             </button>
-          </div>
-          <div id="platformPanel" class="platform-panel" hidden>
-            <label for="queryPlatform">Platform untuk username ini</label
-            ><select id="queryPlatform">
-              <option value="">Pilih platform</option>
-              <option value="instagram">Instagram</option>
-              <option value="github">GitHub</option>
-              <option value="linkedin">LinkedIn</option>
-              <option value="x">X / Twitter</option>
-              <option value="tiktok">TikTok</option>
-              <option value="bluesky">Bluesky</option>
-              <option value="devto">DEV Community</option>
-              <option value="threads">Threads</option>
-              <option value="youtube">YouTube</option>
-              <option value="reddit">Reddit</option>
-              <option value="facebook">Facebook</option>
-              <option value="pinterest">Pinterest</option>
-            </select>
           </div>
           <div id="hintsPanel" class="hints-panel" hidden>
             <div class="hint-grid">
@@ -330,6 +312,24 @@
           pada sumber publik yang kamu berwenang nilai.
         </p>
         <div class="query-preview" id="permissionQuery"></div>
+        <div id="platformPanel" class="platform-panel" hidden>
+          <label for="queryPlatform">Platform untuk username ini</label
+          ><select id="queryPlatform">
+            <option value="">Pilih platform</option>
+            <option value="instagram">Instagram</option>
+            <option value="github">GitHub</option>
+            <option value="linkedin">LinkedIn</option>
+            <option value="x">X / Twitter</option>
+            <option value="tiktok">TikTok</option>
+            <option value="bluesky">Bluesky</option>
+            <option value="devto">DEV Community</option>
+            <option value="threads">Threads</option>
+            <option value="youtube">YouTube</option>
+            <option value="reddit">Reddit</option>
+            <option value="facebook">Facebook</option>
+            <option value="pinterest">Pinterest</option>
+          </select>
+        </div>
         <fieldset class="basis-choices">
           <legend>Dasar izin</legend>
           <label

@@ -1559,3 +1559,50 @@ dialog form > .muted {
     flex-wrap: wrap;
   }
 }
+
+body {
+  --bg: #fff;
+  background: #fff;
+}
+.topbar,
+.intro,
+.query-foot,
+.quick-actions,
+.empty-notes,
+.app-footer,
+.search-symbol,
+.search-submit,
+#hintsPanel {
+  display: none !important;
+}
+body:not(.has-case) main {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 24px;
+}
+body:not(.has-case) .query-zone {
+  width: min(640px, 100%);
+  margin: 0;
+}
+.search-bar,
+body.has-case .search-bar {
+  background: #fff;
+  border: 1px solid #dedede;
+  border-radius: 14px;
+  padding: 10px 22px;
+  box-shadow: none;
+}
+.search-bar:focus-within {
+  border-color: #aaa;
+  box-shadow: none;
+}
+.search-bar input {
+  width: 100%;
+  min-height: 38px;
+  font-size: 1rem;
+}
+body.has-case main {
+  padding-top: 32px;
+}
