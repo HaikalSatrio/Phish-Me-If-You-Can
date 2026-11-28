@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Workspace lokal untuk menelusuri jejak publik dan meninjau bukti identitas."
+    />
+    <meta name="theme-color" content="#183e35" />
+    <title>PMIYC — Jejak publik, lebih jelas</title>
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/app.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <button
+        class="brand"
+        id="homeButton"
+        aria-label="PMIYC, kembali ke pencarian"
+      >
+        <img src="/mark.svg" alt="" width="34" height="34" /><span
+          >PMIYC<span class="brand-caption">Phish Me If You Can</span></span
+        >
+      </button>
+      <nav aria-label="Navigasi utama">
+        <button id="searchNav" class="nav-button active">Pencarian</button
+        ><button id="historyButton" class="nav-button">
+          Kasus tersimpan <span id="historyCount"></span>
+        </button>
+      </nav>
+      <span class="local-state" id="localState"
+        ><span class="state-dot"></span>Workspace lokal</span
+      >
+    </header>
+    <main>
+      <section class="intro" id="intro">
+        <p class="eyebrow">SATU PETUNJUK UNTUK MEMULAI</p>
+        <h1>Telusuri jejak <em>publik.</em></h1>
+        <p class="intro-copy">
+          Mulai dari satu nama, akun, atau tautan.<br />Temukan sumber dan
+          periksa hubungan di antaranya.
+        </p>
+      </section>
+      <section class="query-zone" aria-label="Pencarian publik">
+        <form id="queryForm">
+          <div class="search-bar">
+            <svg
+              class="search-symbol"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle cx="10.5" cy="10.5" r="6.5"></circle>
+              <path d="m16 16 4 4"></path></svg
+            ><input
+              id="query"
+              name="query"
+              type="search"
+              required
+              maxlength="4096"
+              autocomplete="off"
+              placeholder="Nama, email, username, atau URL profil…"
+              aria-label="Nama, email, username, atau URL profil"
+            /><button
+              class="button primary search-submit"
+              id="searchSubmit"
+              type="submit"
+            >
+              Telusuri
+            </button>
+          </div>
+          <div class="query-foot">
+            <span id="queryKind"
+              >Sumber publik. Setiap hubungan dapat ditinjau.</span
+            ><button
+              class="text-button"
+              id="hintsToggle"
+              type="button"
+              aria-expanded="false"
+              aria-controls="hintsPanel"
+            >
+              <span class="plus-mark">+</span> Petunjuk tambahan
+            </button>
+          </div>
+          <div id="platformPanel" class="platform-panel" hidden>
+            <label for="queryPlatform">Platform untuk username ini</label
+            ><select id="queryPlatform">
+              <option value="">Pilih platform</option>
+              <option value="instagram">Instagram</option>
+              <option value="github">GitHub</option>
+              <option value="linkedin">LinkedIn</option>
+              <option value="x">X / Twitter</option>
+              <option value="tiktok">TikTok</option>
+              <option value="bluesky">Bluesky</option>
+              <option value="devto">DEV Community</option>
+              <option value="threads">Threads</option>
+              <option value="youtube">YouTube</option>
+              <option value="reddit">Reddit</option>
+              <option value="facebook">Facebook</option>
+              <option value="pinterest">Pinterest</option>
+            </select>
+          </div>
+          <div id="hintsPanel" class="hints-panel" hidden>
+            <div class="hint-grid">
+              <label
+                >Kantor<input
+                  id="company"
+                  maxlength="150"
+                  placeholder="Contoh: Orbit Labs" /></label
+              ><label
+                >Lokasi<input
+                  id="location"
+                  maxlength="150"
+                  placeholder="Contoh: Bandung" /></label
+              ><label class="wide"
+                >Organisasi terkait
+                <span class="field-note">Satu per baris, maksimal empat</span
+                ><textarea
+                  id="organizations"
+                  rows="2"
+                  placeholder="Komunitas atau organisasi yang diketahui"
+                ></textarea>
+              </label>
+            </div>
+            <label class="check-line"
+              ><input id="discoverAccounts" type="checkbox" /><span
+                >Telusuri akun publik yang ditautkan oleh sumber<span
+                  class="field-note"
+                  >Tautan menjadi petunjuk untuk review kepemilikan.</span
+                ></span
+              ></label
+            >
+          </div>
+        </form>
+        <div class="quick-actions" id="quickActions">
+          <button id="demoButton" class="button quiet" type="button">
+            <span class="demo-symbol">◈</span> Lihat contoh hasil</button
+          ><button id="importButton" class="text-button" type="button">
+            Impor snapshot JSON</button
+          ><input
+            id="importFile"
+            type="file"
+            accept=".json,application/json"
+            hidden
+          />
+        </div>
+        <section id="jobPanel" class="job-panel" aria-live="polite" hidden>
+          <span class="spinner"></span>
+          <div>
+            <strong>Menelusuri sumber publik</strong>
+            <p id="jobElapsed">Menyiapkan pencarian…</p>
+          </div>
+          <button id="cancelJob" class="button quiet" type="button">
+            Batalkan
+          </button>
+        </section>
+      </section>
+      <section class="empty-notes" id="emptyNotes">
+        <div>
+          <span class="note-symbol">◎</span
+          ><strong>Berangkat dari sumber</strong>
+          <p>Petunjuk dan kutipan tetap dapat diperiksa.</p>
+        </div>
+        <div>
+          <span class="note-symbol">◇</span
+          ><strong>Review ada di tanganmu</strong>
+          <p>Tentukan profil yang benar-benar terkait.</p>
+        </div>
+        <div>
+          <span class="note-symbol">⌑</span
+          ><strong>Workspace di perangkatmu</strong>
+          <p>Snapshot dan keputusan disimpan lokal.</p>
+        </div>
+      </section>
+      <section id="workspace" class="workspace" hidden>
+        <div id="demoBanner" class="demo-banner" hidden>
+          <span>DEMO SINTETIS</span> Contoh ini tidak mengakses akun nyata.
+        </div>
+        <div class="case-heading">
+          <div>
+            <p class="eyebrow">KASUS AKTIF</p>
+            <h2 id="caseTitle"></h2>
+            <p id="caseSubtitle" class="muted"></p>
+          </div>
+          <a id="downloadCase" class="button quiet" href="#">Ekspor JSON</a>
+        </div>
+        <div class="metrics">
+          <div><span>Kandidat</span><strong id="candidateCount">0</strong></div>
+          <div><span>Sumber unik</span><strong id="sourceCount">0</strong></div>
+          <div>
+            <span>Identitas dikonfirmasi</span
+            ><strong id="confirmedCount">0</strong>
+          </div>
+          <div class="score-metric">
+            <span>PES eksperimental</span><strong id="pesValue">—</strong
+            ><small id="pesNote">Menunggu review identitas</small>
+          </div>
+        </div>
+        <div class="workspace-toolbar">
+          <div class="tabs" role="tablist" aria-label="Tampilan kasus">
+            <button
+              class="tab active"
+              id="candidatesTab"
+              role="tab"
+              aria-selected="true"
+            >
+              Kandidat & bukti</button
+            ><button class="tab" id="graphTab" role="tab" aria-selected="false">
+              Peta exposure
+            </button>
+          </div>
+          <label class="filter-label" id="filterLabel"
+            >Tampilkan<select
+              id="candidateFilter"
+              aria-label="Filter keputusan"
+            >
+              <option value="all">Semua kandidat</option>
+              <option value="PENDING">Belum direview</option>
+              <option value="CONFIRM">Dikonfirmasi</option>
+              <option value="REJECT">Ditolak</option>
+              <option value="UNSURE">Belum yakin</option>
+            </select></label
+          >
+        </div>
+        <div id="candidateView" class="candidate-layout">
+          <section class="candidate-column" aria-label="Daftar kandidat">
+            <div id="candidateList"></div>
+            <div id="noCandidates" class="panel empty-panel" hidden>
+              <h3>Belum ada kandidat yang dapat ditinjau</h3>
+              <p>
+                Periksa diagnostik sumber atau gunakan petunjuk publik lain.
+              </p>
+            </div>
+            <div id="nextQuestion" class="next-question" hidden></div>
+          </section>
+          <aside class="evidence-panel panel" aria-label="Bukti kandidat">
+            <div class="evidence-heading">
+              <p class="eyebrow">PERIKSA KONTEKS</p>
+              <h3 id="evidenceTitle">Pilih kandidat</h3>
+              <p id="evidenceSubtitle" class="muted"></p>
+            </div>
+            <div
+              class="detail-tabs"
+              role="tablist"
+              aria-label="Detail kandidat"
+            >
+              <button
+                data-detail="sources"
+                class="active"
+                role="tab"
+                aria-selected="true"
+              >
+                Sumber</button
+              ><button data-detail="claims" role="tab" aria-selected="false">
+                Klaim</button
+              ><button data-detail="trail" role="tab" aria-selected="false">
+                Jejak riset
+              </button>
+            </div>
+            <div id="evidenceContent" class="evidence-content"></div>
+          </aside>
+        </div>
+        <section id="graphView" class="panel graph-panel" hidden>
+          <div class="graph-heading">
+            <div>
+              <h3>Hubungan dalam evidence</h3>
+              <p class="muted">
+                Peta ini menata fakta dan klaim dari sumber yang tersedia.
+              </p>
+            </div>
+            <label class="check-line"
+              ><input id="includeUnconfirmed" type="checkbox" checked /><span
+                >Sertakan kandidat belum dikonfirmasi</span
+              ></label
+            >
+          </div>
+          <div id="graphCanvas" class="graph-canvas"></div>
+          <div class="graph-legend">
+            <span><i class="legend-account"></i>Akun</span
+            ><span><i class="legend-fact"></i>Fakta / klaim sumber</span
+            ><span class="muted"
+              >Garis putus-putus menandakan identitas atau klaim yang belum
+              dikonfirmasi.</span
+            >
+          </div>
+        </section>
+        <details class="diagnostics">
+          <summary>
+            Diagnostik sumber dan batas pengumpulan
+            <span id="requestCount"></span>
+          </summary>
+          <p id="scopeText" class="muted"></p>
+          <div id="diagnosticEvents"></div>
+        </details>
+        <div id="reviewBar" class="review-bar">
+          <div>
+            <strong id="draftSummary">Keputusan identitas belum diubah</strong>
+            <p>
+              Konfirmasi profil tetap terpisah dari verifikasi klaim sumber.
+            </p>
+          </div>
+          <button id="saveReview" class="button primary" disabled>
+            Simpan review
+          </button>
+        </div>
+      </section>
+    </main>
+    <footer class="app-footer">
+      <span>PMIYC · Public exposure research</span
+      ><span>Tidak ada pencarian otomatis saat halaman dibuka.</span>
+    </footer>
+    <dialog id="permissionDialog">
+      <form id="permissionForm">
+        <div class="dialog-top">
+          <span class="eyebrow">SUMBER PUBLIK</span
+          ><button
+            class="icon-button"
+            type="button"
+            data-close="permissionDialog"
+            aria-label="Tutup"
+          >
+            ×
+          </button>
+        </div>
+        <h2>Sebelum menelusuri</h2>
+        <p class="muted">
+          Petunjuk ini akan dikirim ke penyedia pencarian. Penelusuran dibatasi
+          pada sumber publik yang kamu berwenang nilai.
+        </p>
+        <div class="query-preview" id="permissionQuery"></div>
+        <fieldset class="basis-choices">
+          <legend>Dasar izin</legend>
+          <label
+            ><input
+              type="radio"
+              name="authorization"
+              value="own-account"
+              required
+            /><span>Akun / data milik saya</span></label
+          ><label
+            ><input
+              type="radio"
+              name="authorization"
+              value="written-permission"
+            /><span>Saya memiliki izin tertulis</span></label
+          >
+        </fieldset>
+        <label class="check-line permission-check"
+          ><input id="authorized" type="checkbox" required /><span
+            >Saya mengizinkan pencarian untuk petunjuk dan sumber publik dalam
+            cakupan ini.</span
+          ></label
+        >
+        <div class="rules-note">
+          <span id="requestBudget">Maks. 20 request</span
+          ><span id="searchDeadline">Maks. 90 detik</span
+          ><span>Tanpa login atau bypass CAPTCHA</span>
+        </div>
+        <div class="dialog-actions">
+          <button
+            class="button quiet"
+            type="button"
+            data-close="permissionDialog"
+          >
+            Kembali</button
+          ><button class="button primary" type="submit">
+            Mulai penelusuran
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="reviewDialog">
+      <form id="reviewForm">
+        <div class="dialog-top">
+          <span class="eyebrow">REVIEW IDENTITAS</span
+          ><button
+            class="icon-button"
+            type="button"
+            data-close="reviewDialog"
+            aria-label="Tutup"
+          >
+            ×
+          </button>
+        </div>
+        <h2>Simpan keputusanmu</h2>
+        <p class="muted">
+          Snapshot baru akan dibuat. Evidence dan snapshot sebelumnya tetap
+          tersedia.
+        </p>
+        <label
+          >Alasan keputusan<textarea
+            id="reviewReason"
+            rows="3"
+            maxlength="2000"
+            required
+            placeholder="Bukti apa yang mendasari pilihanmu?"
+          ></textarea>
+        </label>
+        <div class="dialog-actions">
+          <button class="button quiet" type="button" data-close="reviewDialog">
+            Kembali</button
+          ><button class="button primary" type="submit">
+            Simpan snapshot baru
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="historyDialog" class="history-dialog">
+      <div class="dialog-top">
+        <span class="eyebrow">WORKSPACE LOKAL</span
+        ><button
+          class="icon-button"
+          type="button"
+          data-close="historyDialog"
+          aria-label="Tutup"
+        >
+          ×
+        </button>
+      </div>
+      <h2>Kasus tersimpan</h2>
+      <p class="muted">
+        Snapshot baru dibuat setiap kali kamu mengimpor data atau menyimpan
+        review.
+      </p>
+      <div id="historyList"></div>
+    </dialog>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </body>
+</html>

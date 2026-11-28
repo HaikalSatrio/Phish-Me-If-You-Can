@@ -1,5 +1,7 @@
 # Phish Me If You Can
 
+UI lokal tersedia dengan satu bar untuk nama, email, username, atau URL profil. Jalankan `powershell -ExecutionPolicy Bypass -File scripts/start-local-ui.ps1`, lalu buka `http://127.0.0.1:8787`. Pilih **Lihat contoh hasil** untuk mencoba review dan peta evidence tanpa pencarian eksternal. Lihat [panduan UI lokal](docs/LOCAL-UI.md).
+
 Pencarian sekarang menerima `-email`, beberapa `-organization`, dan `-discover-accounts` untuk menelusuri akun publik tertaut. Hasil tetap kandidat terpisah dengan asal tautan dan bukti untuk review; tidak otomatis menjadi identitas terkonfirmasi atau fakta exposure. CAPTCHA/login dilaporkan sebagai hambatan akses, tanpa bypass. Lihat [panduan, batas, resume, dan demo offline](docs/PUBLIC-ACCOUNT-DISCOVERY.md).
 
 Mesin Go untuk analisis exposure dari evidence publik dalam penelitian defensif. Prototipe ini mengikuti Build Guidelines dan menyediakan evidence ingestion, review identitas, penyimpanan lokal, serta lima dimensi Personal Exposure Score (PES).
@@ -53,7 +55,7 @@ Perintah `graph` memvalidasi policy sebelum menulis output. JSON dan DOT harus m
 - Kebijakan scoring berversi dalam `configs/experimental-v1.json`.
 - Penyimpanan snapshot JSON lokal dan output terstruktur untuk integrasi GUI mendatang.
 
-Pencarian web tanpa API key, ekstraksi halaman publik, serta collector profil GitHub, DEV Community, dan Bluesky tersedia. Pencarian sosial menggunakan filter domain pada indeks pencarian. Confidence pencocokan dan discoverability memakai heuristic eksperimental yang dapat dikonfigurasi. Kandidat wajib direview sebelum scoring. Ekstraksi hubungan dan LLM lokal opsional tersedia. GUI, persona builder, SSR, Shapley, attack graph, dan remediation belum diimplementasikan.
+Pencarian web tanpa API key, ekstraksi halaman publik, serta collector profil GitHub, DEV Community, dan Bluesky tersedia. Pencarian sosial menggunakan filter domain pada indeks pencarian. Confidence pencocokan dan discoverability memakai heuristic eksperimental yang dapat dikonfigurasi. Kandidat wajib direview sebelum scoring. Ekstraksi hubungan, LLM lokal opsional, dan UI lokal tersedia. Persona builder, SSR, Shapley, attack graph, dan remediation belum diimplementasikan.
 
 ## Koleksi gratis tanpa API key
 
