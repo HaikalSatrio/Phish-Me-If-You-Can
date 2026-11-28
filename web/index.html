@@ -36,11 +36,9 @@
     </header>
     <main>
       <section class="intro" id="intro">
-        <p class="eyebrow">SATU PETUNJUK UNTUK MEMULAI</p>
-        <h1>Telusuri jejak <em>publik.</em></h1>
-        <p class="intro-copy">
-          Mulai dari satu nama, akun, atau tautan.<br />Temukan sumber dan
-          periksa hubungan di antaranya.
+        <h1>Phish Me If You Can<span>.</span></h1>
+        <p class="intro-copy" id="storyPrompt" aria-live="polite">
+          Mulai dengan satu nama, email, username, atau tautan profil.
         </p>
       </section>
       <section class="query-zone" aria-label="Pencarian publik">
@@ -62,7 +60,7 @@
               required
               maxlength="4096"
               autocomplete="off"
-              placeholder="Phish Me If You Can"
+              placeholder="Ketik petunjuk pertamamu..."
               aria-label="Nama, email, username, atau URL profil"
             /><button
               class="button primary search-submit"
@@ -117,6 +115,12 @@
             >
           </div>
         </form>
+        <div class="story-actions" id="storyActions">
+          <button id="storyBack" type="button" hidden>Kembali</button>
+          <span id="storyProgress" aria-label="Langkah 1 dari 3">01 / 03</span>
+          <button id="storyNext" type="button">Lanjutkan</button>
+        </div>
+        <p class="story-note" id="storyNote">Tekan Enter untuk melanjutkan.</p>
         <div class="quick-actions" id="quickActions">
           <button id="demoButton" class="button quiet" type="button">
             <span class="demo-symbol">◈</span> Lihat contoh hasil</button

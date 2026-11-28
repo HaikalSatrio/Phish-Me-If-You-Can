@@ -11,6 +11,7 @@ const state = {
   job: null,
   timer: null,
   pending: null,
+  story: { step: 0, values: ["", "", ""] },
 };
 const decisions = {
   PENDING: "Belum direview",
@@ -140,7 +141,8 @@ function updateDraftBar() {
   $("saveReview").disabled = !count;
 }
 function queryKind() {
-  const q = $("query").value.trim();
+  const q =
+    state.story.step === 0 ? $("query").value.trim() : state.story.values[0];
   $("platformPanel").hidden = !q.startsWith("@");
   $("queryPlatform").required = q.startsWith("@");
   let label = "Sumber publik. Setiap hubungan dapat ditinjau.";
@@ -154,7 +156,7 @@ function queryKind() {
   $("queryKind").textContent = label;
 }
 function collectInput() {
-  const query = $("query").value.trim();
+  const query = state.story.values[0];
 
   const organizations = $("organizations")
     .value.split(/\r?\n/)
@@ -165,8 +167,8 @@ function collectInput() {
   return {
     query,
     platform: $("queryPlatform").value,
-    company: $("company").value.trim(),
-    location: $("location").value.trim(),
+    company: state.story.values[1],
+    location: state.story.values[2],
     organizations,
     discover_accounts: $("discoverAccounts").checked,
   };
@@ -185,8 +187,8 @@ async function openCase(id) {
   state.selected =
     (view.cards.find((c) => c.linked_from) || view.cards[0] || {})
       .candidate_id || "";
-  $("query").value = view.title;
-  queryKind();
+  state.story = { step: 0, values: [view.title, "", ""] };
+  showStoryStep(false);
   document.body.classList.add("has-case");
   $("workspace").hidden = false;
   $("demoBanner").hidden = !view.demo;
@@ -750,13 +752,19 @@ function home() {
   state.original.clear();
   $("workspace").hidden = true;
   document.body.classList.remove("has-case");
-  $("query").value = "";
-  queryKind();
+  state.story = { step: 0, values: ["", "", ""] };
+  showStoryStep();
   $("query").focus();
   showTab(false);
 }
 function watchJob(job) {
   state.job = job;
+  $("query").readOnly = true;
+  $("query").value = state.story.values[0];
+  $("storyActions").hidden = true;
+  $("storyNote").hidden = true;
+  $("storyPrompt").textContent =
+    "Menyusun jejak dari sumber publik. Tunggu sebentar.";
   $("jobPanel").hidden = false;
   $("searchSubmit").disabled = true;
   $("cancelJob").disabled = false;
@@ -793,8 +801,12 @@ async function pollJob(id) {
     if (e.status === 404) {
       clearInterval(state.timer);
       state.job = null;
+      $("query").readOnly = false;
+      $("storyActions").hidden = false;
+      $("storyNote").hidden = false;
       $("jobPanel").hidden = true;
       $("searchSubmit").disabled = false;
+      showStoryStep(false);
       toast(
         "Sesi server telah berubah. Muat ulang halaman dan periksa kasus tersimpan.",
         true,
@@ -811,6 +823,10 @@ async function pollJob(id) {
   }
   clearInterval(state.timer);
   state.job = null;
+  $("query").readOnly = false;
+  $("storyActions").hidden = false;
+  $("storyNote").hidden = false;
+  showStoryStep(false);
   $("jobPanel").hidden = true;
   $("searchSubmit").disabled = false;
   try {
@@ -838,17 +854,104 @@ $("hintsToggle").addEventListener("click", () => {
   $("hintsPanel").hidden = !open;
   $("hintsToggle").setAttribute("aria-expanded", String(open));
 });
-$("queryForm").addEventListener("submit", (event) => {
-  event.preventDefault();
+const storySteps = [
+  {
+    prompt: "Mulai dengan satu nama, email, username, atau tautan profil.",
+    placeholder: "Ketik petunjuk pertamamu...",
+    note: "Tekan Enter untuk melanjutkan.",
+    limit: 4096,
+  },
+  {
+    prompt: "Ada tempat kerja yang bisa membantu mempersempit pencarian?",
+    placeholder: "Nama kantor, jika kamu tahu...",
+    note: "Opsional. Lewati jika belum tahu.",
+    limit: 150,
+  },
+  {
+    prompt: "Satu petunjuk terakhir. Di kota atau wilayah mana?",
+    placeholder: "Kota atau wilayah, jika kamu tahu...",
+    note: "Opsional. Setelah ini, tinjau cakupan pencarianmu.",
+    limit: 150,
+  },
+];
+function showStoryStep(focus = true) {
+  const step = state.story.step;
+  const config = storySteps[step];
+  $("storyPrompt").textContent = config.prompt;
+  $("storyNote").textContent = config.note;
+  $("storyProgress").textContent = `0${step + 1} / 03`;
+  $("storyProgress").setAttribute("aria-label", `Langkah ${step + 1} dari 3`);
+  $("storyBack").hidden = step === 0;
+  $("query").value = state.story.values[step];
+  $("query").placeholder = config.placeholder;
+  $("query").setAttribute("aria-label", config.prompt);
+  $("query").maxLength = config.limit;
+  $("query").required = step === 0;
+  $("query").type = step === 0 ? "search" : "text";
+  $("storyNext").textContent =
+    step && !$("query").value.trim()
+      ? "Lewati"
+      : step === 2
+        ? "Tinjau pencarian"
+        : "Lanjutkan";
+  $("intro").classList.remove("story-enter");
+  void $("intro").offsetWidth;
+  $("intro").classList.add("story-enter");
+  queryKind();
+  if (focus) $("query").focus({ preventScroll: true });
+}
+function advanceStory() {
+  if (state.job) return;
+  if (state.view) {
+    const query = $("query").value;
+    home();
+    if (state.view) return;
+    $("query").value = query;
+  }
+  const input = $("query");
+  if (!input.reportValidity()) return;
+  state.story.values[state.story.step] = input.value.trim();
+  if (state.story.step < 2) {
+    state.story.step++;
+    showStoryStep();
+    return;
+  }
   try {
     state.pending = collectInput();
-    $("permissionQuery").textContent = state.pending.query;
     $("permissionForm").reset();
+    queryKind();
+    $("permissionQuery").textContent = [
+      state.pending.query,
+      state.pending.company,
+      state.pending.location,
+    ]
+      .filter(Boolean)
+      .join(" / ");
     $("permissionDialog").showModal();
   } catch (e) {
     toast(e.message, true);
   }
+}
+$("queryForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  advanceStory();
 });
+$("storyNext").addEventListener("click", advanceStory);
+$("storyBack").addEventListener("click", () => {
+  state.story.values[state.story.step] = $("query").value.trim();
+  state.story.step = Math.max(0, state.story.step - 1);
+  showStoryStep();
+});
+$("query").addEventListener("input", () => {
+  const step = state.story.step;
+  $("storyNext").textContent =
+    step && !$("query").value.trim()
+      ? "Lewati"
+      : step === 2
+        ? "Tinjau pencarian"
+        : "Lanjutkan";
+});
+showStoryStep(false);
 $("permissionForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = event.submitter;

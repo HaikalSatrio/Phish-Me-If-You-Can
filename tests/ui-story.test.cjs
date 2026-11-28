@@ -1,0 +1,123 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+
+function setup() {
+  const elements = new Map();
+  const requests = [];
+  function element(id) {
+    if (!elements.has(id)) {
+      elements.set(id, {
+        value: "",
+        hidden: false,
+        checked: false,
+        required: false,
+        classList: { add() {}, remove() {}, toggle() {} },
+        events: {},
+        attrs: {},
+        textContent: "",
+        addEventListener(name, fn) {
+          (this.events[name] ||= []).push(fn);
+        },
+        setAttribute(name, value) {
+          this.attrs[name] = value;
+        },
+        focus() {},
+        reset() {},
+        showModal() {
+          this.open = true;
+        },
+        reportValidity() {
+          return !this.required || Boolean(this.value.trim());
+        },
+      });
+    }
+    return elements.get(id);
+  }
+  const context = vm.createContext({
+    document: { getElementById: element, querySelectorAll: () => [] },
+    window: { addEventListener() {}, confirm: () => true },
+    fetch(url) {
+      requests.push(url);
+      return new Promise(() => {});
+    },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    URL,
+    console,
+  });
+  vm.runInContext(
+    fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8"),
+    context,
+  );
+  return {
+    element,
+    requests,
+    read: (expression) => vm.runInContext(expression, context),
+    submit(value) {
+      element("query").value = value;
+      for (const fn of element("queryForm").events.submit)
+        fn({ preventDefault() {} });
+    },
+    back() {
+      for (const fn of element("storyBack").events.click) fn();
+    },
+  };
+}
+
+test("first clue is required and no collection starts during onboarding", () => {
+  const ui = setup();
+  ui.submit("");
+  assert.equal(ui.read("state.story.step"), 0);
+  assert.equal(ui.element("permissionDialog").open, undefined);
+  assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+});
+
+test("each answer reaches its own field without replacing the primary clue", () => {
+  const ui = setup();
+  ui.submit("mira@example.org");
+  assert.equal(ui.read("state.story.step"), 1);
+  assert.equal(ui.element("query").required, false);
+  ui.submit("Orbit Labs");
+  ui.submit("Bandung");
+  assert.equal(ui.read("state.pending.query"), "mira@example.org");
+  assert.equal(ui.read("state.pending.company"), "Orbit Labs");
+  assert.equal(ui.read("state.pending.location"), "Bandung");
+  assert.equal(ui.element("permissionDialog").open, true);
+  assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+});
+
+test("optional clues can be skipped and username platform remains required", () => {
+  const ui = setup();
+  ui.submit("@mira-demo");
+  ui.submit("");
+  ui.submit("");
+  assert.equal(ui.read("state.pending.query"), "@mira-demo");
+  assert.equal(ui.read("state.pending.company"), "");
+  assert.equal(ui.read("state.pending.location"), "");
+  assert.equal(ui.element("queryPlatform").required, true);
+  assert.equal(ui.element("platformPanel").hidden, false);
+});
+
+test("going back preserves answers and editing a clue updates the review", () => {
+  const ui = setup();
+  ui.submit("Mira Example");
+  ui.submit("Orbit Labs");
+  ui.element("query").value = "Bandung";
+  ui.back();
+  assert.equal(ui.element("query").value, "Orbit Labs");
+  ui.back();
+  assert.equal(ui.element("query").value, "Mira Example");
+  ui.submit("Mira Demo");
+  assert.equal(ui.element("query").value, "Orbit Labs");
+  ui.submit("Orbit Studio");
+  assert.equal(ui.element("query").value, "Bandung");
+  ui.submit("Jakarta");
+  assert.equal(ui.read("state.pending.query"), "Mira Demo");
+  assert.equal(ui.read("state.pending.company"), "Orbit Studio");
+  assert.equal(ui.read("state.pending.location"), "Jakarta");
+});

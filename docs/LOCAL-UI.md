@@ -1,6 +1,6 @@
 # UI lokal
 
-Halaman awal hanya menampilkan satu bar putih bertuliskan **Phish Me If You Can** pada background hitam polos. Masukkan nama, email, `github:username`, `instagram:username`, atau URL profil, lalu tekan Enter. Jika memakai `@username`, pilih platform pada dialog yang muncul setelah Enter. Menu, judul, petunjuk tambahan, dan tombol demo tidak ditampilkan pada halaman awal.
+Halaman awal menampilkan judul **Phish Me If You Can**, subjudul yang memandu, dan satu input putih pada background hitam polos. Langkah pertama menerima nama, email, `github:username`, `instagram:username`, atau URL profil. Tekan Enter atau **Lanjutkan** untuk menjawab kantor, kemudian kota atau wilayah. Kedua petunjuk tambahan bersifat opsional dan dapat dilewati. **Kembali** mempertahankan jawaban agar bisa diperbaiki. Setelah tiga langkah, dialog menampilkan ringkasan petunjuk dan dasar izin sebelum pengumpulan berjalan. Untuk `@username`, platform dipilih di dialog tersebut. Pergantian subjudul memakai animasi singkat yang mengikuti preferensi reduced motion.
 
 ## Menjalankan
 
@@ -41,3 +41,5 @@ Server hanya menerima binding loopback. Host dan Origin divalidasi, mutasi membu
 Audit mencatat query, petunjuk, dasar izin, budget, dan batas pengumpulan sebelum collector dipanggil. Review merekam parent snapshot. Penulisan file tidak menimpa file lama dan bersifat atomik per file, bukan transaksi lintas file. CAPTCHA dan login tetap menjadi hambatan akses, tanpa bypass.
 
 Pengujian UI menggunakan fixture sintetis dan collector mock. Tidak ada pencarian orang nyata yang dijalankan untuk validasi ini.
+
+Uji alur input tanpa jaringan dapat dijalankan dengan `node --test tests/ui-story.test.cjs`. Pengujian mencakup petunjuk wajib, pemetaan jawaban, melewati petunjuk opsional, pemilihan platform username, dan koreksi lewat langkah sebelumnya.
