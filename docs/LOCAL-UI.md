@@ -1,6 +1,6 @@
 # UI lokal
 
-Halaman awal hanya menampilkan satu input kosong pada background putih polos. Masukkan nama, email, `github:username`, `instagram:username`, atau URL profil, lalu tekan Enter. Jika memakai `@username`, pilih platform pada dialog yang muncul setelah Enter. Menu, judul, petunjuk tambahan, dan tombol demo tidak ditampilkan pada halaman awal.
+Halaman awal hanya menampilkan satu bar putih bertuliskan **Phish Me If You Can** pada background hitam polos. Masukkan nama, email, `github:username`, `instagram:username`, atau URL profil, lalu tekan Enter. Jika memakai `@username`, pilih platform pada dialog yang muncul setelah Enter. Menu, judul, petunjuk tambahan, dan tombol demo tidak ditampilkan pada halaman awal.
 
 ## Menjalankan
 

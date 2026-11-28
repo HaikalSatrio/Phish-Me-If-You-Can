@@ -1606,3 +1606,21 @@ body.has-case .search-bar {
 body.has-case main {
   padding-top: 32px;
 }
+
+body:not(.has-case) {
+  background: #000;
+}
+.search-bar,
+body.has-case .search-bar,
+.search-bar:focus-within {
+  border-color: #fff;
+  background: #fff;
+}
+.search-bar input {
+  color: #111;
+  caret-color: #111;
+}
+.search-bar input::placeholder {
+  color: #666;
+  opacity: 1;
+}
