@@ -1748,19 +1748,76 @@ body.has-case .story-note {
   display: none !important;
 }
 body:not(.has-case) main {
-  gap: 32px;
+  gap: 40px;
+}
+body:not(.has-case) #intro {
+  width: min(980px, 100%);
 }
 #intro h1 {
-  font-size: clamp(2.4rem, 5.2vw, 4.1rem);
-  letter-spacing: -0.045em;
-  margin-bottom: 19px;
+  font-size: clamp(3rem, 7vw, 5.7rem);
+  letter-spacing: -0.05em;
+  margin-bottom: 24px;
 }
 #storyPrompt {
   min-height: 0;
-  font-size: 0.95rem;
-  letter-spacing: 0.015em;
-  color: #999;
+  max-width: 680px;
+  font-size: clamp(1.15rem, 2.1vw, 1.4rem);
+  letter-spacing: 0.01em;
+  color: #aaa;
 }
 body:not(.has-case) .query-zone {
-  width: min(560px, 100%);
+  width: min(640px, 100%);
+}
+.search-bar,
+body.has-case .search-bar {
+  background: #f4f2ee;
+  border: 1px solid #ffffffb3;
+  border-radius: 22px;
+  padding: 14px 28px;
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 5px #ffffff06;
+  transition: background 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+.search-bar:hover {
+  background: #faf9f6;
+  border-color: #fff;
+}
+.search-bar:focus-within {
+  background: #faf9f6;
+  border-color: #fff;
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 6px #ffffff0d, 0 0 36px #ffffff08;
+}
+.search-bar input {
+  min-height: 46px;
+  font-size: 1.3rem;
+  font-weight: 400;
+  letter-spacing: 0.015em;
+  color: #20201f;
+  caret-color: #55524a;
+}
+.search-bar input::selection {
+  background: #dcd7cd;
+  color: #111;
+}
+@media (max-width: 600px) {
+  body:not(.has-case) main {
+    gap: 30px;
+    padding: 40px 24px;
+  }
+  #intro h1 {
+    max-width: 100%;
+    font-size: clamp(2.9rem, 10vw, 3.8rem);
+    margin-bottom: 20px;
+  }
+  #storyPrompt {
+    font-size: 1.1rem;
+  }
+  .search-bar,
+  body.has-case .search-bar {
+    padding: 12px 22px;
+    border-radius: 19px;
+  }
+  .search-bar input {
+    min-height: 42px;
+    font-size: 1.15rem;
+  }
 }
