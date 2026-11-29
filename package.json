@@ -1,0 +1,12 @@
+{
+  "name": "pmiyc-local-ui",
+  "private": true,
+  "scripts": {
+    "build:visual": "esbuild ui/ambient.js --bundle --minify --format=iife --target=es2022 --legal-comments=none --outfile=web/ambient.js",
+    "test:ui": "node --test tests/ui-story.test.cjs tests/ambient.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.187.0"
+  }
+}

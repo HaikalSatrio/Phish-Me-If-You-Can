@@ -17,3 +17,4 @@ PMIYC-CONTEXT.md
 PMIYC-HANDOFF.md
 .venv/
 venv/
+node_modules/

@@ -23,6 +23,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install visual build dependencies
+        run: npm ci
+      - name: Build local Three.js visual
+        run: npm run build:visual
+      - name: Test UI and visual fallbacks
+        run: npm run test:ui
       - name: Test Go (live collectors and model evaluation stay opt-in)
         run: go test ./...
       - name: Vet

@@ -43,3 +43,19 @@ Audit mencatat query, petunjuk, dasar izin, budget, dan batas pengumpulan sebelu
 Pengujian UI menggunakan fixture sintetis dan collector mock. Tidak ada pencarian orang nyata yang dijalankan untuk validasi ini.
 
 Uji alur input tanpa jaringan dapat dijalankan dengan `node --test tests/ui-story.test.cjs`. Pengujian mencakup petunjuk wajib, pemetaan jawaban, melewati petunjuk opsional, pemilihan platform username, dan koreksi lewat langkah sebelumnya.
+
+## Spatial background
+
+The landing page includes a local Three.js scene: a starfield with real depth, subtle pointer parallax, and a dim planet with an orbital ring. The gray search input stays above the decorative canvas. The canvas does not capture pointer or keyboard input and is hidden on the results view.
+
+Animation is capped at 30 fps and pixel ratio 1.5. Rendering pauses in hidden tabs and on the results view. Reduced motion renders a static scene. Without WebGL2, or if initialization fails, the regular search interface remains available. No CDN requests, downloaded textures, or third-party runtime scripts are required.
+
+Source lives in `ui/`; the prebuilt `web/ambient.js` is committed so the Go server can run without Node. Rebuild after changing the scene:
+
+```sh
+npm ci
+npm run build:visual
+npm run test:ui
+```
+
+Three.js and esbuild versions are pinned in `package-lock.json`. The Three.js MIT license is retained at `web/vendor/THREE-LICENSE.txt`. CI rebuilds the visual and runs the UI, geometry, and fallback checks. GPU rendering and the final visual composition still need direct browser review because the preview host was unavailable during implementation.
