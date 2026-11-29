@@ -14,10 +14,10 @@ const state = {
   story: { step: 0, values: ["", "", ""] },
 };
 const decisions = {
-  PENDING: "Belum direview",
-  CONFIRM: "Dikonfirmasi",
-  REJECT: "Ditolak",
-  UNSURE: "Belum yakin",
+  PENDING: "Not reviewed",
+  CONFIRM: "Confirmed",
+  REJECT: "Rejected",
+  UNSURE: "Unsure",
 };
 const platforms = {
   instagram: "Instagram",
@@ -32,7 +32,7 @@ const platforms = {
   youtube: "YouTube",
   reddit: "Reddit",
   pinterest: "Pinterest",
-  web: "Situs publik",
+  web: "Public website",
 };
 function node(tag, className, text) {
   const n = document.createElement(tag);
@@ -55,17 +55,17 @@ function toast(message, error = false) {
   }, 6500);
 }
 function readableDate(value) {
-  if (!value) return "Waktu tidak tersedia";
+  if (!value) return "Time unavailable";
   const d = new Date(value);
   return Number.isNaN(d.getTime())
     ? value
-    : d.toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" });
+    : d.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
 }
 function host(value) {
   try {
     return new URL(value).hostname.replace(/^www\./, "");
   } catch {
-    return value || "Sumber tidak tersedia";
+    return value || "Source unavailable";
   }
 }
 function platform(value) {
@@ -119,10 +119,10 @@ async function api(path, options = {}) {
   try {
     data = await response.json();
   } catch {
-    throw Error("Respons server tidak dapat dibaca.");
+    throw Error("Could not read the server response.");
   }
   if (!response.ok) {
-    const error = Error(data.error || `Permintaan gagal (${response.status}).`);
+    const error = Error(data.error || `Request failed (${response.status}).`);
     error.status = response.status;
     throw error;
   }
@@ -136,8 +136,8 @@ function changed() {
 function updateDraftBar() {
   const count = changed();
   $("draftSummary").textContent = count
-    ? `${count} keputusan siap disimpan`
-    : "Keputusan identitas belum diubah";
+    ? `${count} decisions ready to save`
+    : "No identity decisions changed";
   $("saveReview").disabled = !count;
 }
 function queryKind() {
@@ -145,14 +145,14 @@ function queryKind() {
     state.story.step === 0 ? $("query").value.trim() : state.story.values[0];
   $("platformPanel").hidden = !q.startsWith("@");
   $("queryPlatform").required = q.startsWith("@");
-  let label = "Sumber publik. Setiap hubungan dapat ditinjau.";
-  if (/^https?:\/\//.test(q)) label = "Petunjuk: URL sumber publik";
+  let label = "Public sources. Every connection is open to review.";
+  if (/^https?:\/\//.test(q)) label = "Clue: public source URL";
   else if (q.startsWith("@"))
-    label = "Petunjuk: username · pilih platform di bawah";
+    label = "Clue: username · select a platform below";
   else if (q.includes("@") && !q.includes(":"))
-    label = "Petunjuk: email publik yang sama persis";
-  else if (q.includes(":")) label = "Petunjuk: akun yang sudah diketahui";
-  else if (q) label = "Petunjuk: nama untuk pencarian publik";
+    label = "Clue: exact public email";
+  else if (q.includes(":")) label = "Clue: known account";
+  else if (q) label = "Clue: public search name";
   $("queryKind").textContent = label;
 }
 function collectInput() {
@@ -163,7 +163,7 @@ function collectInput() {
     .map((s) => s.trim())
     .filter(Boolean);
   if (organizations.length > 4)
-    throw Error("Gunakan maksimal empat organisasi terkait.");
+    throw Error("Use up to four related organizations.");
   return {
     query,
     platform: $("queryPlatform").value,
@@ -177,7 +177,7 @@ function collectInput() {
 async function openCase(id) {
   if (
     changed() &&
-    !window.confirm("Ada keputusan yang belum disimpan. Tinggalkan draf ini?")
+    !window.confirm("You have unsaved decisions. Discard this draft?")
   )
     return;
   const view = await api(`/api/cases/${encodeURIComponent(id)}`);
@@ -196,7 +196,7 @@ async function openCase(id) {
   const snapshot = view.snapshot;
   const session = snapshot.search;
   $("caseSubtitle").textContent =
-    `${view.demo ? "Data sintetis untuk review" : session ? "Hasil pengumpulan sumber publik" : "Snapshot yang diimpor"}${session?.updated_at ? " · " + readableDate(session.updated_at) : ""}`;
+    `${view.demo ? "Synthetic review data" : session ? "Public source collection results" : "Imported snapshot"}${session?.updated_at ? " · " + readableDate(session.updated_at) : ""}`;
   $("downloadCase").href = `/api/cases/${encodeURIComponent(id)}/download`;
   $("candidateCount").textContent = view.cards.length;
   const sources = new Set(
@@ -211,13 +211,13 @@ async function openCase(id) {
   $("pesValue").textContent =
     view.report.pes == null
       ? "—"
-      : Number(view.report.pes).toLocaleString("id-ID", {
+      : Number(view.report.pes).toLocaleString("en-US", {
           maximumFractionDigits: 2,
         });
   $("pesNote").textContent =
     view.report.pes == null
-      ? "Evidence belum memenuhi syarat"
-      : "Indeks eksperimental, bukan probabilitas";
+      ? "Insufficient qualifying evidence"
+      : "Experimental index, not a probability";
   $("candidateFilter").value = "all";
   renderCandidates();
   renderDetail();
@@ -269,7 +269,7 @@ function renderCandidates() {
     );
     if (card.linked_from)
       summary.append(
-        node("span", "origin", "Ditautkan dari " + host(card.linked_from)),
+        node("span", "origin", "Linked from " + host(card.linked_from)),
       );
     else
       summary.append(
@@ -277,8 +277,8 @@ function renderCandidates() {
           "span",
           "origin",
           state.view.demo
-            ? "Sumber pada fixture sintetis"
-            : "Kandidat dari sumber publik",
+            ? "Source in a synthetic fixture"
+            : "Candidate from public sources",
         ),
       );
     const pill = node(
@@ -292,7 +292,7 @@ function renderCandidates() {
               ? " unsure"
               : ""),
       (decisions[decision] || decision) +
-        (decision !== state.original.get(card.candidate_id) ? " (draf)" : ""),
+        (decision !== state.original.get(card.candidate_id) ? " (draft)" : ""),
     );
     open.append(avatar, summary, pill);
     open.addEventListener("click", () => {
@@ -303,11 +303,11 @@ function renderCandidates() {
     item.append(open);
     if (card.candidate_id === state.selected) {
       const choices = node("div", "candidate-decisions");
-      choices.setAttribute("aria-label", "Keputusan identitas");
+      choices.setAttribute("aria-label", "Identity decisions");
       for (const [value, label] of [
-        ["CONFIRM", "Milik subjek"],
-        ["REJECT", "Bukan subjek"],
-        ["UNSURE", "Belum yakin"],
+        ["CONFIRM", "Belongs to subject"],
+        ["REJECT", "Not the subject"],
+        ["UNSURE", "Unsure"],
       ]) {
         const button = node(
           "button",
@@ -340,7 +340,7 @@ function sourceMeta(container, sources) {
     if (s.response_sha256) {
       const details = node("details");
       details.append(
-        node("summary", "", "Hash respons sumber"),
+        node("summary", "", "Source response hash"),
         node("pre", "", s.response_sha256),
       );
       container.append(details);
@@ -351,16 +351,16 @@ function renderDetail() {
   const content = clear($("evidenceContent"));
   const card = state.view?.cards.find((c) => c.candidate_id === state.selected);
   $("evidenceTitle").textContent =
-    card?.name || card?.title || "Belum ada kandidat";
+    card?.name || card?.title || "No candidates yet";
   $("evidenceSubtitle").textContent = card
     ? platforms[platform(card.url)]
-    : "Tambahkan petunjuk publik untuk melanjutkan.";
+    : "Add a public clue to continue.";
   if (!card) {
     content.append(
       node(
         "p",
         "empty-detail",
-        "Diagnostik di bawah menjelaskan hasil pengumpulan yang belum menghasilkan kandidat.",
+        "The diagnostics below explain collection results without candidates.",
       ),
     );
     return;
@@ -371,7 +371,7 @@ function renderDetail() {
         node(
           "p",
           "empty-detail",
-          "Belum ada hubungan pekerjaan atau pendidikan yang dapat diekstrak dari sumber kandidat ini.",
+          "No employment or education claims were extracted from this source.",
         ),
       );
       return;
@@ -380,7 +380,7 @@ function renderDetail() {
       node(
         "p",
         "source-note",
-        "Klaim berikut mengikuti pernyataan sumber dan tetap perlu diperiksa konteks serta periodenya.",
+        "These claims reflect source statements. Review their context and time period.",
       ),
     );
     for (const claim of card.claims) {
@@ -391,7 +391,7 @@ function renderDetail() {
           "h4",
           "",
           [claim.role, claim.organization].filter(Boolean).join(" · ") ||
-            "Klaim sumber",
+            "Source claim",
         ),
         node("p", "source-meta", `${claim.temporal} · ${claim.review}`),
         node("blockquote", "", claim.quote),
@@ -414,7 +414,7 @@ function renderDetail() {
         node(
           "p",
           "empty-detail",
-          "Tidak ada langkah riset tambahan untuk kandidat ini. Sumbernya dapat diperiksa pada tab Sumber.",
+          "No additional research steps for this candidate. Check the Sources tab.",
         ),
       );
       return;
@@ -426,7 +426,7 @@ function renderDetail() {
         node("p", "", `${step.status} · ${step.requests} request`),
         node("p", "", step.reason),
       );
-      if (step.from_url) row.append(node("p", "", "Dari: " + step.from_url));
+      if (step.from_url) row.append(node("p", "", "From: " + step.from_url));
       if (step.url) row.append(safeLink(step.url));
       content.append(row);
     }
@@ -437,26 +437,26 @@ function renderDetail() {
       "p",
       "source-note",
       card.linked_from
-        ? "Tautan ini adalah petunjuk dari sumber. Kepemilikan bersama antar-akun belum terverifikasi."
-        : "Nama dan informasi profil adalah pernyataan dari sumber, bukan konfirmasi identitas.",
+        ? "This link is a source clue. Common account ownership is unverified."
+        : "Profile names and details are source statements, not identity confirmation.",
     ),
   );
   if (card.linked_from) {
     const origin = node("section", "source-card");
     origin.append(
-      node("h4", "", "Asal penemuan"),
+      node("h4", "", "Discovery origin"),
       safeLink(card.linked_from),
       node(
         "p",
         "source-meta",
-        card.discovery_basis || "Hubungan publik yang perlu direview",
+        card.discovery_basis || "Public connection awaiting review",
       ),
     );
     for (const proof of card.link_evidence || []) {
       sourceMeta(origin, proof.sources);
       const details = node("details");
       details.append(
-        node("summary", "", "Lihat kutipan tautan asli"),
+        node("summary", "", "View the original link quotation"),
         node("pre", "", proof.quote),
         node("p", "source-meta", "Evidence: " + proof.evidence_id),
       );
@@ -465,7 +465,7 @@ function renderDetail() {
     content.append(origin);
   }
   const profileRow = node("section", "source-card");
-  profileRow.append(node("h4", "", "Halaman kandidat"), safeLink(card.url));
+  profileRow.append(node("h4", "", "Candidate page"), safeLink(card.url));
   content.append(profileRow);
   const observations = (state.view.snapshot.evidence || []).filter(
     (e) =>
@@ -486,19 +486,19 @@ function renderDetail() {
         "h4",
         "",
         {
-          page_title: "Judul halaman",
-          search_title: "Judul indeks",
-          page_description: "Deskripsi halaman",
-          search_snippet: "Cuplikan indeks",
-          page_text: "Teks sumber",
-          profile_description: "Bio profil",
+          page_title: "Page title",
+          search_title: "Index title",
+          page_description: "Page description",
+          search_snippet: "Index snippet",
+          page_text: "Source text",
+          profile_description: "Profile bio",
         }[e.type] || e.type,
       ),
     );
     if (e.type === "page_text") {
       const details = node("details");
       details.append(
-        node("summary", "", "Baca teks yang dikumpulkan"),
+        node("summary", "", "Read collected text"),
         node("pre", "", e.value),
       );
       row.append(details);
@@ -513,34 +513,31 @@ function renderQuestion() {
   if (!question) return;
   const labels = {
     IDENTITY_REVIEW: [
-      "Langkah berikutnya",
-      "Pilih profil yang kamu dapat kaitkan dengan subjek, lalu simpan alasan keputusanmu.",
+      "Next step",
+      "Choose profiles you can link to the subject and save your reasons.",
     ],
     PUBLIC_PROFILE_CLUE: [
-      "Butuh petunjuk lain",
-      "Gunakan nama, akun, atau URL publik yang lebih spesifik.",
+      "Another clue may help",
+      "Try a more specific name, account, or public URL.",
     ],
     SOURCE_ACCESS: [
-      "Sumber membatasi akses",
-      "Gunakan sumber publik lain atau jalur API yang sesuai izin. Hambatan akses tidak membuktikan akun tidak ada.",
+      "Source access is limited",
+      "Use another public source or an authorized API. Access limits do not prove an account is absent.",
     ],
     EMPLOYER_SOURCE: [
-      "Pekerjaan belum dapat ditentukan",
-      "Sumber tambahan yang menyebut hubungan pekerjaan secara eksplisit dapat membantu.",
+      "Employment is undetermined",
+      "A source explicitly stating employment may help.",
     ],
     PUBLIC_BIO_SOURCE: [
-      "Tambahkan konteks identitas",
-      "Biografi atau situs pribadi yang tertaut dapat membantu membedakan kandidat.",
+      "Add identity context",
+      "A biography or linked personal website may distinguish candidates.",
     ],
     RELATION_REVIEW: [
-      "Klaim perlu diperiksa",
-      "Periksa kutipan dan periode pada setiap klaim sebelum menggunakannya.",
+      "Claims need review",
+      "Review each claim quotation and time period before using it.",
     ],
   };
-  const [title, text] = labels[question.code] || [
-    "Tindak lanjut",
-    question.prompt,
-  ];
+  const [title, text] = labels[question.code] || ["Follow-up", question.prompt];
   clear($("nextQuestion")).append(
     node("strong", "", title),
     node("span", "", text),
@@ -549,10 +546,10 @@ function renderQuestion() {
 function renderDiagnostics() {
   const s = state.view.snapshot.search;
   $("requestCount").textContent = s
-    ? `${s.requests_used} request tercatat`
-    : "Snapshot impor";
+    ? `${s.requests_used} requests recorded`
+    : "Imported snapshot";
   $("scopeText").textContent =
-    s?.scope || "Cakupan mengikuti evidence pada snapshot yang diimpor.";
+    s?.scope || "Scope follows the evidence in the imported snapshot.";
   const list = clear($("diagnosticEvents"));
   for (const e of s?.events || []) {
     const row = node("div", "diagnostic-event");
@@ -564,9 +561,7 @@ function renderDiagnostics() {
     list.append(row);
   }
   if (!list.children.length)
-    list.append(
-      node("p", "muted", "Tidak ada event pengumpulan pada snapshot ini."),
-    );
+    list.append(node("p", "muted", "No collection events in this snapshot."));
 }
 function svgNode(tag, attrs, text) {
   const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -588,7 +583,7 @@ function renderGraph() {
       node(
         "p",
         "empty-detail",
-        "Belum ada akun yang memenuhi pilihan tampilan ini. Konfirmasikan identitas atau sertakan kandidat yang belum dikonfirmasi.",
+        "No accounts match this view. Confirm identities or include unconfirmed candidates.",
       ),
     );
     return;
@@ -601,7 +596,7 @@ function renderGraph() {
   const svg = svgNode("svg", {
     viewBox: `0 0 760 ${height}`,
     role: "img",
-    "aria-label": "Peta akun dan evidence sumber",
+    "aria-label": "Map of accounts and source evidence",
   });
   const positions = new Map();
   const root = nodes.find((n) => n.kind === "subject");
@@ -677,7 +672,7 @@ function renderGraph() {
       node(
         "p",
         "source-meta",
-        "Peta visual dibatasi untuk keterbacaan. Snapshot JSON tetap memuat seluruh evidence.",
+        "The visual map is limited for readability. The JSON snapshot contains all evidence.",
       ),
     );
 }
@@ -703,13 +698,7 @@ async function showHistory() {
   const history = await refreshHistoryCount();
   const list = clear($("historyList"));
   if (!history.cases.length)
-    list.append(
-      node(
-        "p",
-        "empty-detail",
-        "Belum ada snapshot tersimpan. Coba demo atau impor snapshot yang sudah kamu miliki.",
-      ),
-    );
+    list.append(node("p", "empty-detail", "No saved snapshots yet."));
   for (const entry of history.cases) {
     const button = node("button", "history-row");
     const label = node("span");
@@ -718,7 +707,7 @@ async function showHistory() {
       node(
         "small",
         "",
-        `${entry.candidates} kandidat · ${readableDate(entry.updated_at)}`,
+        `${entry.candidates} candidates · ${readableDate(entry.updated_at)}`,
       ),
     );
     button.append(
@@ -744,7 +733,7 @@ async function showHistory() {
 function home() {
   if (
     changed() &&
-    !window.confirm("Ada keputusan yang belum disimpan. Tinggalkan draf ini?")
+    !window.confirm("You have unsaved decisions. Discard this draft?")
   )
     return;
   state.view = null;
@@ -763,8 +752,7 @@ function watchJob(job) {
   $("query").value = state.story.values[0];
   $("storyActions").hidden = true;
   $("storyNote").hidden = true;
-  $("storyPrompt").textContent =
-    "Menyusun jejak dari sumber publik. Tunggu sebentar.";
+  $("storyPrompt").textContent = "Searching public sources";
   $("jobPanel").hidden = false;
   $("searchSubmit").disabled = true;
   $("cancelJob").disabled = false;
@@ -772,7 +760,7 @@ function watchJob(job) {
   const start = Date.parse(job.started_at) || Date.now();
   const tick = () => {
     $("jobElapsed").textContent =
-      `${Math.max(0, Math.floor((Date.now() - start) / 1000))} detik - menunggu hasil sumber`;
+      `${Math.max(0, Math.floor((Date.now() - start) / 1000))} seconds - waiting for sources`;
   };
   tick();
   state.timer = setInterval(tick, 1000);
@@ -808,12 +796,12 @@ async function pollJob(id) {
       $("searchSubmit").disabled = false;
       showStoryStep(false);
       toast(
-        "Sesi server telah berubah. Muat ulang halaman dan periksa kasus tersimpan.",
+        "The server session changed. Reload the page and check saved cases.",
         true,
       );
       return;
     }
-    $("jobElapsed").textContent = "Koneksi terputus. Mencoba kembali...";
+    $("jobElapsed").textContent = "Connection lost. Retrying...";
     setTimeout(() => pollJob(id), 3000);
     return;
   }
@@ -834,15 +822,12 @@ async function pollJob(id) {
       await openCase(job.case_id);
       toast(
         job.status === "cancelled"
-          ? "Pencarian dibatalkan. Diagnostik yang tersedia tetap disimpan."
-          : "Hasil siap untuk ditinjau.",
+          ? "Search cancelled. Available diagnostics were saved."
+          : "Results are ready to review.",
       );
-    } else if (job.status === "cancelled") toast("Pencarian dibatalkan.");
+    } else if (job.status === "cancelled") toast("Search cancelled.");
     else
-      toast(
-        job.error || "Pencarian tidak berhasil. Periksa petunjuk dan sumber.",
-        true,
-      );
+      toast(job.error || "Search failed. Check your clues and sources.", true);
   } catch (e) {
     toast(e.message, true);
   }
@@ -856,21 +841,21 @@ $("hintsToggle").addEventListener("click", () => {
 });
 const storySteps = [
   {
-    prompt: "Mulai dengan satu nama, email, username, atau tautan profil.",
-    placeholder: "Ketik petunjuk pertamamu...",
-    note: "Tekan Enter untuk melanjutkan.",
+    prompt: "Name, email, username, or profile URL",
+    placeholder: "",
+    note: "",
     limit: 4096,
   },
   {
-    prompt: "Ada tempat kerja yang bisa membantu mempersempit pencarian?",
-    placeholder: "Nama kantor, jika kamu tahu...",
-    note: "Opsional. Lewati jika belum tahu.",
+    prompt: "Company or organization (optional)",
+    placeholder: "",
+    note: "",
     limit: 150,
   },
   {
-    prompt: "Satu petunjuk terakhir. Di kota atau wilayah mana?",
-    placeholder: "Kota atau wilayah, jika kamu tahu...",
-    note: "Opsional. Setelah ini, tinjau cakupan pencarianmu.",
+    prompt: "City or region (optional)",
+    placeholder: "",
+    note: "",
     limit: 150,
   },
 ];
@@ -880,7 +865,7 @@ function showStoryStep(focus = true) {
   $("storyPrompt").textContent = config.prompt;
   $("storyNote").textContent = config.note;
   $("storyProgress").textContent = `0${step + 1} / 03`;
-  $("storyProgress").setAttribute("aria-label", `Langkah ${step + 1} dari 3`);
+  $("storyProgress").setAttribute("aria-label", `Step ${step + 1} of 3`);
   $("storyBack").hidden = step === 0;
   $("query").value = state.story.values[step];
   $("query").placeholder = config.placeholder;
@@ -890,10 +875,10 @@ function showStoryStep(focus = true) {
   $("query").type = step === 0 ? "search" : "text";
   $("storyNext").textContent =
     step && !$("query").value.trim()
-      ? "Lewati"
+      ? "Skip"
       : step === 2
-        ? "Tinjau pencarian"
-        : "Lanjutkan";
+        ? "Review search"
+        : "Continue";
   $("intro").classList.remove("story-enter");
   void $("intro").offsetWidth;
   $("intro").classList.add("story-enter");
@@ -937,19 +922,27 @@ $("queryForm").addEventListener("submit", (event) => {
   advanceStory();
 });
 $("storyNext").addEventListener("click", advanceStory);
-$("storyBack").addEventListener("click", () => {
+function retreatStory() {
+  if (state.job || state.story.step === 0) return;
   state.story.values[state.story.step] = $("query").value.trim();
   state.story.step = Math.max(0, state.story.step - 1);
   showStoryStep();
+}
+$("storyBack").addEventListener("click", retreatStory);
+$("query").addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && state.story.step > 0) {
+    event.preventDefault();
+    retreatStory();
+  }
 });
 $("query").addEventListener("input", () => {
   const step = state.story.step;
   $("storyNext").textContent =
     step && !$("query").value.trim()
-      ? "Lewati"
+      ? "Skip"
       : step === 2
-        ? "Tinjau pencarian"
-        : "Lanjutkan";
+        ? "Review search"
+        : "Continue";
 });
 showStoryStep(false);
 $("permissionForm").addEventListener("submit", async (event) => {
@@ -972,8 +965,7 @@ $("cancelJob").addEventListener("click", async () => {
       method: "POST",
       body: "{}",
     });
-    $("jobElapsed").textContent =
-      "Menghentikan permintaan yang masih berjalan…";
+    $("jobElapsed").textContent = "Stopping active requests…";
   } catch (e) {
     toast(e.message, true);
   }
@@ -1030,7 +1022,7 @@ $("reviewForm").addEventListener("submit", async (event) => {
     $("reviewDialog").close();
     state.original = new Map(state.draft);
     await openCase(view.id);
-    toast("Review disimpan sebagai snapshot baru.");
+    toast("Review saved as a new snapshot.");
   } catch (e) {
     toast(e.message, true);
   } finally {
@@ -1045,12 +1037,12 @@ $("importFile").addEventListener("change", async (event) => {
   if (!file) return;
   try {
     if (file.size > 16 * 1024 * 1024)
-      throw Error("Ukuran snapshot maksimal 16 MiB.");
+      throw Error("Snapshots must be no larger than 16 MiB.");
     const text = await file.text();
     JSON.parse(text);
     const view = await api("/api/import", { method: "POST", body: text });
     await openCase(view.id);
-    toast("Snapshot diimpor. Tidak ada URL yang diakses.");
+    toast("Imported snapshotted. No URLs were accessed.");
   } catch (e) {
     toast(e.message, true);
   } finally {
@@ -1069,18 +1061,18 @@ async function init() {
     state.token = boot.token;
     $("localState").classList.toggle("offline", !boot.search_ready);
     $("localState").lastChild.textContent = boot.search_ready
-      ? "SearXNG siap · lokal"
-      : "Workspace lokal";
+      ? "SearXNG ready · local"
+      : "Local workspace";
     $("localState").title = boot.search_ready
-      ? "Mesin pencarian lokal tersedia"
-      : "SearXNG belum terdeteksi; sumber fallback tetap bergantung pada jaringan.";
-    $("requestBudget").textContent = `Maks. ${boot.request_budget} request`;
-    $("searchDeadline").textContent = `Maks. ${boot.timeout_seconds} detik`;
+      ? "Local search engine available"
+      : "SearXNG not detected; fallback sources still require network access.";
+    $("requestBudget").textContent = `Up to ${boot.request_budget} requests`;
+    $("searchDeadline").textContent = `Up to ${boot.timeout_seconds} seconds`;
     await refreshHistoryCount();
     if (boot.active_job) watchJob(boot.active_job);
   } catch (e) {
     $("searchSubmit").disabled = true;
-    toast("Server lokal belum siap. " + e.message, true);
+    toast("Local server not ready. " + e.message, true);
   }
 }
 init();

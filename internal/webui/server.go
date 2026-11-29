@@ -163,21 +163,21 @@ func (s *Server) Handler() http.Handler {
 		_, expectedPort, _ := net.SplitHostPort(s.options.Address)
 		ip := net.ParseIP(host)
 		if err != nil || port != expectedPort || host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-			problem(w, 403, "Host lokal tidak valid.")
+			problem(w, 403, "Invalid local host.")
 			return
 		}
 		if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+r.Host {
-			problem(w, 403, "Permintaan harus berasal dari UI lokal ini.")
+			problem(w, 403, "Requests must originate from this local UI.")
 			return
 		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			if r.Header.Get("X-PMIYC-Token") != s.token {
-				problem(w, 403, "Sesi lokal berubah. Muat ulang halaman.")
+				problem(w, 403, "The local session changed. Reload the page.")
 				return
 			}
 			media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 			if err != nil || media != "application/json" {
-				problem(w, 415, "Gunakan application/json.")
+				problem(w, 415, "Use application/json.")
 				return
 			}
 		}
@@ -263,7 +263,7 @@ func (s *Server) view(id string, c domain.Case) (View, error) {
 func (s *Server) get(w http.ResponseWriter, r *http.Request) {
 	c, err := s.read(r.PathValue("id"))
 	if err != nil {
-		problem(w, 404, "Snapshot tidak ditemukan atau tidak valid.")
+		problem(w, 404, "Snapshot not found or invalid.")
 		return
 	}
 	v, err := s.view(r.PathValue("id"), c)
@@ -296,7 +296,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	warnings := 0
 	files, err := os.ReadDir(s.options.DataDir)
 	if err != nil {
-		problem(w, 500, "Riwayat tidak dapat dibaca.")
+		problem(w, 500, "Could not read history.")
 		return
 	}
 	for _, file := range files {
@@ -325,7 +325,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	c, err := s.read(r.PathValue("id"))
 	if err != nil {
-		problem(w, 404, "Snapshot tidak ditemukan.")
+		problem(w, 404, "Snapshot not found.")
 		return
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="pmiyc-case-`+r.PathValue("id")+`.json"`)
@@ -342,12 +342,12 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(input.Reason) > 2000 {
-		problem(w, 400, "Alasan review terlalu panjang.")
+		problem(w, 400, "Review reason is too long.")
 		return
 	}
 	c, err := s.read(r.PathValue("id"))
 	if err != nil {
-		problem(w, 404, "Snapshot tidak ditemukan.")
+		problem(w, 404, "Snapshot not found.")
 		return
 	}
 	c, err = identity.Review(c, input.Decisions, input.Reason, time.Now())
@@ -357,7 +357,7 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := randomID(12)
 	if err != nil {
-		problem(w, 500, "ID snapshot tidak dapat dibuat.")
+		problem(w, 500, "Could not create a snapshot ID.")
 		return
 	}
 	if err = s.save(id, c, Audit{Action: "review", At: time.Now().UTC().Format(time.RFC3339), Parent: r.PathValue("id")}); err != nil {
@@ -385,7 +385,7 @@ func (s *Server) importCase(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := randomID(12)
 	if err != nil {
-		problem(w, 500, "ID snapshot tidak dapat dibuat.")
+		problem(w, 500, "Could not create a snapshot ID.")
 		return
 	}
 	if err = s.save(id, c, Audit{Action: "import", At: time.Now().UTC().Format(time.RFC3339)}); err != nil {
@@ -416,12 +416,12 @@ func parseQuery(raw, platform string) (search.Input, error) {
 	raw = strings.TrimSpace(raw)
 	in := search.Input{Provider: "web"}
 	if raw == "" || len(raw) > 4096 {
-		return in, fmt.Errorf("Masukkan nama, email, username, atau URL profil.")
+		return in, fmt.Errorf("Enter a name, email, username, or profile URL.")
 	}
 	if strings.HasPrefix(raw, "https://") || strings.HasPrefix(raw, "http://") {
 		u, err := url.Parse(raw)
 		if err != nil || u.Hostname() == "" || u.User != nil {
-			return in, fmt.Errorf("URL profil tidak valid.")
+			return in, fmt.Errorf("Invalid profile URL.")
 		}
 		in.URL = raw
 		return in, nil
@@ -438,14 +438,14 @@ func parseQuery(raw, platform string) (search.Input, error) {
 	}
 	if strings.HasPrefix(raw, "@") {
 		if platform == "" {
-			return in, fmt.Errorf("Pilih platform untuk username ini.")
+			return in, fmt.Errorf("Select a platform for this username.")
 		}
 		accounts, err := collector.NormalizeAccounts([]domain.AccountClue{{Platform: platform, Username: raw}})
 		in.Accounts = accounts
 		return in, err
 	}
 	if len(raw) > 150 || strings.ContainsAny(raw, "\r\n") {
-		return in, fmt.Errorf("Nama harus berisi paling banyak 150 byte dalam satu baris.")
+		return in, fmt.Errorf("Names must fit within 150 bytes on one line.")
 	}
 	in.Name = raw
 	return in, nil
@@ -458,7 +458,7 @@ func (s *Server) startSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !input.Authorized || input.Authorization != "own-account" && input.Authorization != "written-permission" {
-		problem(w, 422, "Konfirmasikan cakupan dan dasar izin sebelum menelusuri sumber publik.")
+		problem(w, 422, "Confirm scope and authorization before searching public sources.")
 		return
 	}
 	in, err := parseQuery(input.Query, input.Platform)
@@ -478,19 +478,19 @@ func (s *Server) startSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(input.Company) > 150 || len(input.Location) > 150 {
-		problem(w, 422, "Petunjuk kantor/lokasi terlalu panjang.")
+		problem(w, 422, "Company or location clue is too long.")
 		return
 	}
 	select {
 	case s.active <- struct{}{}:
 	default:
-		problem(w, 409, "Satu pencarian masih berjalan. Tunggu atau batalkan terlebih dahulu.")
+		problem(w, 409, "A search is already running. Wait or cancel it first.")
 		return
 	}
 	id, err := randomID(12)
 	if err != nil {
 		<-s.active
-		problem(w, 500, "ID pencarian tidak dapat dibuat.")
+		problem(w, 500, "Could not create a search ID.")
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -547,7 +547,7 @@ func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	job, ok := s.jobs[r.PathValue("id")]
 	if !ok {
-		problem(w, 404, "Pencarian tidak ditemukan.")
+		problem(w, 404, "Search not found.")
 		return
 	}
 	reply(w, 200, *job)
@@ -561,5 +561,5 @@ func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]string{"status": "cancelling"})
 		return
 	}
-	problem(w, 404, "Tidak ada pencarian aktif untuk dibatalkan.")
+	problem(w, 404, "No active search to cancel.")
 }

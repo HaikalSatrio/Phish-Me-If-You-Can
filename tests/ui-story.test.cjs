@@ -71,10 +71,35 @@ function setup() {
 
 test("first clue is required and no collection starts during onboarding", () => {
   const ui = setup();
+  assert.equal(
+    ui.element("storyPrompt").textContent,
+    "Name, email, username, or profile URL",
+  );
+  assert.equal(ui.element("query").placeholder, "");
   ui.submit("");
   assert.equal(ui.read("state.story.step"), 0);
   assert.equal(ui.element("permissionDialog").open, undefined);
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+});
+
+test("Escape returns to the previous answer without visible navigation controls", () => {
+  const ui = setup();
+  ui.submit("Mira Example");
+  ui.element("query").value = "Orbit Labs";
+  let prevented = false;
+  for (const fn of ui.element("query").events.keydown) {
+    fn({
+      key: "Escape",
+      preventDefault() {
+        prevented = true;
+      },
+    });
+  }
+  assert.equal(prevented, true);
+  assert.equal(ui.read("state.story.step"), 0);
+  assert.equal(ui.element("query").value, "Mira Example");
+  ui.submit("Mira Demo");
+  assert.equal(ui.element("query").value, "Orbit Labs");
 });
 
 test("each answer reaches its own field without replacing the primary clue", () => {

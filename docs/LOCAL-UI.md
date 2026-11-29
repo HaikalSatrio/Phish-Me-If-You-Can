@@ -1,6 +1,6 @@
 # UI lokal
 
-Halaman awal menampilkan judul **Phish Me If You Can**, subjudul yang memandu, dan satu input putih pada background hitam polos. Langkah pertama menerima nama, email, `github:username`, `instagram:username`, atau URL profil. Tekan Enter atau **Lanjutkan** untuk menjawab kantor, kemudian kota atau wilayah. Kedua petunjuk tambahan bersifat opsional dan dapat dilewati. **Kembali** mempertahankan jawaban agar bisa diperbaiki. Setelah tiga langkah, dialog menampilkan ringkasan petunjuk dan dasar izin sebelum pengumpulan berjalan. Untuk `@username`, platform dipilih di dialog tersebut. Pergantian subjudul memakai animasi singkat yang mengikuti preferensi reduced motion.
+Halaman awal menampilkan judul **Phish Me If You Can**, subjudul singkat berbahasa Inggris, dan satu input putih pada background hitam polos. Langkah pertama menerima nama, email, `github:username`, `instagram:username`, atau URL profil. Tekan Enter untuk menjawab kantor, kemudian kota atau wilayah. Kedua petunjuk tambahan bersifat opsional dan dapat dilewati dengan Enter pada input kosong. Escape kembali ke langkah sebelumnya dengan jawaban tetap tersimpan. Tidak ada tombol tambahan, teks petunjuk, atau penghitung langkah pada halaman awal. Setelah tiga langkah, dialog menampilkan ringkasan petunjuk dan dasar izin sebelum pengumpulan berjalan. Untuk `@username`, platform dipilih di dialog tersebut. Pergantian subjudul memakai animasi singkat yang mengikuti preferensi reduced motion.
 
 ## Menjalankan
 

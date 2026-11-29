@@ -1742,3 +1742,25 @@ body.has-case .story-note {
     min-height: 5.25em;
   }
 }
+
+.story-actions,
+.story-note {
+  display: none !important;
+}
+body:not(.has-case) main {
+  gap: 32px;
+}
+#intro h1 {
+  font-size: clamp(2.4rem, 5.2vw, 4.1rem);
+  letter-spacing: -0.045em;
+  margin-bottom: 19px;
+}
+#storyPrompt {
+  min-height: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.015em;
+  color: #999;
+}
+body:not(.has-case) .query-zone {
+  width: min(560px, 100%);
+}
