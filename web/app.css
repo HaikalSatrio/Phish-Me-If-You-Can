@@ -1858,3 +1858,33 @@ body.has-case #ambientScene {
     opacity: 0.6;
   }
 }
+
+body:not(.has-case) .query-zone {
+  perspective: 900px;
+}
+.input-forward {
+  animation: input-forward 650ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.input-backward {
+  animation: input-backward 550ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes input-forward {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, -90px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes input-backward {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -12px, 35px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}

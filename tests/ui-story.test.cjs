@@ -7,6 +7,7 @@ const vm = require("node:vm");
 function setup() {
   const elements = new Map();
   const requests = [];
+  const sceneEvents = [];
   function element(id) {
     if (!elements.has(id)) {
       elements.set(id, {
@@ -38,7 +39,19 @@ function setup() {
   }
   const context = vm.createContext({
     document: { getElementById: element, querySelectorAll: () => [] },
-    window: { addEventListener() {}, confirm: () => true },
+    window: {
+      addEventListener() {},
+      confirm: () => true,
+      dispatchEvent(event) {
+        sceneEvents.push(event);
+      },
+    },
+    CustomEvent: class {
+      constructor(type, options) {
+        this.type = type;
+        this.detail = options.detail;
+      }
+    },
     fetch(url) {
       requests.push(url);
       return new Promise(() => {});
@@ -57,6 +70,7 @@ function setup() {
   return {
     element,
     requests,
+    sceneEvents,
     read: (expression) => vm.runInContext(expression, context),
     submit(value) {
       element("query").value = value;
@@ -79,6 +93,26 @@ test("first clue is required and no collection starts during onboarding", () => 
   ui.submit("");
   assert.equal(ui.read("state.story.step"), 0);
   assert.equal(ui.element("permissionDialog").open, undefined);
+  assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+});
+
+test("scene follows input progression and typing without receiving user data", () => {
+  const ui = setup();
+  ui.submit("Mira Example");
+  ui.submit("Orbit Labs");
+  ui.back();
+  const steps = ui.sceneEvents
+    .filter((event) => event.type === "pmiyc:journey")
+    .map((event) => event.detail.step);
+  assert.deepEqual(steps, [0, 1, 2, 1]);
+  for (const fn of ui.element("query").events.input) fn();
+  assert.ok(
+    ui.sceneEvents.some(
+      (event) => event.type === "pmiyc:activity" && event.detail.typing,
+    ),
+  );
+  assert.ok(!JSON.stringify(ui.sceneEvents).includes("Mira"));
+  assert.ok(!JSON.stringify(ui.sceneEvents).includes("Orbit"));
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
 });
 

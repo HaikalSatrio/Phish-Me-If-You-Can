@@ -859,6 +859,10 @@ const storySteps = [
     limit: 150,
   },
 ];
+let previousStoryStep = 0;
+function emitScene(type, detail) {
+  window.dispatchEvent(new CustomEvent(type, { detail }));
+}
 function showStoryStep(focus = true) {
   const step = state.story.step;
   const config = storySteps[step];
@@ -882,6 +886,17 @@ function showStoryStep(focus = true) {
   $("intro").classList.remove("story-enter");
   void $("intro").offsetWidth;
   $("intro").classList.add("story-enter");
+  const zone = $("queryForm");
+  zone.classList.remove("input-forward", "input-backward");
+  if (focus) {
+    void zone.offsetWidth;
+    zone.classList.add(
+      step < previousStoryStep ? "input-backward" : "input-forward",
+    );
+  }
+  $("ambientScene").setAttribute("data-step", String(step));
+  emitScene("pmiyc:journey", { step });
+  previousStoryStep = step;
   queryKind();
   if (focus) $("query").focus({ preventScroll: true });
 }
@@ -930,12 +945,14 @@ function retreatStory() {
 }
 $("storyBack").addEventListener("click", retreatStory);
 $("query").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.repeat) event.preventDefault();
   if (event.key === "Escape" && state.story.step > 0) {
     event.preventDefault();
     retreatStory();
   }
 });
 $("query").addEventListener("input", () => {
+  emitScene("pmiyc:activity", { typing: true });
   const step = state.story.step;
   $("storyNext").textContent =
     step && !$("query").value.trim()
@@ -944,6 +961,12 @@ $("query").addEventListener("input", () => {
         ? "Review search"
         : "Continue";
 });
+$("query").addEventListener("focus", () =>
+  emitScene("pmiyc:activity", { focused: true }),
+);
+$("query").addEventListener("blur", () =>
+  emitScene("pmiyc:activity", { focused: false }),
+);
 showStoryStep(false);
 $("permissionForm").addEventListener("submit", async (event) => {
   event.preventDefault();

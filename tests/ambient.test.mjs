@@ -4,6 +4,20 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { createRibbon } from "../ui/ribbon.mjs";
 import { createStars } from "../ui/stars.mjs";
+import { journeyStop } from "../ui/journey.mjs";
+
+test("input steps lead to distinct spatial stops and support returning", () => {
+  for (const aspect of [0.45, 1, 1.8, 2.5]) {
+    const stops = [0, 1, 2].map((step) => journeyStop(step, aspect));
+    for (const stop of stops) {
+      for (const value of Object.values(stop))
+        assert.ok(Number.isFinite(value));
+    }
+    assert.ok(stops[0].z > stops[1].z && stops[1].z > stops[2].z);
+    assert.notEqual(stops[1].x, stops[2].x);
+    assert.deepEqual(journeyStop(0, aspect), stops[0]);
+  }
+});
 
 const bundle = readFileSync(
   new URL("../web/ambient.js", import.meta.url),

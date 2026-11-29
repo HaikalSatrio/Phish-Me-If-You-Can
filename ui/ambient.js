@@ -9,10 +9,12 @@ import {
   Scene,
   ShaderMaterial,
   SphereGeometry,
+  Vector3,
   WebGLRenderer,
 } from "three";
 import { createRibbon } from "./ribbon.mjs";
 import { createStars } from "./stars.mjs";
+import { journeyStop } from "./journey.mjs";
 
 const canvas = document.getElementById("ambientScene");
 
@@ -47,16 +49,20 @@ function mount() {
   const planet = new Mesh(planetGeometry, planetMaterial);
   const starGeometry = createStars();
   const starMaterial = new ShaderMaterial({
-    uniforms: { pixelRatio: { value: renderer.getPixelRatio() } },
+    uniforms: {
+      pixelRatio: { value: renderer.getPixelRatio() },
+      activity: { value: 0 },
+    },
     vertexShader: `
       attribute float starSize;
       uniform float pixelRatio;
+      uniform float activity;
       varying float brightness;
       void main() {
         vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * viewPosition;
         gl_PointSize = clamp(starSize * pixelRatio * 125.0 / -viewPosition.z, 0.8, 3.0 * pixelRatio);
-        brightness = 0.35 + starSize * 0.5;
+        brightness = (0.35 + starSize * 0.5) * (1.0 + activity * 0.4);
       }
     `,
     fragmentShader: `
@@ -90,6 +96,12 @@ function mount() {
   let previous = 0;
   let disposed = false;
   let lost = false;
+  let step = Number(canvas.getAttribute("data-step")) || 0;
+  let initialized = false;
+  let pulse = 0;
+  let focused = false;
+  const destination = new Vector3();
+  const desired = new Vector3();
   const visible = () =>
     !document.hidden && !document.body.classList.contains("has-case");
 
@@ -104,14 +116,19 @@ function mount() {
     ribbon.position.copy(planet.position);
     stars.rotation.y = Math.sin(time * 0.012) * 0.018;
     stars.rotation.z = Math.sin(time * 0.008) * 0.012;
-    camera.position.x = pointer.x * 0.18;
-    camera.position.y = -pointer.y * 0.12;
+    camera.lookAt(camera.position.x * 0.2, camera.position.y * 0.2, -110);
+    starMaterial.uniforms.activity.value = motion.matches
+      ? 0
+      : pulse + (focused ? 0.1 : 0);
     renderer.render(scene, camera);
   }
 
   function resize() {
     camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-    camera.position.z = Math.max(11, 8.6 / (0.61 * camera.aspect));
+    const stop = journeyStop(step, camera.aspect);
+    destination.set(stop.x, stop.y, stop.z);
+    if (!initialized || motion.matches) camera.position.copy(destination);
+    initialized = true;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     if (!lost && visible()) render();
@@ -125,6 +142,11 @@ function mount() {
     time += delta;
     pointer.x += (target.x - pointer.x) * 0.035;
     pointer.y += (target.y - pointer.y) * 0.035;
+    desired.copy(destination);
+    desired.x += pointer.x * 0.18;
+    desired.y -= pointer.y * 0.12;
+    camera.position.lerp(desired, 1 - Math.exp(-delta * 3.8));
+    pulse *= Math.exp(-delta * 3);
     render();
   }
 
@@ -135,6 +157,7 @@ function mount() {
     if (disposed || lost || !visible()) return;
     if (motion.matches) {
       pointer.x = pointer.y = 0;
+      camera.position.copy(destination);
       render();
     } else frame = requestAnimationFrame(tick);
   }
@@ -147,6 +170,20 @@ function mount() {
 
   function reset() {
     target.x = target.y = 0;
+  }
+
+  function travel(event) {
+    step = event.detail.step;
+    const stop = journeyStop(step, camera.aspect);
+    destination.set(stop.x, stop.y, stop.z);
+    pulse = 0.7;
+    sync();
+  }
+
+  function activity(event) {
+    if (event.detail.focused !== undefined) focused = event.detail.focused;
+    if (event.detail.typing) pulse = 0.45;
+    if (motion.matches && visible() && !lost) render();
   }
 
   function lose(event) {
@@ -176,6 +213,8 @@ function mount() {
   canvas.addEventListener("webglcontextlost", lose);
   canvas.addEventListener("webglcontextrestored", restore);
   window.addEventListener("pageshow", sync);
+  window.addEventListener("pmiyc:journey", travel);
+  window.addEventListener("pmiyc:activity", activity);
   window.addEventListener("pagehide", (event) => {
     cancelAnimationFrame(frame);
     if (event.persisted) return;
@@ -184,6 +223,8 @@ function mount() {
     window.removeEventListener("resize", resize);
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pageshow", sync);
+    window.removeEventListener("pmiyc:journey", travel);
+    window.removeEventListener("pmiyc:activity", activity);
     document.removeEventListener("pointerleave", reset);
     document.removeEventListener("visibilitychange", sync);
     motion.removeEventListener("change", sync);
