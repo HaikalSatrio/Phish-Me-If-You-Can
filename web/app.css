@@ -1893,8 +1893,27 @@ body:not(.has-case) .query-zone {
 body.has-case .search-bar,
 .search-bar:hover,
 .search-bar:focus-within {
-  background: #d1d1cf;
+  background: linear-gradient(170deg, #ddddda 0%, #ccccca 58%, #bfbfbd 100%);
   border: 0;
-  box-shadow: none;
   outline: none;
+  box-shadow: inset 0 8px 14px #ffffff33, inset 0 -8px 16px #0000001f, 0 7px 14px #00000060;
+  transform: perspective(900px) rotateX(6deg);
+  transform-origin: center;
+  transition: transform 240ms ease, box-shadow 240ms ease;
+}
+.search-bar:focus-within {
+  transform: perspective(900px) rotateX(3deg) translateY(-1px);
+  box-shadow: inset 0 8px 14px #ffffff38, inset 0 -8px 16px #0000001a, 0 10px 20px #00000070;
+}
+@media (hover: hover) {
+  .search-bar:hover {
+    transform: perspective(900px) rotateX(3deg) translateY(-1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-bar,
+  .search-bar:hover,
+  .search-bar:focus-within {
+    transform: none;
+  }
 }
