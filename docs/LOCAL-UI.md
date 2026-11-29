@@ -46,7 +46,7 @@ Uji alur input tanpa jaringan dapat dijalankan dengan `node --test tests/ui-stor
 
 ## Spatial background
 
-The landing page includes a local Three.js scene: a starfield with real depth, a dim planet, and an input-driven camera journey. Each Enter advances the camera to a new spatial stop as the next input enters with a depth transition. Escape reverses the route and restores the previous answer. Typing adds a brief response to the stars; focusing the input adds a subtle highlight. The gray search input stays above the decorative canvas. The canvas does not capture pointer or keyboard input and is hidden on the results view.
+The landing page includes a local Three.js scene: a starfield with real depth and an input-driven camera journey. The planet and orbital ring have been removed. Each Enter advances the camera to a new spatial stop as the next input enters with a depth transition. Escape reverses the route and restores the previous answer. Typing adds a brief response to the stars; focusing the input adds a subtle highlight. The gray search input stays above the decorative canvas, without a border or focus glow. The canvas does not capture pointer or keyboard input and is hidden on the results view.
 
 Animation is capped at 30 fps and pixel ratio 1.5. Rendering pauses in hidden tabs and on the results view. Reduced motion renders a static scene. Without WebGL2, or if initialization fails, the regular search interface remains available. No CDN requests, downloaded textures, or third-party runtime scripts are required.
 

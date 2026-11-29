@@ -1888,3 +1888,13 @@ body:not(.has-case) .query-zone {
     transform: translate3d(0, 0, 0);
   }
 }
+
+.search-bar,
+body.has-case .search-bar,
+.search-bar:hover,
+.search-bar:focus-within {
+  background: #d1d1cf;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+}

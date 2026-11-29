@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { createRibbon } from "../ui/ribbon.mjs";
 import { createStars } from "../ui/stars.mjs";
 import { journeyStop } from "../ui/journey.mjs";
 
@@ -52,33 +51,6 @@ test("a failed graphics context hides only the decorative canvas", () => {
     console,
   });
   assert.equal(canvas.hidden, true);
-});
-
-test("ribbon forms a closed finite surface with valid triangles and smooth normals", () => {
-  const segments = 320;
-  const geometry = createRibbon(segments);
-  const positions = geometry.getAttribute("position");
-  const normals = geometry.getAttribute("normal");
-  assert.equal(positions.count, (segments + 1) * 2);
-  assert.equal(geometry.index.count, segments * 6);
-  for (const n of positions.array) assert.ok(Number.isFinite(n));
-  for (const n of geometry.index.array) assert.ok(n < positions.count);
-  for (let i = 0; i < normals.count; i++) {
-    assert.ok(
-      Math.abs(
-        Math.hypot(normals.getX(i), normals.getY(i), normals.getZ(i)) - 1,
-      ) < 1e-5,
-    );
-  }
-  for (let i = 0; i < 2; i++) {
-    const end = segments * 2 + i;
-    for (const get of ["getX", "getY", "getZ"]) {
-      assert.ok(Math.abs(positions[get](i) - positions[get](end)) < 1e-5);
-      assert.equal(normals[get](i), normals[get](end));
-    }
-  }
-  assert.ok(geometry.boundingSphere.radius < 5);
-  geometry.dispose();
 });
 
 test("stars occupy multiple depths with stable finite geometry", () => {

@@ -1,18 +1,11 @@
 import {
-  AmbientLight,
-  DirectionalLight,
-  DoubleSide,
-  Mesh,
-  MeshStandardMaterial,
   PerspectiveCamera,
   Points,
   Scene,
   ShaderMaterial,
-  SphereGeometry,
   Vector3,
   WebGLRenderer,
 } from "three";
-import { createRibbon } from "./ribbon.mjs";
 import { createStars } from "./stars.mjs";
 import { journeyStop } from "./journey.mjs";
 
@@ -31,22 +24,6 @@ function mount() {
   renderer.setClearColor(0x000000, 0);
   const scene = new Scene();
   const camera = new PerspectiveCamera(34, 1, 0.1, 160);
-  const geometry = createRibbon();
-  const material = new MeshStandardMaterial({
-    color: 0x777b84,
-    metalness: 0.72,
-    roughness: 0.35,
-    side: DoubleSide,
-  });
-  const ribbon = new Mesh(geometry, material);
-  ribbon.scale.setScalar(0.65);
-  const planetGeometry = new SphereGeometry(1.65, 48, 32);
-  const planetMaterial = new MeshStandardMaterial({
-    color: 0x16181d,
-    metalness: 0.12,
-    roughness: 0.88,
-  });
-  const planet = new Mesh(planetGeometry, planetMaterial);
   const starGeometry = createStars();
   const starMaterial = new ShaderMaterial({
     uniforms: {
@@ -78,15 +55,7 @@ function mount() {
     depthWrite: false,
   });
   const stars = new Points(starGeometry, starMaterial);
-  scene.add(stars, planet, ribbon, new AmbientLight(0xffffff, 0.22));
-  for (const [intensity, x, y, z] of [
-    [3.8, 5, 4, -1],
-    [0.35, -5, -2, 3],
-  ]) {
-    const light = new DirectionalLight(0xffffff, intensity);
-    light.position.set(x, y, z);
-    scene.add(light);
-  }
+  scene.add(stars);
 
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const pointer = { x: 0, y: 0 };
@@ -106,14 +75,6 @@ function mount() {
     !document.hidden && !document.body.classList.contains("has-case");
 
   function render() {
-    ribbon.rotation.set(
-      1.05 + Math.sin(time * 0.08) * 0.04,
-      -0.3 + Math.sin(time * 0.06) * 0.06,
-      -0.42,
-    );
-    const x = camera.aspect < 0.8 ? 3.6 : 4.1;
-    planet.position.set(x - pointer.x * 0.12, 1.5 + pointer.y * 0.08, -3);
-    ribbon.position.copy(planet.position);
     stars.rotation.y = Math.sin(time * 0.012) * 0.018;
     stars.rotation.z = Math.sin(time * 0.008) * 0.012;
     camera.lookAt(camera.position.x * 0.2, camera.position.y * 0.2, -110);
@@ -230,10 +191,6 @@ function mount() {
     motion.removeEventListener("change", sync);
     canvas.removeEventListener("webglcontextlost", lose);
     canvas.removeEventListener("webglcontextrestored", restore);
-    geometry.dispose();
-    material.dispose();
-    planetGeometry.dispose();
-    planetMaterial.dispose();
     starGeometry.dispose();
     starMaterial.dispose();
     renderer.dispose();
