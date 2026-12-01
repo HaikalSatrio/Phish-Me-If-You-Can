@@ -66,15 +66,23 @@
               placeholder=""
               aria-label="Name, email, username, or profile URL"
             /><button
-              class="button primary search-submit"
+              id="clearQuery"
+              class="clear-query"
+              type="button"
+              aria-label="Clear input"
+              hidden
+            >
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="m9 9 6 6m0-6-6 6" />
+              </svg></button
+            ><button
+              class="search-submit"
               id="searchSubmit"
               type="submit"
               aria-label="Continue"
-            >
-              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="m6 12 4 4 8-8" />
-              </svg>
-            </button>
+              hidden
+            ></button>
           </div>
           <div class="query-foot">
             <span id="queryKind"

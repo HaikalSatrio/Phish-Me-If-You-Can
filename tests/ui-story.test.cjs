@@ -189,6 +189,25 @@ test("continue control reflects required input, optional clues, and server readi
   assert.equal(ui.element("searchSubmit").attrs["aria-label"], "Review search");
 });
 
+test("circular clear control resets only the current answer without advancing", () => {
+  const ui = setup();
+  ui.read('state.token = "local-test-session";');
+  ui.submit("Mira Example");
+  ui.element("query").value = "Orbit Labs";
+  for (const fn of ui.element("query").events.input) fn();
+  assert.equal(ui.element("clearQuery").hidden, false);
+  for (const fn of ui.element("clearQuery").events.click) fn();
+  assert.equal(ui.element("query").value, "");
+  assert.equal(ui.element("clearQuery").hidden, true);
+  assert.equal(ui.read("state.story.step"), 1);
+  assert.equal(ui.read("state.story.values[0]"), "Mira Example");
+  assert.equal(
+    ui.element("searchSubmit").attrs["aria-label"],
+    "Skip this clue",
+  );
+  assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+});
+
 test("going back preserves answers and editing a clue updates the review", () => {
   const ui = setup();
   ui.submit("Mira Example");

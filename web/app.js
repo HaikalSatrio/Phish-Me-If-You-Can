@@ -749,6 +749,7 @@ function home() {
 function watchJob(job) {
   state.job = job;
   $("query").readOnly = true;
+  $("clearQuery").disabled = true;
   $("query").value = state.story.values[0];
   $("storyActions").hidden = true;
   $("storyNote").hidden = true;
@@ -904,6 +905,8 @@ function showStoryStep(focus = true) {
 function updateStoryAction() {
   const step = state.story.step;
   const hasValue = Boolean($("query").value.trim());
+  $("clearQuery").hidden = !$("query").value.length;
+  $("clearQuery").disabled = Boolean(state.job);
   $("searchSubmit").setAttribute(
     "aria-label",
     step === 0
@@ -977,6 +980,15 @@ $("query").addEventListener("input", () => {
       : step === 2
         ? "Review search"
         : "Continue";
+});
+$("clearQuery").addEventListener("click", () => {
+  if (state.job) return;
+  $("query").value = "";
+  state.story.values[state.story.step] = "";
+  queryKind();
+  updateStoryAction();
+  emitScene("pmiyc:activity", { typing: true });
+  $("query").focus({ preventScroll: true });
 });
 $("query").addEventListener("focus", () =>
   emitScene("pmiyc:activity", { focused: true }),
