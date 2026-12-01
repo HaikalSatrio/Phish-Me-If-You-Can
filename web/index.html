@@ -11,6 +11,7 @@
     <title>Phish Me If You Can</title>
     <link rel="icon" href="/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/experience.css" />
     <script src="/app.js" defer></script>
     <script src="/ambient.js" defer></script>
   </head>
@@ -68,8 +69,11 @@
               class="button primary search-submit"
               id="searchSubmit"
               type="submit"
+              aria-label="Continue"
             >
-              Search
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="m6 12 4 4 8-8" />
+              </svg>
             </button>
           </div>
           <div class="query-foot">
@@ -315,7 +319,20 @@
           These clues will be sent to search providers. Search only public
           sources you are authorized to assess.
         </p>
-        <div class="query-preview" id="permissionQuery"></div>
+        <dl class="query-preview" id="permissionQuery">
+          <div>
+            <dt>Starting clue</dt>
+            <dd id="reviewPrimary"></dd>
+          </div>
+          <div id="reviewCompanyRow">
+            <dt>Company</dt>
+            <dd id="reviewCompany"></dd>
+          </div>
+          <div id="reviewLocationRow">
+            <dt>Location</dt>
+            <dd id="reviewLocation"></dd>
+          </div>
+        </dl>
         <div id="platformPanel" class="platform-panel" hidden>
           <label for="queryPlatform">Platform for this username</label
           ><select id="queryPlatform">

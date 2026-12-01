@@ -147,6 +147,10 @@ test("each answer reaches its own field without replacing the primary clue", () 
   assert.equal(ui.read("state.pending.company"), "Orbit Labs");
   assert.equal(ui.read("state.pending.location"), "Bandung");
   assert.equal(ui.element("permissionDialog").open, true);
+  assert.equal(ui.element("reviewPrimary").textContent, "mira@example.org");
+  assert.equal(ui.element("reviewCompany").textContent, "Orbit Labs");
+  assert.equal(ui.element("reviewLocation").textContent, "Bandung");
+  assert.equal(ui.element("reviewCompanyRow").hidden, false);
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
 });
 
@@ -160,6 +164,29 @@ test("optional clues can be skipped and username platform remains required", () 
   assert.equal(ui.read("state.pending.location"), "");
   assert.equal(ui.element("queryPlatform").required, true);
   assert.equal(ui.element("platformPanel").hidden, false);
+  assert.equal(ui.element("reviewCompanyRow").hidden, true);
+  assert.equal(ui.element("reviewLocationRow").hidden, true);
+});
+
+test("continue control reflects required input, optional clues, and server readiness", () => {
+  const ui = setup();
+  assert.equal(ui.element("searchSubmit").disabled, true);
+  ui.read('state.token = "local-test-session"; updateStoryAction();');
+  assert.equal(ui.element("searchSubmit").disabled, true);
+  ui.element("query").value = "Mira Example";
+  for (const fn of ui.element("query").events.input) fn();
+  assert.equal(ui.element("searchSubmit").disabled, false);
+  assert.equal(ui.element("searchSubmit").attrs["aria-label"], "Continue");
+  ui.submit("Mira Example");
+  assert.equal(ui.element("searchSubmit").disabled, false);
+  assert.equal(
+    ui.element("searchSubmit").attrs["aria-label"],
+    "Skip this clue",
+  );
+  ui.submit("");
+  ui.element("query").value = "London";
+  for (const fn of ui.element("query").events.input) fn();
+  assert.equal(ui.element("searchSubmit").attrs["aria-label"], "Review search");
 });
 
 test("going back preserves answers and editing a clue updates the review", () => {

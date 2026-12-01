@@ -1,6 +1,6 @@
 # UI lokal
 
-Halaman awal menampilkan judul **Phish Me If You Can**, subjudul singkat berbahasa Inggris, dan satu input putih pada background hitam polos. Langkah pertama menerima nama, email, `github:username`, `instagram:username`, atau URL profil. Tekan Enter untuk menjawab kantor, kemudian kota atau wilayah. Kedua petunjuk tambahan bersifat opsional dan dapat dilewati dengan Enter pada input kosong. Escape kembali ke langkah sebelumnya dengan jawaban tetap tersimpan. Tidak ada tombol tambahan, teks petunjuk, atau penghitung langkah pada halaman awal. Setelah tiga langkah, dialog menampilkan ringkasan petunjuk dan dasar izin sebelum pengumpulan berjalan. Untuk `@username`, platform dipilih di dialog tersebut. Pergantian subjudul memakai animasi singkat yang mengikuti preferensi reduced motion.
+Halaman awal menampilkan judul **Phish Me If You Can**, subjudul singkat berbahasa Inggris, dan satu input putih pada background hitam polos. Langkah pertama menerima nama, email, `github:username`, `instagram:username`, atau URL profil. Tekan Enter untuk menjawab kantor, kemudian kota atau wilayah. Kedua petunjuk tambahan bersifat opsional dan dapat dilewati dengan Enter pada input kosong. Escape kembali ke langkah sebelumnya dengan jawaban tetap tersimpan. Halaman awal tetap hanya berisi judul, subjudul, dan satu input. Kontrol centang kecil di dalam input mendukung klik atau sentuh untuk melanjutkan; tidak ada paragraf petunjuk atau penghitung langkah. Setelah tiga langkah, dialog menampilkan ringkasan petunjuk dan dasar izin sebelum pengumpulan berjalan. Untuk `@username`, platform dipilih di dialog tersebut. Pergantian subjudul memakai animasi singkat yang mengikuti preferensi reduced motion.
 
 ## Menjalankan
 
@@ -61,3 +61,5 @@ npm run test:ui
 Three.js and esbuild versions are pinned in `package-lock.json`. The Three.js MIT license is retained at `web/vendor/THREE-LICENSE.txt`. CI rebuilds the visual and runs the UI, geometry, and fallback checks. GPU rendering and the final visual composition still need direct browser review because the preview host was unavailable during implementation.
 
 The scene receives step numbers and focus/typing activity only, without input values. These events stay inside the local page. Reduced motion jumps directly to the current spatial stop and removes the input transition.
+
+Initial UI look: typography, spacing, restrained glass styling, dark review dialogs, and labeled clue summaries are consolidated in `web/experience.css`; `web/app.css` retains the case and evidence workspace styles. The input action is disabled until the local session is ready and a required clue is present. Optional clues remain skippable. The review shows only the fields that were provided.

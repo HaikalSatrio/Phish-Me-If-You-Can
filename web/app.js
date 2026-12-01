@@ -897,8 +897,25 @@ function showStoryStep(focus = true) {
   $("ambientScene").setAttribute("data-step", String(step));
   emitScene("pmiyc:journey", { step });
   previousStoryStep = step;
+  updateStoryAction();
   queryKind();
   if (focus) $("query").focus({ preventScroll: true });
+}
+function updateStoryAction() {
+  const step = state.story.step;
+  const hasValue = Boolean($("query").value.trim());
+  $("searchSubmit").setAttribute(
+    "aria-label",
+    step === 0
+      ? "Continue"
+      : !hasValue
+        ? "Skip this clue"
+        : step === 2
+          ? "Review search"
+          : "Continue",
+  );
+  $("searchSubmit").disabled =
+    Boolean(state.job) || !state.token || (step === 0 && !hasValue);
 }
 function advanceStory() {
   if (state.job) return;
@@ -920,13 +937,11 @@ function advanceStory() {
     state.pending = collectInput();
     $("permissionForm").reset();
     queryKind();
-    $("permissionQuery").textContent = [
-      state.pending.query,
-      state.pending.company,
-      state.pending.location,
-    ]
-      .filter(Boolean)
-      .join(" / ");
+    $("reviewPrimary").textContent = state.pending.query;
+    $("reviewCompany").textContent = state.pending.company;
+    $("reviewLocation").textContent = state.pending.location;
+    $("reviewCompanyRow").hidden = !state.pending.company;
+    $("reviewLocationRow").hidden = !state.pending.location;
     $("permissionDialog").showModal();
   } catch (e) {
     toast(e.message, true);
@@ -945,7 +960,8 @@ function retreatStory() {
 }
 $("storyBack").addEventListener("click", retreatStory);
 $("query").addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && event.repeat) event.preventDefault();
+  if (event.key === "Enter" && (event.repeat || event.isComposing))
+    event.preventDefault();
   if (event.key === "Escape" && state.story.step > 0) {
     event.preventDefault();
     retreatStory();
@@ -953,6 +969,7 @@ $("query").addEventListener("keydown", (event) => {
 });
 $("query").addEventListener("input", () => {
   emitScene("pmiyc:activity", { typing: true });
+  updateStoryAction();
   const step = state.story.step;
   $("storyNext").textContent =
     step && !$("query").value.trim()
@@ -1082,6 +1099,7 @@ async function init() {
   try {
     const boot = await api("/api/bootstrap");
     state.token = boot.token;
+    updateStoryAction();
     $("localState").classList.toggle("offline", !boot.search_ready);
     $("localState").lastChild.textContent = boot.search_ready
       ? "SearXNG ready · local"
