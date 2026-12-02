@@ -33,6 +33,9 @@ func TestDefaultSearchRecordsConservativeAccessConfiguration(t *testing.T) {
 	if cfg.Version != "public_collection_default_v2" || cfg.Access == nil {
 		t.Fatalf("default access configuration missing: %+v", cfg)
 	}
+	if cfg.CandidateLimit < 10 || cfg.RequestBudget < 30 || cfg.SessionTimeoutSeconds < 120 {
+		t.Fatalf("default result limits too small: candidates=%d budget=%d session=%ds", cfg.CandidateLimit, cfg.RequestBudget, cfg.SessionTimeoutSeconds)
+	}
 	if cfg.Access.DNSResolver != "system" || len(cfg.Access.DNSHosts) != 0 || len(cfg.Access.ClassicalTLSHosts) != 0 || cfg.Access.MinIntervalMS < 1000 || cfg.Access.SearchIntervalMS < 6000 || cfg.Access.MaxRetries != 1 || cfg.Access.MaxCooldownWaitMS != 5000 {
 		t.Fatalf("unexpected default transport policy: %+v", cfg.Access)
 	}

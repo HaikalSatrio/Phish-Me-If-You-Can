@@ -2,6 +2,7 @@ package collector
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -165,6 +166,64 @@ func TestSearXNGQueryExpansionAndParameters(t *testing.T) {
 	}
 	if !strings.Contains(third.Get("q"), "Example Corp") || third.Get("pageno") != "" || fourth.Get("pageno") != "2" {
 		t.Fatalf("expanded phrase or pagination missing: %v %v", third, fourth)
+	}
+}
+
+func TestSearXNGHintPhraseRunsAfterBroadPhraseFillsCandidateCap(t *testing.T) {
+	var queries []string
+	target := "https://example.org/anton-test"
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		query := req.URL.Query().Get("q")
+		queries = append(queries, query)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(query, "Example Corp") {
+			fmt.Fprintf(w, `{"results":[{"url":%q,"title":"Anton Test - Security Student at Example Corp","content":"Security"}],"unresponsive_engines":[]}`, target)
+			return
+		}
+		results := make([]string, 0, 8)
+		for i := 0; i < 8; i++ {
+			results = append(results, fmt.Sprintf(`{"url":"https://example.org/anton-%d","title":"Anton Person %d","content":"Public profile"}`, i, i))
+		}
+		fmt.Fprintf(w, `{"results":[%s],"unresponsive_engines":[]}`, strings.Join(results, ","))
+	}))
+	defer s.Close()
+	c, err := NewSearXNG(s.URL, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := c.Collect(context.Background(), Query{Name: "Anton", Company: "Example Corp", Budget: 2, Limit: 4})
+	if len(queries) != 2 || !strings.Contains(queries[1], "Example Corp") {
+		t.Fatalf("company phrase was not requested after a full primary phrase: %q", queries)
+	}
+	if len(r.Profiles) == 0 || r.Profiles[0].URL != target {
+		t.Fatalf("company-scoped target was not ranked first: %+v", r.Profiles)
+	}
+}
+
+func TestSearXNGHintPhraseRunsAfterUpstreamFailure(t *testing.T) {
+	var queries []string
+	target := "https://example.org/nadia-binus"
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		query := req.URL.Query().Get("q")
+		queries = append(queries, query)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(query, "BINUS") {
+			fmt.Fprintf(w, `{"results":[{"url":%q,"title":"Nadia - BINUS University","content":"Lecturer"}],"unresponsive_engines":[]}`, target)
+			return
+		}
+		w.Write([]byte(`{"results":[],"unresponsive_engines":[["brave","Suspended: too many requests"],["google cse","timeout"]]}`))
+	}))
+	defer s.Close()
+	c, err := NewSearXNG(s.URL, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := c.Collect(context.Background(), Query{Name: "Nadia", Company: "BINUS", Budget: 2, Limit: 4})
+	if len(queries) != 2 || !strings.Contains(queries[1], "BINUS") {
+		t.Fatalf("company phrase was not requested after an upstream failure: %q", queries)
+	}
+	if r.Status != "SUCCESS" || len(r.Profiles) == 0 || r.Profiles[0].URL != target {
+		t.Fatalf("company-scoped target was not retained: %+v", r)
 	}
 }
 

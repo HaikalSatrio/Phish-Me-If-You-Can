@@ -140,15 +140,20 @@ func (s *SearXNG) Collect(ctx context.Context, q Query) Result {
 	if pages < 1 {
 		pages = 1
 	}
-	collectCap := q.Limit * 2
-	if collectCap < 6 {
-		collectCap = 6
+	phraseCap := q.Limit * 2
+	if phraseCap < 6 {
+		phraseCap = 6
 	}
 	seen := map[string]int{}
 	parsedAny := false
+phraseLoop:
 	for index, phrase := range phrases {
+		// Give every phrase its own collection allowance. A broad primary
+		// phrase must not consume the whole cap before a company, location, or
+		// organization variant has a chance to run.
+		phraseStart := len(r.Profiles)
 		for page := 1; page <= pages; page++ {
-			if ctx.Err() != nil || r.Requests >= q.Budget || len(r.Profiles) >= collectCap {
+			if ctx.Err() != nil || r.Requests >= q.Budget || len(r.Profiles)-phraseStart >= phraseCap {
 				break
 			}
 			values := url.Values{
@@ -207,6 +212,8 @@ func (s *SearXNG) Collect(ctx context.Context, q Query) Result {
 			if len(data.Results) == 0 && len(data.Unresponsive) > 0 {
 				// SearXNG manages per-engine suspension. Do not block the healthy local
 				// service or other engines because one upstream failed for this query.
+				// Keep trying the remaining phrase variants: a broad name query can be
+				// suspended while a company or location variant still returns results.
 				details := []string{}
 				for _, raw := range data.Unresponsive {
 					var pair []string
@@ -218,13 +225,15 @@ func (s *SearXNG) Collect(ctx context.Context, q Query) Result {
 						break
 					}
 				}
-				r.Events = append(r.Events, Event{op, "FAILED", "Upstream engines unavailable and no results returned; retry after the provider cooldown or repair the source configuration: " + strings.Join(details, "; ")})
-				if len(r.Profiles) > 0 {
-					r.Status = "SUCCESS"
-					rankResults(r.Profiles, q)
-					r.Profiles = r.Profiles[:min(q.Limit, len(r.Profiles))]
+				r.Events = append(r.Events, Event{op, "FAILED", fmt.Sprintf("Upstream engines unavailable for phrase %d/%d and no results returned; retry after the provider cooldown or repair the source configuration: %s", index+1, len(phrases), strings.Join(details, "; "))})
+				// Without a company, location, or organization hint there is no
+				// narrower variant worth retrying after a service-wide failure.
+				if q.Company == "" && q.Location == "" && len(q.Organizations) == 0 {
+					break phraseLoop
 				}
-				return r
+				// Skip the remaining pages of this phrase and try the next hint
+				// variant, which may use a different engine or query path.
+				break
 			}
 			parsedAny = true
 			added := 0
@@ -245,7 +254,7 @@ func (s *SearXNG) Collect(ctx context.Context, q Query) Result {
 					mergeProfileFacts(&r.Profiles[at], profile)
 					continue
 				}
-				if len(r.Profiles) >= collectCap {
+				if len(r.Profiles)-phraseStart >= phraseCap {
 					break
 				}
 				seen[u.String()] = len(r.Profiles)
