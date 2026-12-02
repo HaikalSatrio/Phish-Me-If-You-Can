@@ -19,6 +19,11 @@ type Query struct {
 	Username         string
 	Limit            int
 	Budget           int
+	// Focused searches skip the bare name phrase when context clues exist, so
+	// a search for a chosen person does not repeat the broad name search.
+	Focused bool
+	// Site adds a "site:" phrase, e.g. the institution domain of a chosen page.
+	Site string
 }
 
 type Profile struct {

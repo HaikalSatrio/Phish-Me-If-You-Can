@@ -673,6 +673,30 @@ body.has-case .search-submit {
   margin-top: 9px;
   display: block;
 }
+.candidate-summary .relevance-pill {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 0.72rem;
+  border-radius: 5px;
+  padding: 2px 7px;
+  color: #657268;
+  background: #eff2f5;
+}
+.candidate-summary .relevance-pill.likely {
+  color: #2f6a48;
+  background: #e3f1e5;
+  font-weight: 600;
+}
+.candidate-summary .relevance-pill.unlikely {
+  color: #8a8f8b;
+  background: transparent;
+  border: 1px solid #e1e4e2;
+}
+.relevance-reasons {
+  margin: 6px 0 8px;
+  padding-left: 18px;
+  font-size: 0.85rem;
+}
 .status-pill {
   font-size: 0.75rem;
   line-height: 1.5;
@@ -811,6 +835,38 @@ body.has-case .search-submit {
 }
 .source-card summary {
   cursor: pointer;
+}
+.deeper-search .button {
+  margin-top: 10px;
+}
+.deeper-fields {
+  display: grid;
+  gap: 14px;
+  margin: 18px 0;
+}
+.clue-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -6px;
+}
+.clue-suggestions:empty {
+  display: none;
+}
+.clue-suggestions button {
+  padding: 4px 10px;
+  border: 1px solid #dce4dd;
+  border-radius: 999px;
+  background: #f6f8f5;
+  color: var(--muted);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.clue-suggestions button:hover,
+.clue-suggestions button.chosen {
+  border-color: #789a83;
+  background: var(--green-soft);
+  color: var(--green);
 }
 .empty-detail {
   font-size: 0.85rem;
@@ -959,6 +1015,20 @@ body.has-case .search-submit {
   fill: #f4f7f5;
   stroke: #e0e7df;
   stroke-width: 1;
+}
+.graph-fact.fresh {
+  fill: #eaf3ec;
+  stroke: #5f8f6a;
+  stroke-width: 1.6;
+}
+.graph-summary {
+  margin: 14px 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.graph-summary strong {
+  color: var(--green);
+  font-weight: 600;
 }
 .graph-label {
   font-family: "Segoe UI", Arial, sans-serif;

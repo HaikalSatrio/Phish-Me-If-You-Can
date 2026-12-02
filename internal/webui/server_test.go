@@ -7,11 +7,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/graph"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
 )
 
 type testCollector struct{ started chan struct{} }
@@ -170,6 +173,143 @@ func TestAsyncSearchRecoveryAndCancel(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("cancel did not finish")
+}
+
+type queryCollector struct{ queries chan collector.Query }
+
+func (c *queryCollector) Collect(_ context.Context, q collector.Query) collector.Result {
+	c.queries <- q
+	return collector.Result{Status: "EMPTY"}
+}
+
+func TestDeeperSearchStartsFromConfirmedCandidateOnly(t *testing.T) {
+	s := newTestServer(t)
+	fake := &queryCollector{queries: make(chan collector.Query, 1)}
+	s.options.Factory = func() (collector.Collector, error) { return fake, nil }
+	ask := func(id, candidate string) *httptest.ResponseRecorder {
+		return request(s, "POST", "/api/cases/"+id+"/deepen", deepenRequest{CandidateID: candidate, Authorized: true, Authorization: "written-permission"}, true)
+	}
+	if w := ask("demo", "demo-instagram"); w.Code != 422 {
+		t.Fatalf("sample data seeded a search: %d %s", w.Code, w.Body.String())
+	}
+	c, err := s.read("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Search.Scope = "Public web observations only."
+	c.Candidates[1].Decision = "CONFIRM"
+	parent := "0123456789abcdef01234567"
+	if err := s.save(parent, c, Audit{Action: "import"}); err != nil {
+		t.Fatal(err)
+	}
+	if w := request(s, "POST", "/api/cases/"+parent+"/deepen", deepenRequest{CandidateID: "demo-instagram"}, true); w.Code != 422 {
+		t.Fatalf("unauthorized deeper search accepted: %d", w.Code)
+	}
+	if w := ask(parent, "demo-github"); w.Code != 422 {
+		t.Fatalf("unconfirmed candidate seeded a search: %d", w.Code)
+	}
+	if w := ask(parent, "missing"); w.Code != 404 {
+		t.Fatalf("unknown candidate: %d", w.Code)
+	}
+	long := strings.Repeat("x", 151)
+	if w := request(s, "POST", "/api/cases/"+parent+"/deepen", deepenRequest{CandidateID: "demo-instagram", Authorized: true, Authorization: "own-account", Company: &long}, true); w.Code != 422 {
+		t.Fatalf("long company clue accepted: %d", w.Code)
+	}
+	badSite := "https://orbit.example/team"
+	if w := request(s, "POST", "/api/cases/"+parent+"/deepen", deepenRequest{CandidateID: "demo-instagram", Authorized: true, Authorization: "own-account", Site: &badSite}, true); w.Code != 422 {
+		t.Fatalf("site with scheme and path accepted: %d", w.Code)
+	}
+	company, location, unit, site := "  Orbit   Labs ", "", " Platform  Team", "Orbit.Example"
+	w := request(s, "POST", "/api/cases/"+parent+"/deepen", deepenRequest{CandidateID: "demo-instagram", Authorized: true, Authorization: "written-permission", Company: &company, Location: &location, Unit: &unit, Site: &site}, true)
+	var job Job
+	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &job) != nil {
+		t.Fatal(w.Body.String())
+	}
+	var q collector.Query
+	select {
+	case q = <-fake.queries:
+	case <-time.After(3 * time.Second):
+		t.Fatal("collector not started")
+	}
+	if q.URL != "https://www.instagram.com/pmiyc_demo_mira_7421" || q.Name != "Mira Example" || q.Company != "Orbit Labs" || q.Location != "" || !q.DiscoverAccounts || len(q.Accounts) != 1 || q.Accounts[0].Platform != "instagram" || len(q.Organizations) != 2 || q.Organizations[1] != "Platform Team" || !q.Focused || q.Site != "orbit.example" {
+		t.Fatalf("wrong deeper query: %+v", q)
+	}
+	audit, err := os.ReadFile(filepath.Join(s.options.DataDir, job.ID+".audit.json"))
+	if err != nil || !bytes.Contains(audit, []byte(`"action": "deepen"`)) || !bytes.Contains(audit, []byte(`"parent": "`+parent+`"`)) {
+		t.Fatalf("audit: %s, %v", audit, err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for job.Status != "complete" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		json.Unmarshal(request(s, "GET", "/api/jobs/"+job.ID, nil, false).Body.Bytes(), &job)
+	}
+	result, err := s.read(job.CaseID)
+	if job.Status != "complete" || err != nil || result.Target.Name != "Mira Example" || job.Merge == nil || len(result.Candidates) != 3 || result.Candidates[1].Decision != "CONFIRM" {
+		t.Fatalf("deeper search result: %+v %v", job, err)
+	}
+	unchanged, err := s.read(parent)
+	if err != nil || unchanged.Candidates[1].Decision != "CONFIRM" {
+		t.Fatal("parent snapshot changed")
+	}
+}
+
+func TestDeeperResultsMergeIntoParentAndKeepDecisions(t *testing.T) {
+	s := newTestServer(t)
+	parent, err := s.read("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent.Search.Scope = "Public web observations only."
+	decisions := []domain.CandidateDecision{}
+	for _, c := range parent.Candidates {
+		d := "PENDING"
+		if c.ID == "demo-root" || c.ID == "demo-instagram" {
+			d = "CONFIRM"
+		}
+		decisions = append(decisions, domain.CandidateDecision{CandidateID: c.ID, Decision: d})
+	}
+	parent, err = identity.Review(parent, decisions, "Subject confirmed both accounts", time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := domain.Source{URL: "https://mira.example/talks", ObservedAt: "2026-12-01T10:00:00Z", Collector: "web/test"}
+	found := domain.Case{SchemaVersion: "1", Target: parent.Target, Search: &domain.SearchSession{ID: "search-deeper", Provider: "web", RequestsUsed: 5, Attempts: 1, Status: "REVIEW_REQUIRED", UpdatedAt: "2026-12-01T10:00:00Z", Events: []domain.SearchEvent{{Operation: "web:anchor", Status: "SUCCESS"}}},
+		Candidates: []domain.Candidate{
+			{ID: "demo-instagram", RequiresReview: true, ProfileURL: parent.Candidates[1].ProfileURL, Decision: "PENDING", Matches: []string{}, Contradictions: []string{}, Missing: []string{}},
+			{ID: "web-talks", RequiresReview: true, ProfileURL: source.URL, Decision: "PENDING", Matches: []string{}, Contradictions: []string{}, Missing: []string{}},
+		},
+		Evidence: []domain.Evidence{
+			{ID: "demo-instagram-page_description", CandidateID: "demo-instagram", Type: "page_description", Value: "Speaker at Orbit Labs meetup", Status: "OBSERVED", Confidence: 0.5, Discoverability: 0.5, Sources: []domain.Source{source}},
+			{ID: "web-talks-page_title", CandidateID: "web-talks", Type: "page_title", Value: "Talks by Mira Example", Status: "OBSERVED", Confidence: 0.5, Discoverability: 0.5, Sources: []domain.Source{source}},
+		},
+		Coverage: []domain.Coverage{{Source: "web:anchor", Status: "SUCCESS"}},
+	}
+	merged, summary, err := mergeDeeper(parent, found, "0123456789abcdef01234567", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.NewCandidates != 1 || summary.NewEvidence != 2 || len(merged.Candidates) != len(parent.Candidates)+1 {
+		t.Fatalf("summary %+v, %d candidates", summary, len(merged.Candidates))
+	}
+	states := map[string]string{}
+	for _, c := range merged.Candidates {
+		states[c.ID] = c.Decision
+	}
+	if states["demo-root"] != "CONFIRM" || states["demo-instagram"] != "CONFIRM" || states["web-talks"] != "PENDING" {
+		t.Fatalf("decisions not kept: %v", states)
+	}
+	if len(merged.IdentityReviews) != 2 || merged.Search.RequestsUsed != parent.Search.RequestsUsed+5 {
+		t.Fatalf("review or session not recorded: %d reviews, %d requests", len(merged.IdentityReviews), merged.Search.RequestsUsed)
+	}
+	if len(parent.Candidates) != 3 || len(parent.IdentityReviews) != 1 || len(parent.IdentityReviews[0].Decisions) != 3 {
+		t.Fatal("parent snapshot was changed")
+	}
+	g := graph.Build(merged, graph.Options{Policy: s.policy})
+	for _, n := range g.Nodes {
+		if n.Label == "Talks by Mira Example" {
+			t.Fatal("unreviewed candidate appears in the confirmed graph")
+		}
+	}
 }
 
 func TestSingleBarInputClassification(t *testing.T) {

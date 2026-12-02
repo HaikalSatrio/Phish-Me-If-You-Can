@@ -217,6 +217,7 @@
           <label class="filter-label" id="filterLabel"
             >Show<select id="candidateFilter" aria-label="Decision filter">
               <option value="all">All candidates</option>
+              <option value="likely">Likely related</option>
               <option value="PENDING">Not reviewed</option>
               <option value="CONFIRM">Confirmed</option>
               <option value="REJECT">Rejected</option>
@@ -274,6 +275,7 @@
               ></label
             >
           </div>
+          <p id="graphSummary" class="graph-summary"></p>
           <div id="graphCanvas" class="graph-canvas"></div>
           <div class="graph-legend">
             <span><i class="legend-account"></i>Account</span
@@ -393,6 +395,115 @@
             type="button"
             data-close="permissionDialog"
           >
+            Back</button
+          ><button class="button primary" type="submit">Start search</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="deeperDialog">
+      <form id="deeperForm">
+        <div class="dialog-top">
+          <span class="eyebrow">SEARCH DEEPER</span
+          ><button
+            class="icon-button"
+            type="button"
+            data-close="deeperDialog"
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <h2>Search again with these details</h2>
+        <p class="muted">
+          The name is searched together with the organization of the person you
+          chose, so people with the same name are left out. Results are added
+          to this case and wait for your review.
+        </p>
+        <dl class="query-preview">
+          <div>
+            <dt>Chosen candidate</dt>
+            <dd id="deeperSeed"></dd>
+          </div>
+        </dl>
+        <div class="deeper-fields">
+          <label
+            >Name<input id="deeperName" maxlength="150" autocomplete="off"
+          /></label>
+          <label
+            >Company or organization<input
+              id="deeperCompany"
+              maxlength="150"
+              autocomplete="off"
+              placeholder="Example: BINUS University"
+          /></label>
+          <div
+            id="deeperSuggestions"
+            class="clue-suggestions"
+            aria-label="Organizations found on this candidate"
+          ></div>
+          <label
+            >Role, unit, or program<input
+              id="deeperUnit"
+              maxlength="150"
+              autocomplete="off"
+              placeholder="e.g. Cyber Security Program"
+          /></label>
+          <div
+            id="deeperUnitSuggestions"
+            class="clue-suggestions"
+            aria-label="Roles and units found on this candidate"
+          ></div>
+          <label
+            >Also search this website<input
+              id="deeperSite"
+              maxlength="253"
+              autocomplete="off"
+              placeholder="e.g. binus.ac.id"
+              pattern="[A-Za-z0-9.\-]+\.[A-Za-z]{2,24}"
+          /></label>
+          <label
+            >City or region<input
+              id="deeperLocation"
+              maxlength="150"
+              autocomplete="off"
+          /></label>
+          <label id="deeperReasonRow"
+            >Why this candidate is the person<textarea
+              id="deeperReason"
+              rows="2"
+              maxlength="2000"
+              placeholder="Example: Profile states lecturer at BINUS University"
+            ></textarea
+            ><span class="field-note"
+              >Your unsaved decisions are saved first as a new snapshot.</span
+            ></label
+          >
+        </div>
+        <fieldset class="basis-choices">
+          <legend>Authorization</legend>
+          <label
+            ><input
+              type="radio"
+              name="deeperAuthorization"
+              value="own-account"
+              required
+            /><span>My own account or data</span></label
+          ><label
+            ><input
+              type="radio"
+              name="deeperAuthorization"
+              value="written-permission"
+            /><span>I have written permission</span></label
+          >
+        </fieldset>
+        <label class="check-line permission-check"
+          ><input id="deeperAuthorized" type="checkbox" required /><span
+            >I authorize searching these clues and public sources within this
+            scope.</span
+          ></label
+        >
+        <div class="dialog-actions">
+          <button class="button quiet" type="button" data-close="deeperDialog">
             Back</button
           ><button class="button primary" type="submit">Start search</button>
         </div>
