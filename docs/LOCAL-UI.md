@@ -30,7 +30,7 @@ Tab **Peta exposure** menampilkan graph engine, dengan opsi menyertakan kandidat
 
 ## Pencarian
 
-Menekan Enter menampilkan cakupan dari query, dasar izin, serta budget dan deadline collector. Konfigurasi default mengumpulkan hingga 15 kandidat dengan budget 30 request dan deadline sesi 120 detik. Operator harus memilih data sendiri atau izin tertulis sebelum pengumpulan dimulai. Query dan petunjuk dikirim ke penyedia pencarian saat pencarian berjalan. Penelusuran akun tertaut hanya aktif jika dipilih; tautan tetap kandidat untuk review.
+Menekan Enter menampilkan cakupan dari query, dasar izin, serta budget dan deadline collector. Konfigurasi default mengumpulkan hingga 20 kandidat dengan budget 40 request dan deadline sesi 150 detik. Operator harus memilih data sendiri atau izin tertulis sebelum pengumpulan dimulai. Query dan petunjuk dikirim ke penyedia pencarian saat pencarian berjalan. Penelusuran akun tertaut hanya aktif jika dipilih; tautan tetap kandidat untuk review.
 
 Hanya satu pencarian berjalan pada satu waktu. Pencarian tetap berjalan saat tab dimuat ulang dan ditemukan kembali selama proses server yang sama hidup. **Batalkan** menghentikan pekerjaan melalui context; snapshot diagnostik parsial disimpan jika engine menghasilkannya. Restart proses tidak melanjutkan job UI yang belum selesai.
 
