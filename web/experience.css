@@ -276,10 +276,22 @@ dialog textarea {
   accent-color: #c3c3be;
 }
 dialog select,
-dialog textarea {
+dialog textarea,
+dialog label input:not([type="checkbox"]):not([type="radio"]) {
   background: #202020;
   border-color: #ffffff14;
   color: #eee;
+}
+dialog .clue-suggestions button {
+  background: #ffffff06;
+  border-color: #ffffff14;
+  color: #bbb;
+}
+dialog .clue-suggestions button:hover,
+dialog .clue-suggestions button.chosen {
+  background: #ffffff12;
+  border-color: #ffffff40;
+  color: #fff;
 }
 dialog .query-preview {
   background: #ffffff04;

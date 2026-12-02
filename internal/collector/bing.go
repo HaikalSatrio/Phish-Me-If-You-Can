@@ -71,7 +71,7 @@ func relevantResult(q Query, text string) bool {
 }
 
 func discoveryPhrase(q Query) string {
-	if q.Purpose == "biography" {
+	if q.Purpose == "biography" || q.Focused {
 		phrases := searchPhrases(q)
 		if len(phrases) > 0 {
 			return phrases[0]
