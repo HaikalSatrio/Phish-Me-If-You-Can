@@ -8,6 +8,13 @@ import (
 	"golang.org/x/net/html"
 )
 
+// AccountRoute reports the platform and lowercased handle of a public profile
+// URL, using the same route rules as linked-account discovery.
+func AccountRoute(raw string) (platform, handle string, ok bool) {
+	clue, _, ok := publicAccountRoute(raw)
+	return clue.Platform, clue.Username, ok
+}
+
 func publicAccountRoute(raw string) (domain.AccountClue, string, bool) {
 	u, err := cleanURL(raw)
 	if err != nil || u.Scheme != "https" || u.Port() != "" && u.Port() != "443" {

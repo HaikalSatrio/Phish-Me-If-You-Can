@@ -26,6 +26,7 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/evidence"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/graph"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/profile"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/scoring"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/search"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/storage"
@@ -55,6 +56,9 @@ type Job struct {
 	StartedAt string `json:"started_at"`
 	CaseID    string `json:"case_id,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// Merge is set when a deeper search was added to its parent snapshot.
+	Merge *MergeSummary `json:"merge,omitempty"`
+	Note  string        `json:"note,omitempty"`
 }
 
 type View struct {
@@ -68,6 +72,8 @@ type View struct {
 	Graph          graph.Graph           `json:"graph"`
 	ConfirmedGraph graph.Graph           `json:"confirmed_graph"`
 	Profile        dossier.Report        `json:"profile"`
+	// Relevance orders candidates for review; it is not an identity decision.
+	Relevance map[string]Relevance `json:"relevance"`
 }
 
 type Audit struct {
@@ -149,6 +155,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/cases/{id}", s.get)
 	mux.HandleFunc("GET /api/cases/{id}/download", s.download)
 	mux.HandleFunc("POST /api/cases/{id}/review", s.review)
+	mux.HandleFunc("POST /api/cases/{id}/deepen", s.deepen)
 	mux.HandleFunc("POST /api/import", s.importCase)
 	mux.HandleFunc("POST /api/search", s.startSearch)
 	mux.HandleFunc("GET /api/jobs/{id}", s.job)
@@ -257,7 +264,7 @@ func (s *Server) view(id string, c domain.Case) (View, error) {
 		return View{}, err
 	}
 	demo := id == "demo" || c.Search != nil && strings.Contains(c.Search.Scope, "Authored synthetic review fixture")
-	return View{ID: id, Demo: demo, Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy})}, nil
+	return View{ID: id, Demo: demo, Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c)}, nil
 }
 
 func (s *Server) get(w http.ResponseWriter, r *http.Request) {
@@ -408,6 +415,7 @@ type searchRequest struct {
 	Organizations    []string             `json:"organizations,omitempty"`
 	Accounts         []domain.AccountClue `json:"accounts,omitempty"`
 	DiscoverAccounts bool                 `json:"discover_accounts"`
+	Site             string               `json:"site,omitempty"`
 	Authorized       bool                 `json:"authorized"`
 	Authorization    string               `json:"authorization"`
 }
@@ -457,7 +465,7 @@ func (s *Server) startSearch(w http.ResponseWriter, r *http.Request) {
 		problem(w, 400, err.Error())
 		return
 	}
-	if !input.Authorized || input.Authorization != "own-account" && input.Authorization != "written-permission" {
+	if !authorized(input.Authorized, input.Authorization) {
 		problem(w, 422, "Confirm scope and authorization before searching public sources.")
 		return
 	}
@@ -481,6 +489,154 @@ func (s *Server) startSearch(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "Company or location clue is too long.")
 		return
 	}
+	s.launch(w, in, Audit{Action: "search", Scope: strings.TrimSpace(input.Query), Authorization: input.Authorization, Request: &input}, nil)
+}
+
+func authorized(confirmed bool, basis string) bool {
+	return confirmed && (basis == "own-account" || basis == "written-permission")
+}
+
+type deepenRequest struct {
+	CandidateID   string `json:"candidate_id"`
+	Authorized    bool   `json:"authorized"`
+	Authorization string `json:"authorization"`
+	// Optional clues edited by the operator. A missing field keeps the clue
+	// of the parent search; an empty string removes it.
+	Name     *string `json:"name,omitempty"`
+	Company  *string `json:"company,omitempty"`
+	Location *string `json:"location,omitempty"`
+	// Unit is a role, department, or program, such as "Cyber Security
+	// Program". It becomes an extra organization clue.
+	Unit *string `json:"unit,omitempty"`
+	// Site limits one query to a domain, such as example.ac.id. A missing field
+	// uses the confirmed page's own institution domain; "" turns it off.
+	Site *string `json:"site,omitempty"`
+}
+
+// deepen starts a new public search seeded by a candidate the operator has
+// already saved as belonging to the subject. The parent snapshot is not
+// changed, and everything the new search finds starts as PENDING.
+func (s *Server) deepen(w http.ResponseWriter, r *http.Request) {
+	var input deepenRequest
+	if err := decode(w, r, &input, 1<<16); err != nil {
+		problem(w, 400, err.Error())
+		return
+	}
+	if !authorized(input.Authorized, input.Authorization) {
+		problem(w, 422, "Confirm scope and authorization before searching public sources.")
+		return
+	}
+	parent := r.PathValue("id")
+	c, err := s.read(parent)
+	if err != nil {
+		problem(w, 404, "Snapshot not found or invalid.")
+		return
+	}
+	if parent == "demo" || c.Search != nil && strings.Contains(c.Search.Scope, "Authored synthetic review fixture") {
+		problem(w, 422, "Sample results cannot start a public search.")
+		return
+	}
+	var seed *domain.Candidate
+	for i := range c.Candidates {
+		if c.Candidates[i].ID == input.CandidateID {
+			seed = &c.Candidates[i]
+		}
+	}
+	if seed == nil {
+		problem(w, 404, "Candidate not found in this snapshot.")
+		return
+	}
+	if seed.Decision != "CONFIRM" {
+		problem(w, 422, "Save this candidate as belonging to the subject before searching deeper.")
+		return
+	}
+	in, err := deeperInput(c, *seed)
+	if err != nil {
+		problem(w, 422, err.Error())
+		return
+	}
+	for _, clue := range []struct {
+		value  *string
+		target *string
+	}{{input.Name, &in.Name}, {input.Company, &in.Company}, {input.Location, &in.Location}} {
+		if clue.value == nil {
+			continue
+		}
+		v := strings.Join(strings.Fields(*clue.value), " ")
+		if len(v) > 150 || strings.ContainsAny(*clue.value, "\r\n") {
+			problem(w, 422, "Name, company, and location clues must fit within 150 bytes on one line.")
+			return
+		}
+		*clue.target = v
+	}
+	unit := ""
+	if input.Unit != nil {
+		unit = strings.Join(strings.Fields(*input.Unit), " ")
+		if len(unit) > 150 || strings.ContainsAny(*input.Unit, "\r\n") {
+			problem(w, 422, "The role or unit clue must fit within 150 bytes on one line.")
+			return
+		}
+		if unit != "" && !strings.EqualFold(unit, in.Company) {
+			if in.Organizations, err = domain.NormalizeOrganizations(append(in.Organizations, unit)); err != nil {
+				problem(w, 422, err.Error())
+				return
+			}
+		}
+	}
+	if input.Site != nil {
+		in.Site = strings.ToLower(strings.TrimSpace(*input.Site))
+		if in.Site != "" && !collector.ValidSite(in.Site) {
+			problem(w, 422, "Site must be a domain such as example.ac.id, without https:// or a path.")
+			return
+		}
+	}
+	request := searchRequest{Query: in.URL, Company: in.Company, Location: in.Location, Organizations: in.Organizations, Accounts: in.Accounts, DiscoverAccounts: true, Site: in.Site, Authorized: true, Authorization: input.Authorization}
+	scope := fmt.Sprintf("Deeper search from confirmed candidate %s (%s)", seed.ID, in.URL)
+	if in.Name != "" {
+		scope += " for " + in.Name
+	}
+	if in.Company != "" {
+		scope += " at " + in.Company
+	}
+	if unit != "" {
+		scope += ", " + unit
+	}
+	if in.Site != "" {
+		scope += " (site " + in.Site + ")"
+	}
+	s.launch(w, in, Audit{Action: "deepen", Parent: parent, Scope: scope, Authorization: input.Authorization, Request: &request}, &c)
+}
+
+// deeperInput turns a confirmed candidate into the clues of a new search: its
+// public page as the seed, its account handle when the URL names one, and the
+// subject name and context clues of the parent search.
+func deeperInput(c domain.Case, seed domain.Candidate) (search.Input, error) {
+	in := search.Input{Provider: "web", DiscoverAccounts: true, Focused: true}
+	u, err := url.Parse(seed.ProfileURL)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Hostname() == "" || u.User != nil || len(seed.ProfileURL) > 4096 {
+		return in, fmt.Errorf("This candidate has no usable public page URL.")
+	}
+	in.URL = seed.ProfileURL
+	in.Site = collector.SiteScope(seed.ProfileURL)
+	if platform, handle, ok := profile.Account(seed.ProfileURL); ok {
+		if accounts, err := collector.NormalizeAccounts([]domain.AccountClue{{Platform: platform, Username: handle}}); err == nil {
+			in.Accounts = accounts
+		}
+	}
+	if c.Search != nil {
+		in.Name, in.Company, in.Location = c.Search.Name, c.Search.Company, c.Search.Location
+		in.Organizations = append([]string(nil), c.Search.Organizations...)
+	}
+	if in.Name == "" && profile.DisplayName(c.Target.Name) {
+		in.Name = c.Target.Name
+	}
+	return in, nil
+}
+
+// launch runs one collection job in the background after its audit record is
+// written. Only one job runs at a time. With a parent snapshot, the results
+// are merged into a copy of it.
+func (s *Server) launch(w http.ResponseWriter, in search.Input, audit Audit, parent *domain.Case) {
 	select {
 	case s.active <- struct{}{}:
 	default:
@@ -495,7 +651,8 @@ func (s *Server) startSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	job := &Job{ID: id, Status: "running", StartedAt: time.Now().UTC().Format(time.RFC3339)}
-	audit := Audit{Action: "search", At: job.StartedAt, Scope: strings.TrimSpace(input.Query), Authorization: input.Authorization, Request: &input, Rules: fmt.Sprintf("Read-only public sources; budget=%d requests; deadline=%ds; linked accounts=%t; no login/CAPTCHA bypass", s.config.RequestBudget, s.config.SessionTimeoutSeconds, input.DiscoverAccounts)}
+	audit.At = job.StartedAt
+	audit.Rules = fmt.Sprintf("Read-only public sources; budget=%d requests; deadline=%ds; linked accounts=%t; no login/CAPTCHA bypass", s.config.RequestBudget, s.config.SessionTimeoutSeconds, in.DiscoverAccounts)
 	if err := storage.WriteNew(filepath.Join(s.options.DataDir, id+".audit.json"), audit); err != nil {
 		cancel()
 		<-s.active
@@ -517,6 +674,15 @@ func (s *Server) startSearch(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			c, err = search.Run(ctx, client, in, s.config, nil)
 		}
+		var merge *MergeSummary
+		note := ""
+		if err == nil && parent != nil {
+			if merged, summary, mergeErr := mergeDeeper(*parent, c, audit.Parent, time.Now()); mergeErr == nil {
+				c, merge = merged, &summary
+			} else {
+				note = mergeErr.Error() + ". The results were saved as a separate snapshot."
+			}
+		}
 		if err == nil {
 			err = storage.WriteNew(filepath.Join(s.options.DataDir, id+".json"), c)
 		}
@@ -526,7 +692,7 @@ func (s *Server) startSearch(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			job.Status, job.Error = "error", err.Error()
 		} else {
-			job.Status, job.CaseID = "complete", id
+			job.Status, job.CaseID, job.Merge, job.Note = "complete", id, merge, note
 		}
 		if ctx.Err() != nil {
 			job.Status = "cancelled"

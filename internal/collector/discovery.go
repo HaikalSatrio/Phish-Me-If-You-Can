@@ -186,7 +186,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 			continue
 		}
 		attempted[key] = true
-		anchor.DiscoverAccounts = q.DiscoverAccounts
+		anchor.DiscoverAccounts, anchor.Name = q.DiscoverAccounts, q.Name
 		part := d.collectAnchor(ctx, anchor, q.Budget-r.Requests)
 		r.Requests += part.Requests
 		r.Access = append(r.Access, part.Access...)
@@ -208,7 +208,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 		d.followResearchLinks(ctx, q, &r, attempted, seen, 2)
 	}
 	research := q.Budget >= 8 && (len(q.Accounts) > 0 || q.URL != "" || q.Username != "")
-	biography := q.Budget >= 8 && q.Limit >= 3 && q.Platform == "" && strings.TrimSpace(q.Name) != ""
+	biography := q.Budget >= 8 && q.Limit >= 3 && q.Platform == "" && strings.TrimSpace(q.Name) != "" && !q.Focused
 	if research && strings.TrimSpace(q.Name) == "" {
 		d.followResearchLinks(ctx, q, &r, attempted, seen, 3)
 	}
@@ -230,7 +230,12 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 			next := query
 			next.Budget -= r.Requests + reserve
 			if research || biography {
-				next.Budget = min(2, next.Budget)
+				perProvider := 2
+				if q.Focused {
+					// Focused phrases are all narrow, so let each provider run three.
+					perProvider = 3
+				}
+				next.Budget = min(perProvider, next.Budget)
 			}
 			next.Limit = q.Limit - len(r.Profiles)
 			if (research || biography) && q.Limit > 2 {
@@ -287,7 +292,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 			continue
 		}
 		attempted[discoveryURLKey(p.URL)] = true
-		page := d.page.Collect(ctx, Query{URL: p.URL, Budget: q.Budget - r.Requests, Limit: 1, DiscoverAccounts: q.DiscoverAccounts})
+		page := d.page.Collect(ctx, Query{URL: p.URL, Name: q.Name, Budget: q.Budget - r.Requests, Limit: 1, DiscoverAccounts: q.DiscoverAccounts})
 		r.Requests += page.Requests
 		r.Access = append(r.Access, page.Access...)
 		for _, event := range page.Events {

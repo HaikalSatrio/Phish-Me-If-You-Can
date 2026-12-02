@@ -10,6 +10,22 @@ func sanitizeTerm(s string) string {
 
 func quoteTerm(s string) string { return `"` + s + `"` }
 
+// MatchName returns the form of a name to look for in page text. A one-word
+// name repeated to fill a first and last name field ("Mira Mira") becomes
+// the single word; other names are returned unchanged.
+func MatchName(name string) string {
+	parts := strings.Fields(name)
+	if len(parts) < 2 {
+		return strings.TrimSpace(name)
+	}
+	for _, part := range parts[1:] {
+		if !strings.EqualFold(part, parts[0]) {
+			return strings.Join(parts, " ")
+		}
+	}
+	return parts[0]
+}
+
 // searchPhrases keeps the primary identity clue first. Optional hints only
 // narrow later variants so a hint can never suppress the discovery query.
 func searchPhrases(q Query) []string {
@@ -34,6 +50,36 @@ func searchPhrases(q Query) []string {
 	}
 	company := sanitizeTerm(q.Company)
 	location := sanitizeTerm(q.Location)
+	site := ""
+	if ValidSite(q.Site) {
+		site = strings.ToLower(q.Site)
+	}
+	if q.Focused && (company != "" || site != "" || len(q.Organizations) > 0) {
+		// The chosen person's context comes first; the bare name was already
+		// searched and mostly returns people with the same name.
+		if primary == name && q.Email == "" {
+			// "Mira Mira" is how a one-word name is often recorded; pages
+			// about the person usually just say "Mira".
+			base = quoteTerm(MatchName(name))
+		}
+		phrases := []string{}
+		if company != "" {
+			phrases = append(phrases, base+" "+quoteTerm(company))
+		}
+		if site != "" {
+			phrases = append(phrases, base+" site:"+site)
+		}
+		for _, organization := range q.Organizations {
+			phrases = append(phrases, base+" "+quoteTerm(sanitizeTerm(organization)))
+		}
+		if location != "" {
+			phrases = append(phrases, base+" "+quoteTerm(location))
+		}
+		if len(phrases) > maxSearchPhrases {
+			phrases = phrases[:maxSearchPhrases]
+		}
+		return phrases
+	}
 	phrases := []string{base}
 	for _, organization := range q.Organizations {
 		phrases = append(phrases, base+" "+quoteTerm(sanitizeTerm(organization)))

@@ -115,6 +115,23 @@ func (p *Page) Collect(ctx context.Context, q Query) Result {
 		facts = append(facts, Fact{"page_links", strings.Join(links, "\n")})
 	}
 	name, profileLinks := pageIdentity(doc, u, facts, q.DiscoverAccounts)
+	if strings.TrimSpace(q.Name) != "" && platformFor(u.Hostname()) == "web" {
+		emails, accounts := subjectContacts(doc, u, q.Name)
+		for _, email := range emails {
+			facts = append(facts, Fact{"page_email", email})
+		}
+		linked := map[string]bool{}
+		for _, link := range profileLinks {
+			linked[discoveryURLKey(link.URL)] = true
+		}
+		for _, account := range accounts {
+			facts = append(facts, Fact{"page_account", account})
+			if q.DiscoverAccounts && !linked[discoveryURLKey(account)] {
+				linked[discoveryURLKey(account)] = true
+				profileLinks = append(profileLinks, researchLink{account, nearNameReason + "; ownership unverified"})
+			}
+		}
+	}
 	if len(profileLinks) > 0 {
 		encoded, _ := json.Marshal(profileLinks)
 		facts = append(facts, Fact{"profile_links", string(encoded)})

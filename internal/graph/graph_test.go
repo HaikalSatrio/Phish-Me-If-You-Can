@@ -78,6 +78,13 @@ func TestSharedFactsAndExclusions(t *testing.T) {
 		},
 	}
 	g := Build(c, Options{Policy: testPolicy})
+	labels := map[string]bool{}
+	for _, n := range g.Nodes {
+		labels[n.Label] = true
+	}
+	if !labels["github:tester"] || !labels["bluesky:tester.bsky.social"] {
+		t.Fatalf("profile routes not labelled by platform: %v", labels)
+	}
 	emails := nodeByType(g, "email")
 	if len(emails) != 1 || len(emails[0].Accounts) != 2 || g.Summary.SharedFacts != 1 {
 		t.Fatalf("identical email across accounts not merged: %+v", emails)

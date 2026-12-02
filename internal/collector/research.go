@@ -57,7 +57,7 @@ func (d *Discovery) followResearchLinks(ctx context.Context, q Query, r *Result,
 		}
 		attempted[key] = true
 		steps++
-		part := d.page.Collect(ctx, Query{URL: link.URL, Limit: 1, Budget: d.inspectionBudget(link.URL, q.Budget-r.Requests, 3), DiscoverAccounts: q.DiscoverAccounts})
+		part := d.page.Collect(ctx, Query{URL: link.URL, Name: q.Name, Limit: 1, Budget: d.inspectionBudget(link.URL, q.Budget-r.Requests, 3), DiscoverAccounts: q.DiscoverAccounts})
 		if strings.HasPrefix(link.Reason, "explicit public account self-link") && len(part.Profiles) > 0 {
 			expected, _, expectedOK := publicAccountRoute(link.URL)
 			var retained []Profile
@@ -127,6 +127,9 @@ func nextResearchLink(profiles []Profile, attempted map[string]bool, discoverAcc
 			}
 			if strings.HasPrefix(link.Reason, "explicit public account self-link") {
 				score = 120
+			}
+			if strings.HasPrefix(link.Reason, nearNameReason) {
+				score = 110
 			}
 			if score > best {
 				parent, selected, best = p, link, score

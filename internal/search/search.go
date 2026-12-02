@@ -86,6 +86,12 @@ type Input struct {
 	DiscoverAccountsSet                                        bool
 	Name, Username, Company, Location, Provider, Platform, URL string
 	Accounts                                                   []domain.AccountClue
+	// Focused drops the bare-name query when context clues exist, so a search
+	// that continues from a confirmed candidate stays on that person.
+	Focused bool
+	// Site optionally adds a "name site:domain" query, for example the
+	// confirmed candidate's organization website.
+	Site string
 }
 
 func norm(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
@@ -107,6 +113,10 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	}
 	if len(in.Name) > 150 || len(in.Company) > 150 || len(in.Location) > 150 || len(in.Username) > 250 || len(in.URL) > 4096 {
 		return domain.Case{}, fmt.Errorf("search clues must be at most 150 bytes")
+	}
+	in.Site = strings.ToLower(strings.TrimSpace(in.Site))
+	if in.Site != "" && !collector.ValidSite(in.Site) {
+		return domain.Case{}, fmt.Errorf("site must be a domain such as example.ac.id")
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	configJSON, _ := json.Marshal(cfg)
@@ -213,7 +223,7 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.SessionTimeoutSeconds)*time.Second)
 	defer cancel()
 	ctx = collector.WithAccess(ctx, cfg.Access, cfg.RequestBudget-s.RequestsUsed)
-	r := c.Collect(ctx, collector.Query{Name: s.Name, Username: s.Username, Email: s.Email, Organizations: s.Organizations, DiscoverAccounts: s.DiscoverAccounts, Accounts: s.Accounts, Company: s.Company, Location: s.Location, URL: s.URL, Platform: s.Platform, Limit: cfg.CandidateLimit, Budget: cfg.RequestBudget - s.RequestsUsed})
+	r := c.Collect(ctx, collector.Query{Name: s.Name, Username: s.Username, Email: s.Email, Organizations: s.Organizations, DiscoverAccounts: s.DiscoverAccounts, Accounts: s.Accounts, Company: s.Company, Location: s.Location, URL: s.URL, Platform: s.Platform, Focused: in.Focused, Site: in.Site, Limit: cfg.CandidateLimit, Budget: cfg.RequestBudget - s.RequestsUsed})
 	if requests, access, enabled := collector.AccessSnapshot(ctx); enabled {
 		// Browser subprocesses have their own accounting; ordinary HTTP collectors use this transport.
 		if s.Provider != "google" {

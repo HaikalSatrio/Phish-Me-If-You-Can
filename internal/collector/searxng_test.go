@@ -202,13 +202,13 @@ func TestSearXNGHintPhraseRunsAfterBroadPhraseFillsCandidateCap(t *testing.T) {
 
 func TestSearXNGHintPhraseRunsAfterUpstreamFailure(t *testing.T) {
 	var queries []string
-	target := "https://example.org/nadia-binus"
+	target := "https://example.org/mira-orbit"
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		query := req.URL.Query().Get("q")
 		queries = append(queries, query)
 		w.Header().Set("Content-Type", "application/json")
-		if strings.Contains(query, "BINUS") {
-			fmt.Fprintf(w, `{"results":[{"url":%q,"title":"Nadia - BINUS University","content":"Lecturer"}],"unresponsive_engines":[]}`, target)
+		if strings.Contains(query, "Orbit") {
+			fmt.Fprintf(w, `{"results":[{"url":%q,"title":"Mira - Orbit University","content":"Lecturer"}],"unresponsive_engines":[]}`, target)
 			return
 		}
 		w.Write([]byte(`{"results":[],"unresponsive_engines":[["brave","Suspended: too many requests"],["google cse","timeout"]]}`))
@@ -218,8 +218,8 @@ func TestSearXNGHintPhraseRunsAfterUpstreamFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := c.Collect(context.Background(), Query{Name: "Nadia", Company: "BINUS", Budget: 2, Limit: 4})
-	if len(queries) != 2 || !strings.Contains(queries[1], "BINUS") {
+	r := c.Collect(context.Background(), Query{Name: "Mira", Company: "Orbit", Budget: 2, Limit: 4})
+	if len(queries) != 2 || !strings.Contains(queries[1], "Orbit") {
 		t.Fatalf("company phrase was not requested after an upstream failure: %q", queries)
 	}
 	if r.Status != "SUCCESS" || len(r.Profiles) == 0 || r.Profiles[0].URL != target {

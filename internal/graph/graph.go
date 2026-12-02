@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/profile"
@@ -27,6 +28,7 @@ var Categories = []string{"identity", "contact", "affiliation", "routine", "soci
 var categoryOf = map[string]string{
 	"name": "identity", "username": "identity", "profile_display_name": "identity", "alias": "identity", "birth_place": "identity",
 	"email": "contact", "phone": "contact", "messaging_account": "contact", "website": "contact",
+	"page_email": "contact", "page_account": "contact",
 	"workplace": "affiliation", "role": "affiliation", "employment": "affiliation", "occupation": "affiliation",
 	"education": "affiliation", "membership": "affiliation", "public_office": "affiliation", "organization_label": "affiliation",
 	"location": "routine", "public_event": "routine", "hobby": "routine", "location_label": "routine", "event_label": "routine", "hashtag": "routine",
@@ -171,6 +173,9 @@ func sourceURLs(sources []domain.Source) []string {
 
 func platformOf(c domain.Candidate) (string, string) {
 	if platform, handle, ok := profile.Account(c.ProfileURL); ok {
+		return platform, handle
+	}
+	if platform, handle, ok := collector.AccountRoute(c.ProfileURL); ok {
 		return platform, handle
 	}
 	if u, err := url.Parse(c.ProfileURL); err == nil && u.Hostname() != "" {
