@@ -325,6 +325,58 @@
           "collector": "web/github_experimental_v1"
         }
       ]
+    },
+    {
+      "id": "demo-root-page_description",
+      "candidate_id": "demo-root",
+      "type": "page_description",
+      "value": "Mira Example. Security Intern at Orbit Labs. Pendidikan: Universitas Orbit. Hobi: bouldering. Email: mira@mira.example",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "response_sha256": "5b4bc4b365121be54b8422dca4c4228ebce6eb997fada87d684b56596d974e6b",
+          "rule": "synthetic-public-links-v1",
+          "url": "https://mira.example/",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    },
+    {
+      "id": "demo-instagram-page_description",
+      "candidate_id": "demo-instagram",
+      "type": "page_description",
+      "value": "Mira Example · Informatika Universitas Orbit · CTF player · Juara 2 Orbit Hackfest 2026",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "rule": "synthetic-public-links-v1",
+          "url": "https://www.instagram.com/pmiyc_demo_mira_7421",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    },
+    {
+      "id": "demo-github-page_description",
+      "candidate_id": "demo-github",
+      "type": "page_description",
+      "value": "Mira Example. Security Intern at Orbit Labs. Writes small CTF tools.",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "rule": "synthetic-public-links-v1",
+          "url": "https://github.com/pmiyc-demo-mira-7421",
+          "observed_at": "2026-11-28T17:47:50Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
     }
   ],
   "coverage": [

@@ -206,15 +206,59 @@ Mesin mengisi setiap metrik dari evidence identitas ACCEPTED dan menyimpan ID ev
 
 ## 10. Kalibrasi konstanta
 
-Konstanta di atas meniru skala CVSS v3.1 (0.22/0.56 untuk tingkat Low/High, 0.85 untuk jalur langsung) dan **belum diuji**. Konstanta CVSS sendiri dipilih panel ahli agar rumus cocok dengan penilaian mereka. PES 1.0 perlu proses yang sama sebelum versi final:
+Konstanta di atas meniru skala CVSS v3.1 (0.22/0.56 untuk tingkat Low/High, 0.85 untuk jalur langsung) dan **belum diuji**. Konstanta CVSS sendiri dipilih panel ahli agar rumus cocok dengan penilaian mereka. PES 1.0 perlu proses yang sama sebelum versi final. Sebelum kalibrasi selesai, laporan harus menulis versi sebagai `PES:1.0-draft`.
 
-1. **Siapkan set acuan.** 15–20 profil yang sudah direview, mencakup rentang dari None sampai Critical. Gunakan profil sendiri, profil dengan izin tertulis, atau profil sintetis.
-2. **Penilaian independen.** Minimal 3 penilai memberi kategori keparahan pada setiap profil tanpa melihat skor mesin.
-3. **Ukur kesepakatan antar penilai** (misalnya Krippendorff's alpha untuk data ordinal). Kesepakatan rendah berarti definisi metrik perlu diperjelas lebih dulu.
-4. **Sesuaikan konstanta** sampai kategori dari rumus cocok dengan kategori mayoritas penilai. Pertahankan monotonisitas: nilai metrik yang lebih tinggi tidak boleh menurunkan skor.
-5. **Bekukan** konstanta sebagai PES 1.0 dan catat set acuan, penilai, dan tingkat kesepakatan.
+### 10.1 Penilai
 
-Sebelum langkah ini selesai, laporan harus menulis versi sebagai `PES:1.0-draft`.
+- **Minimal 3 orang, idealnya 3–5**, yang memahami social engineering: dosen keamanan siber, praktisi SOC atau red team, atau pemain CTF berpengalaman.
+- **Perancang PES boleh menjadi salah satu penilai**, tetapi bukan satu-satunya, dan harus menilai sebelum melihat skor mesin. Perancang cenderung menilai dengan logika PES sendiri, sehingga kecocokan bisa tampak tinggi padahal belum tentu benar. Peran utama perancang adalah penyelenggara.
+- **Model AI tidak dipakai sebagai penilai.** Kalibrasi mencari penilaian manusia sebagai acuan.
+- **Penilai bekerja sendiri-sendiri** dan tidak berdiskusi selama penilaian.
+
+### 10.2 Set acuan dan kartu profil
+
+- **15–20 profil** yang mencakup rentang dari None sampai Critical.
+- **Sumber profil:** profil sintetis yang meniru pola profil nyata, profil milik peneliti sendiri, atau profil dengan izin tertulis. Penilai melihat data pribadi, jadi profil nyata tanpa izin tidak boleh dipakai. Untuk penelitian akademik, tanyakan ke pembimbing apakah diperlukan persetujuan komisi etik.
+- **Kartu profil** satu halaman per profil, **tanpa skor dan tanpa nilai metrik**, berisi:
+  - akun dan halaman yang terkonfirmasi (misalnya "Instagram, LinkedIn, halaman klub kampus");
+  - fakta yang terbuka (misalnya "kampus: Universitas Contoh · hobi: CTF · ikut lomba X 2025 · rekan satu tim: …");
+  - jalur kontak (misalnya "DM Instagram, tidak ada email publik").
+- **2 profil latihan** di luar set acuan untuk menyamakan pemahaman sebelum penilaian dimulai.
+
+### 10.3 Putaran A: penilaian menyeluruh
+
+Ini acuan utama kalibrasi. Untuk setiap profil, penilai menjawab satu pertanyaan:
+
+> "Dengan bahan ini saja, seberapa mudah menyusun pesan phishing personal yang meyakinkan untuk orang ini?"
+> None / Low / Medium / High / Critical
+
+Setiap kategori memakai patokan tertulis dari tabel §6, sehingga semua penilai memakai ukuran yang sama. Putaran A dilakukan sebelum Putaran B, supaya penilaian menyeluruh tidak dipengaruhi metrik.
+
+### 10.4 Putaran B: penilaian per metrik
+
+Penilai mengisi CC, IL, PC, AL, dan SR untuk setiap profil memakai panduan §3. Putaran ini memeriksa dua hal:
+
+- **Kejelasan definisi.** Bila penilai sering berbeda pada satu metrik, definisi metrik itu diperbaiki.
+- **Ketepatan pengisian otomatis.** Isian mesin (§9) dibandingkan dengan isian mayoritas penilai.
+
+### 10.5 Aturan pelaksanaan
+
+1. Urutan profil diacak untuk setiap penilai.
+2. Satu formulir per penilai (spreadsheet atau Google Form), dengan identitas penilai yang disamarkan dalam laporan.
+3. Catat waktu penilaian per profil; waktu yang sangat singkat menandakan penilaian asal.
+4. Skor mesin baru dibuka setelah semua penilai selesai.
+
+### 10.6 Pengolahan hasil
+
+1. **Kesepakatan antar penilai** dihitung dengan Krippendorff's alpha untuk data ordinal, terpisah untuk Putaran A dan untuk setiap metrik di Putaran B. Alpha ≥ 0.667 masih dapat diterima, ≥ 0.8 baik. Di bawah 0.667, definisi diperbaiki dan penilaian diulang sebelum konstanta disentuh.
+2. **Jawaban acuan** setiap profil adalah kategori mayoritas Putaran A. Bila tidak ada mayoritas, pakai median kategori.
+3. **Konstanta disesuaikan** sampai kategori dari rumus cocok dengan jawaban acuan sebanyak mungkin. Batasan: urutan nilai di setiap metrik dipertahankan (misalnya konstanta Direct > Platform > None), dan nilai metrik yang lebih tinggi tidak boleh menurunkan skor.
+4. **Laporan kalibrasi** mencantumkan jumlah profil, jumlah penilai, alpha Putaran A dan per metrik, persentase kecocokan kategori sebelum dan sesudah penyesuaian, serta konstanta akhir.
+5. **Bekukan** konstanta sebagai PES 1.0. Set acuan dan formulir yang telah dianonimkan disimpan bersama laporan kalibrasi untuk reproduksi.
+
+### 10.7 Bahan yang disiapkan pengembang
+
+Kartu profil sintetis berdasarkan pola case yang ada, formulir penilaian, dan skrip untuk menghitung alpha serta menyesuaikan konstanta.
 
 ## 11. Keputusan terbuka
 
@@ -228,3 +272,32 @@ Sebelum langkah ini selesai, laporan harus menulis versi sebagai `PES:1.0-draft`
 ## 12. Hubungan dengan versi sebelumnya
 
 `experimental_v1` dan `experimental_v2` tetap ada untuk reproduksi hasil lama. Skor 0–100 dari kedua policy itu tidak bisa dikonversi ke skor PES 1.0, dan keduanya tidak boleh dibandingkan sebagai perubahan paparan.
+
+## 13. Rencana implementasi dan perkiraan waktu
+
+Perkiraan per Desember 2026. Satuan "sesi" adalah satu sesi kerja pengembangan, sekitar beberapa jam. Bagian kode membutuhkan sekitar 3–4 sesi. Kalibrasi membutuhkan sekitar 2–4 minggu kalender, karena bergantung pada ketersediaan penilai.
+
+### 13.1 Pengerjaan kode
+
+| Tahap | Isi | Perkiraan |
+|---|---|---|
+| 0. Keputusan terbuka | Menjawab keputusan di §11 | ±1 jam diskusi |
+| 1. Mesin skor | Pengisian vector otomatis dari evidence, rumus, Roundup, kategori keparahan, parse dan format vector string, test dengan contoh §8 | 1 sesi |
+| 2. Koreksi reviewer dan UI | Penyimpanan koreksi metrik beserta alasan; tampilan skor, kategori, vector, dan tabel metrik dengan evidence pendukung | 1 sesi |
+| 3. Integrasi | Shapley per metrik, remediasi dalam bentuk perubahan metrik, dokumentasi | ½–1 sesi |
+| 4. Freshness | Membaca tanggal postingan dan tahun acara. Paling tidak pasti karena banyak evidence tidak bertanggal. | ½ sesi |
+
+Setelah tahap 3, PES 1.0 dapat dipakai dengan label `PES:1.0-draft`.
+
+### 13.2 Kalibrasi
+
+| Tahap | Pelaksana | Perkiraan |
+|---|---|---|
+| Menyiapkan 15–20 profil acuan (profil sendiri, dengan izin tertulis, atau sintetis) | Peneliti | 2–5 hari |
+| Penilaian independen oleh minimal 3 penilai, Putaran A dan B (§10) | Penilai | ±2–3 jam per penilai untuk kedua putaran; menunggu jadwal dapat memakan 1–2 minggu |
+| Menghitung kesepakatan antar penilai, menyesuaikan konstanta, membekukan versi 1.0 | Pengembang | 1 sesi |
+
+### 13.3 Risiko jadwal
+
+- **Kesepakatan antar penilai rendah:** definisi metrik perlu diperjelas lalu penilaian diulang, menambah sekitar 1–2 minggu.
+- **Keputusan terbuka belum dijawab:** tahap 1 dapat dimulai dengan pilihan bawaan draft ini, tetapi perubahan keputusan setelahnya menuntut penyesuaian aturan otomatis dan test.

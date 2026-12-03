@@ -227,6 +227,10 @@ var (
 	studentLead = regexp.MustCompile(`(?i)\b(?:mahasiswa|mahasiswi|siswa|siswi|students?|pelajar|alumni|alumnus|lulusan|kuliah|sekolah|studying|studies)\s+(?:di|at|of|in)\s+(?:the\s+)?$`)
 )
 
+// rankNumber is a placing such as "2", "#1" or "3rd"; four-digit years are
+// not ranks.
+var rankNumber = regexp.MustCompile(`(?i)^#?\d{1,2}(?:st|nd|rd|th)?$`)
+
 func venue(prefix string) bool {
 	return venueLead.MatchString(prefix) && !studentLead.MatchString(prefix)
 }
@@ -648,6 +652,10 @@ func (x *extractor) events(candidate, evidenceID, seg, q, scope string) {
 		closes := func(w string) bool { return strings.HasSuffix(w, ",") || strings.HasSuffix(w, ".") }
 		for start > 0 && i-start < 3 && eventLike(words[start-1]) && !isStop(words[start-1]) && !closes(words[start-1]) {
 			start--
+		}
+		// A rank before the name is not part of it: "Juara 2 Orbit Hackfest".
+		for start < i && rankNumber.MatchString(strings.Trim(words[start], ".,;:!?\"'()")) {
+			start++
 		}
 		for end < len(words) && end-i < 4 && !closes(words[end-1]) && eventLike(words[end]) && !isStop(words[end]) {
 			end++

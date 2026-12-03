@@ -265,3 +265,14 @@ func TestEventVenueIsNotEducation(t *testing.T) {
 	none(t, cl, "education", "Institut Teknologi Contoh")
 	want(t, cl, "education", "Universitas Kencana Jaya", "")
 }
+
+// A placing before an event name ("Juara 2 ...") is not part of the name;
+// the year after it is.
+func TestRankIsNotPartOfEventName(t *testing.T) {
+	c := caseFor("Mira Example Putri", []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}},
+		ev("b", "ig", "page_description", "Mira Example Putri · CTF player · Juara 2 Orbit Hackfest 2026"),
+	)
+	cl := Extract(c)
+	want(t, cl, "event_label", "Orbit Hackfest 2026", "")
+	none(t, cl, "event_label", "2 Orbit Hackfest 2026")
+}
