@@ -133,3 +133,115 @@ func TestDifferentProfiles(t *testing.T) {
 		t.Fatal("expected distinct scores")
 	}
 }
+
+func derivedFixture(t *testing.T) (domain.Case, domain.Policy) {
+	t.Helper()
+	c, _ := fixture(t)
+	var p domain.Policy
+	if err := storage.Read("../../configs/experimental-v2.json", &p); err != nil {
+		t.Fatal(err)
+	}
+	// Keep only observed facts that leave hobby, event and education empty.
+	kept := c.Evidence[:0]
+	for _, e := range c.Evidence {
+		if e.Type != "hobby" && e.Type != "public_event" {
+			kept = append(kept, e)
+		}
+	}
+	c.Evidence = kept
+	text := domain.Evidence{CandidateID: "kevin-profile", Type: "page_description", Status: "OBSERVED", Confidence: 0.95, Discoverability: 0.8, Sources: c.Evidence[0].Sources}
+	text.ID, text.Value = "kevin-bio", "Kevin Example · Hobi: Bouldering · Pendidikan: SMA Negeri 8 Jakarta"
+	c.Evidence = append(c.Evidence, text)
+	return c, p
+}
+
+func TestDerivedCluesFillContextForAcceptedIdentities(t *testing.T) {
+	c, p := derivedFixture(t)
+	r, err := Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	categories := map[string]string{}
+	for _, f := range r.DerivedFacts {
+		categories[f.Category] = f.Value
+		if f.CandidateID != "kevin-profile" || len(f.EvidenceIDs) == 0 || f.EvidenceIDs[0] != "kevin-bio" || f.Quote == "" || f.Rule == "" {
+			t.Fatalf("derived fact without provenance: %+v", f)
+		}
+	}
+	if categories["hobby"] != "Bouldering" || categories["education"] != "SMA Negeri 8 Jakarta" {
+		t.Fatalf("labeled profile clues not counted: %+v", r.DerivedFacts)
+	}
+	if !reflect.DeepEqual(r.Dimensions["context_richness"].EvidenceIDs[len(r.Dimensions["context_richness"].EvidenceIDs)-1:], []string{"kevin-bio"}) {
+		t.Fatalf("context does not cite the clue's source: %+v", r.Dimensions["context_richness"])
+	}
+
+	// The same policy without derived clues scores observed facts only.
+	observedOnly := p
+	observedOnly.DerivedClues = nil
+	base, err := Calculate(c, observedOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(base.DerivedFacts) != 0 || r.Dimensions["context_richness"].Value <= base.Dimensions["context_richness"].Value || *r.PES <= *base.PES {
+		t.Fatalf("derived clues changed nothing: %v vs %v", r.Dimensions["context_richness"], base.Dimensions["context_richness"])
+	}
+	if r.Dimensions["discoverability"].Value != base.Dimensions["discoverability"].Value || r.Dimensions["linkability"].Value != base.Dimensions["linkability"].Value {
+		t.Fatal("derived clues must not change discoverability or linkability")
+	}
+
+	// Clues of an identity that is not accepted never count.
+	for i := range c.Evidence {
+		if c.Evidence[i].ID == "kevin-bio" {
+			c.Evidence[i].CandidateID = "kevin-profile-other"
+		}
+	}
+	other, err := Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(other.DerivedFacts) != 0 {
+		t.Fatalf("clues of an unaccepted identity were scored: %+v", other.DerivedFacts)
+	}
+}
+
+func TestDerivedCluePolicyValidation(t *testing.T) {
+	_, p := derivedFixture(t)
+	original := *p.DerivedClues
+	if Validate(p) != nil {
+		t.Fatal("experimental-v2 policy is invalid")
+	}
+	for name, change := range map[string]func(*domain.DerivedCluePolicy){
+		"page scope":       func(d *domain.DerivedCluePolicy) { d.Scopes = []string{"page"} },
+		"unknown category": func(d *domain.DerivedCluePolicy) { d.Kinds = map[string]string{"hobby": "favourite_colour"} },
+		"empty":            func(d *domain.DerivedCluePolicy) { d.Kinds = nil },
+	} {
+		d := original
+		change(&d)
+		p.DerivedClues = &d
+		if Validate(p) == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+func TestProfileWithOnlyDerivedCluesIsScored(t *testing.T) {
+	c, p := derivedFixture(t)
+	kept := c.Evidence[:0]
+	for _, e := range c.Evidence {
+		if e.CandidateID != "kevin-profile" || e.ID == "kevin-bio" {
+			kept = append(kept, e)
+		}
+	}
+	c.Evidence = kept
+	r, err := Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.PES == nil || r.Status != "EXPERIMENTAL" || r.Dimensions["discoverability"].Value != 0 || r.Dimensions["linkability"].Value != 0 || len(r.DerivedFacts) == 0 {
+		t.Fatalf("profile text clues of an accepted identity not scored: %+v", r)
+	}
+	p.DerivedClues = nil
+	if r, err = Calculate(c, p); err != nil || r.PES != nil {
+		t.Fatalf("observed-only policy scored a profile without observed facts: %+v %v", r.PES, err)
+	}
+}

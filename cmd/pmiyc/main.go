@@ -63,7 +63,7 @@ func run(args []string) error {
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	input := fs.String("input", "", "case JSON path")
-	policyPath := fs.String("policy", "configs/experimental-v1.json", "scoring policy")
+	policyPath := fs.String("policy", "configs/experimental-v2.json", "scoring policy")
 	out := fs.String("out", "", "new output file (never overwrites)")
 	candidate := fs.String("candidate", "", "candidate ID for review")
 	decision := fs.String("decision", "", "CONFIRM, REJECT, UNSURE, or PENDING")

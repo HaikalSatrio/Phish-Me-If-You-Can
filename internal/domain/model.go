@@ -286,6 +286,29 @@ type Policy struct {
 	ContactTypes    []string            `json:"contact_types"`
 	ContextTypes    []string            `json:"context_types"`
 	Scenarios       map[string][]string `json:"scenarios"`
+	// DerivedClues, when set, lets rule-derived clues from accepted identities
+	// stand in for missing contact and context categories. Nil keeps scoring
+	// on observed facts only.
+	DerivedClues *DerivedCluePolicy `json:"derived_clues,omitempty"`
+}
+
+// DerivedCluePolicy names the clue scopes that may describe the subject and
+// the policy category each clue kind counts as.
+type DerivedCluePolicy struct {
+	Scopes []string          `json:"scopes"`
+	Kinds  map[string]string `json:"kinds"`
+}
+
+// DerivedFact is a clue that counted toward a contact or context category.
+type DerivedFact struct {
+	CandidateID string   `json:"candidate_id"`
+	Kind        string   `json:"kind"`
+	Category    string   `json:"category"`
+	Value       string   `json:"value"`
+	Quote       string   `json:"quote"`
+	Rule        string   `json:"rule"`
+	Scope       string   `json:"scope"`
+	EvidenceIDs []string `json:"evidence_ids"`
 }
 
 type Dimension struct {
@@ -315,5 +338,6 @@ type Report struct {
 	IdentityStates map[string]string    `json:"identity_states"`
 	ExcludedIDs    []string             `json:"excluded_ids"`
 	Scenarios      []Scenario           `json:"scenarios"`
+	DerivedFacts   []DerivedFact        `json:"derived_facts,omitempty"`
 	Limitations    []string             `json:"limitations"`
 }

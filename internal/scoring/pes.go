@@ -7,6 +7,7 @@ import (
 	"math"
 	"sort"
 
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/clues"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/evidence"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
@@ -41,6 +42,26 @@ func Validate(p domain.Policy) error {
 			return fmt.Errorf("empty scenario")
 		}
 		groups = append(groups, requirements)
+	}
+	if d := p.DerivedClues; d != nil {
+		if len(d.Scopes) == 0 || len(d.Kinds) == 0 {
+			return fmt.Errorf("derived_clues requires scopes and kinds")
+		}
+		for _, s := range d.Scopes {
+			// Page scope describes the page's setting, not the subject.
+			if s != clues.ScopeProfile && s != clues.ScopeNearName {
+				return fmt.Errorf("derived_clues scope %q is not attributed to the subject", s)
+			}
+		}
+		categories := map[string]bool{}
+		for _, t := range append(append([]string(nil), p.ContactTypes...), p.ContextTypes...) {
+			categories[t] = true
+		}
+		for kind, category := range d.Kinds {
+			if kind == "" || !categories[category] {
+				return fmt.Errorf("derived clue kind %q must map to a contact or context type", kind)
+			}
+		}
 	}
 	for _, group := range groups {
 		seen := map[string]bool{}
@@ -127,6 +148,9 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	}
 	r.Dimensions[Names[0]] = domain.Dimension{Value: d, EvidenceIDs: all, Explanation: "Mean discoverability annotation multiplied by evidence confidence across eligible distinct facts."}
 	r.Dimensions[Names[1]] = domain.Dimension{Value: l, EvidenceIDs: all, Explanation: "Experimental linkage proxy: mean candidate confidence multiplied by evidence confidence. Not calibrated cross-platform linkage probability."}
+	if p.DerivedClues != nil {
+		addDerived(&r, c, p, byType)
+	}
 	contact := []string{}
 	contextIDs := []string{}
 	contextCount := 0
@@ -168,7 +192,9 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		r.Scenarios = append(r.Scenarios, s)
 	}
 	r.Dimensions[Names[4]] = best
-	if len(all) > 0 && r.Coverage >= p.MinimumCoverage {
+	// An accepted profile whose only facts are clues read from its own text
+	// is still exposed; its discoverability and linkability stay zero.
+	if (len(all) > 0 || len(r.DerivedFacts) > 0) && r.Coverage >= p.MinimumCoverage {
 		total, weight := 0.0, 0.0
 		for _, n := range Names {
 			total += r.Dimensions[n].Value * p.Weights[n]
@@ -179,4 +205,31 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		r.Status = "EXPERIMENTAL"
 	}
 	return r, nil
+}
+
+// addDerived counts rule-derived clues of accepted identities toward contact
+// and context categories. A clue's evidence IDs point at the discovery text it
+// was read from, which stays excluded as a fact of its own.
+func addDerived(r *domain.Report, c domain.Case, p domain.Policy, byType map[string][]string) {
+	scopes := map[string]bool{}
+	for _, s := range p.DerivedClues.Scopes {
+		scopes[s] = true
+	}
+	seen := map[[2]string]bool{}
+	for _, cl := range clues.Extract(c) {
+		category, ok := p.DerivedClues.Kinds[cl.Kind]
+		if !ok || !scopes[cl.Scope] || r.IdentityStates[cl.CandidateID] != "ACCEPTED" || !evidence.Informative(cl.Value) {
+			continue
+		}
+		r.DerivedFacts = append(r.DerivedFacts, domain.DerivedFact{CandidateID: cl.CandidateID, Kind: cl.Kind, Category: category, Value: cl.Value, Quote: cl.Quote, Rule: cl.Rule, Scope: cl.Scope, EvidenceIDs: cl.EvidenceIDs})
+		for _, id := range cl.EvidenceIDs {
+			if !seen[[2]string{category, id}] {
+				seen[[2]string{category, id}] = true
+				byType[category] = append(byType[category], id)
+			}
+		}
+	}
+	if len(r.DerivedFacts) > 0 {
+		r.Limitations = append(r.Limitations, fmt.Sprintf("%d rule-derived clues from accepted identities count toward contact, context and scenario categories; they are readings of profile text, not verified facts, and do not change discoverability or linkability.", len(r.DerivedFacts)))
+	}
 }

@@ -1,0 +1,31 @@
+{
+  "version": "experimental_v2",
+  "accept_threshold": 0.9,
+  "review_threshold": 0.6,
+  "minimum_coverage": 0.75,
+  "weights": {
+    "discoverability": 0.2,
+    "linkability": 0.2,
+    "contactability": 0.2,
+    "context_richness": 0.2,
+    "scenario_support": 0.2
+  },
+  "contact_types": ["email", "phone", "messaging_account"],
+  "context_types": ["workplace", "role", "professional_relationship", "hobby", "public_event", "education"],
+  "scenarios": {
+    "work_related_request": ["workplace", "professional_relationship", "email", "public_event"],
+    "community_event": ["hobby", "public_event", "email"],
+    "campus_request": ["education", "public_event", "email"]
+  },
+  "derived_clues": {
+    "scopes": ["profile", "near-name"],
+    "kinds": {
+      "role": "role",
+      "education": "education",
+      "hobby": "hobby",
+      "event_label": "public_event",
+      "email": "email",
+      "phone": "phone"
+    }
+  }
+}

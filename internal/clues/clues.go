@@ -8,8 +8,9 @@
 //
 // Extract reads that metadata with deterministic rules and returns typed
 // clues, each with the literal quote and evidence IDs it came from. Clues are
-// readings of text, not verified facts: they never change identity decisions
-// and never enter PES.
+// readings of text, not verified facts: they never change identity decisions.
+// They enter PES only when the scoring policy's derived_clues section names
+// their scope and kind, and only for accepted identities.
 //
 // Every clue carries a Scope that says how it is tied to the subject:
 //

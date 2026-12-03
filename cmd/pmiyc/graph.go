@@ -21,7 +21,7 @@ func runGraph(args []string) error {
 	input := fs.String("input", "", "reviewed (and optionally enriched) case")
 	out := fs.String("out", "", "new exposure graph JSON")
 	dot := fs.String("dot", "", "new Graphviz DOT file for a figure")
-	policyPath := fs.String("policy", "configs/experimental-v1.json", "scoring policy used to resolve identity states")
+	policyPath := fs.String("policy", "configs/experimental-v2.json", "scoring policy used to resolve identity states")
 	unconfirmed := fs.Bool("include-unconfirmed", false, "also include accounts that are not yet accepted, labelled with their identity state")
 	observedOnly := fs.Bool("observed-only", false, "leave out DERIVED clues read from titles, snippets and page text")
 	if err := fs.Parse(args); err != nil {
