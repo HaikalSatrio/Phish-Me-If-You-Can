@@ -400,6 +400,23 @@ func parsePostNode(node map[string]any, code string, timeline bool) (Post, error
 
 func asciiWord(r rune) bool                        { return r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' }
 func CaptionTags(text string) ([]string, []string) { return captionTags(text) }
+
+// placeholders are words that caption templates put after "@" ("tag @teman",
+// "tag @3 friends"); they name no account.
+var placeholders = map[string]bool{"kamu": true, "teman": true, "temanmu": true, "kalian": true, "username": true, "nama": true, "yourname": true, "friend": true, "friends": true}
+
+// PlaceholderMention reports a caption mention that names no account.
+func PlaceholderMention(m string) bool {
+	if placeholders[strings.ToLower(m)] {
+		return true
+	}
+	for _, r := range m {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return len(m) <= 2
+}
 func captionTags(text string) ([]string, []string) {
 	mentions, hashtags := []string{}, []string{}
 	r := []rune(cases.Lower(language.Und).String(text))

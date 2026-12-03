@@ -639,7 +639,7 @@ func (x *extractor) events(candidate, evidenceID, seg, q, scope string) {
 func (x *extractor) tags(candidate, evidenceID, text, scope string) {
 	mentions, hashtags := instagram.CaptionTags(text)
 	for _, m := range mentions {
-		if placeholderMention[m] {
+		if instagram.PlaceholderMention(m) {
 			continue
 		}
 		x.add(candidate, "mention", m, text, "at-mention", evidenceID, scope)

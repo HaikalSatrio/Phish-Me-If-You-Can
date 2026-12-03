@@ -97,7 +97,6 @@ var (
 var clauseEnd = regexp.MustCompile(`\s+(?:and|dan|from|dari|to|untuk)\s|[,;.!]\s`)
 
 // Handles that template captions ask readers to fill in or tag.
-var placeholderMention = map[string]bool{"kamu": true, "teman": true, "temanmu": true, "kalian": true, "username": true, "nama": true, "yourname": true, "friend": true, "friends": true}
 
 // A long number touching the name is usually a student, member or employee
 // number: "MIRA PUTRI 2802459600", "2802459600 - Mira Putri".

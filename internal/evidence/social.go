@@ -27,7 +27,7 @@ func captionClues(caption string, mentions, hashtags []string) []domain.CaptionC
 		kind, values := entry.kind, entry.values
 		seen := map[string]bool{}
 		for _, value := range values {
-			if seen[value] {
+			if seen[value] || kind == "mention" && ig.PlaceholderMention(value) {
 				continue
 			}
 			seen[value] = true

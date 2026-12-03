@@ -1,0 +1,120 @@
+package collector
+
+import (
+	"context"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
+)
+
+var answered = []domain.AccessEvent{{Host: "www.instagram.com", Outcome: "RESPONSE"}}
+
+func TestNameHandles(t *testing.T) {
+	linked := Profile{URL: "https://id.linkedin.com/in/haikal-satrio-49366b26b", Facts: []Fact{{Type: "search_title", Value: "Haikal Satrio - Student"}, {Type: "search_snippet", Value: "Haikal Satrio Dewandaru, Binus"}}}
+	other := Profile{URL: "https://www.instagram.com/haikal_s/", Facts: []Fact{{Type: "search_title", Value: "Haikal Satrio"}}}
+	for _, tc := range []struct {
+		name     string
+		profiles []Profile
+		want     []string
+	}{
+		{"Haikal Satrio Dewandaru", []Profile{linked, other}, []string{"haikal_satrio", "haikalsatrio", "haikal.satrio"}},
+		{"Satrio Dewandaru Haikal", []Profile{linked}, []string{"haikal_satrio", "satrio_dewandaru", "satriodewandaru", "satrio.dewandaru"}},
+		{"José Álvarez", nil, []string{"jose_alvarez", "josealvarez", "jose.alvarez"}},
+		{"Nguyen Van An", nil, []string{"nguyen_van", "nguyenvan", "nguyen.van"}},
+		{"Mira", nil, nil},
+	} {
+		if got := nameHandles(tc.name, tc.profiles); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestRecoverProfileURL(t *testing.T) {
+	for _, tc := range []struct{ raw, title, content, want string }{
+		{"http:///go/v1/abc", "- (@haikal_satrio) • Instagram photos and videos", "", "https://www.instagram.com/haikal_satrio"},
+		{"/go/v1/abc", "satrio dewandaru (@satrio_dewandaru)", "See Instagram photos and videos from satrio dewandaru (@satrio_dewandaru)", "https://www.instagram.com/satrio_dewandaru"},
+		{"/go/v1/abc", "Mira (@mira.art) | TikTok", "", "https://www.tiktok.com/@mira.art"},
+		{"/go/v1/abc", "Some article", "no handle", "/go/v1/abc"},
+		{"https://example.org/a", "Mira (@mira) • Instagram", "", "https://example.org/a"},
+	} {
+		if got := recoverProfileURL(tc.raw, tc.title, tc.content); got != tc.want {
+			t.Errorf("%q: got %q want %q", tc.title, got, tc.want)
+		}
+	}
+}
+
+func TestCheckNameHandles(t *testing.T) {
+	instagram := func(names map[string]string) (*anchorPage, *[]string) {
+		asked := []string{}
+		return &anchorPage{response: func(q Query) Result {
+			asked = append(asked, q.URL)
+			for handle, text := range names {
+				if strings.Contains(q.URL, "/"+handle+"/") {
+					url := "https://www.instagram.com/" + handle + "/"
+					return Result{Status: "SUCCESS", Requests: 1, Access: answered, Profiles: []Profile{{URL: url, Platform: "instagram", Name: "-", Facts: []Fact{{Type: "instagram_post", Value: text}}}}}
+				}
+			}
+			return Result{Status: "FAILED", Requests: 1, Access: answered}
+		}}, &asked
+	}
+	search := func(n int) []Profile {
+		out := []Profile{}
+		for i := range n {
+			out = append(out, Profile{URL: "https://www.facebook.com/groups/1/posts/" + strings.Repeat("1", i+1) + "/", Facts: []Fact{{Type: "search_title", Value: "post"}}})
+		}
+		return out
+	}
+	q := Query{Name: "Haikal Satrio Dewandaru", Limit: 3, Budget: 40}
+
+	// Kept when a sampled caption names the subject, even with a blank display name.
+	page, asked := instagram(map[string]string{"haikalsatrio": `{"caption":"I'm Haikal Satrio Dewandaru from Binus"}`})
+	d := Discovery{page: page}
+	r := Result{Profiles: search(3)}
+	d.checkNameHandles(context.Background(), q, &r, map[string]bool{}, map[string]int{})
+	if len(*asked) != 2 || len(r.Profiles) != 3 || r.Profiles[2].URL != "https://www.instagram.com/haikalsatrio/" || !strings.Contains(r.Profiles[2].DiscoveryBasis, "ownership unverified") {
+		t.Fatalf("handle check: asked=%v profiles=%+v", *asked, r.Profiles)
+	}
+
+	// A namesake whose profile never names the subject is not kept.
+	page, asked = instagram(map[string]string{"haikal_satrio": `{"caption":"weekend trip"}`})
+	d = Discovery{page: page}
+	r = Result{Profiles: search(1)}
+	d.checkNameHandles(context.Background(), q, &r, map[string]bool{}, map[string]int{})
+	if len(*asked) != maxHandleChecks || len(r.Profiles) != 1 {
+		t.Fatalf("namesake kept: asked=%v profiles=%+v", *asked, r.Profiles)
+	}
+
+	// Skipped when search already found Instagram, or the search names a handle.
+	page, asked = instagram(nil)
+	d = Discovery{page: page}
+	r = Result{Profiles: []Profile{{URL: "https://www.instagram.com/someone/"}}}
+	d.checkNameHandles(context.Background(), q, &r, map[string]bool{}, map[string]int{})
+	scoped := q
+	scoped.Username = "haikal"
+	d.checkNameHandles(context.Background(), scoped, &Result{}, map[string]bool{}, map[string]int{})
+	if len(*asked) != 0 {
+		t.Fatalf("unexpected handle checks: %v", *asked)
+	}
+
+	// A network failure is not read as "no profile", and stops the checks.
+	unreachable := &anchorPage{response: func(q Query) Result {
+		return Result{Status: "FAILED", Requests: 1, Access: []domain.AccessEvent{{Outcome: "NETWORK_ERROR"}}}
+	}}
+	d = Discovery{page: unreachable}
+	r = Result{}
+	d.checkNameHandles(context.Background(), q, &r, map[string]bool{}, map[string]int{})
+	if len(unreachable.queries) != 1 || r.Events[len(r.Events)-1].Status != "NOT_CHECKED" {
+		t.Fatalf("unreachable Instagram read as missing profile: %+v", r.Events)
+	}
+
+	// Stops after Instagram limits anonymous access.
+	blocked := &anchorPage{response: func(q Query) Result { return Result{Status: "BLOCKED", Requests: 1} }}
+	d = Discovery{page: blocked}
+	r = Result{}
+	d.checkNameHandles(context.Background(), q, &r, map[string]bool{}, map[string]int{})
+	if r.Requests != 1 || r.Events[len(r.Events)-1].Status != "BLOCKED" {
+		t.Fatalf("blocked access not respected: %+v", r)
+	}
+}

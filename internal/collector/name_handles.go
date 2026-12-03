@@ -1,0 +1,194 @@
+package collector
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strings"
+	"unicode"
+
+	ig "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/instagram"
+	"golang.org/x/text/unicode/norm"
+)
+
+// maxHandleChecks bounds direct handle checks per search. Each check costs one
+// profile request plus up to max_posts post requests from the shared budget.
+const maxHandleChecks = 3
+
+var slugID = regexp.MustCompile(`^[a-z0-9]*[0-9][a-z0-9]*$`)
+
+// handleWords folds a name or slug into ASCII lowercase words.
+func handleWords(s string) []string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(s)) {
+		switch {
+		case unicode.Is(unicode.Mn, r):
+		case r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)):
+			b.WriteRune(r)
+		default:
+			b.WriteByte(' ')
+		}
+	}
+	return strings.Fields(b.String())
+}
+
+// nameHandles lists likely handles for a person's name, most likely first.
+// Handles already seen on name-matching profiles (such as a LinkedIn slug
+// "first-last-1a2b3c") come before handles built from the name alone. Only
+// handles made of the subject's own name words are returned.
+func nameHandles(name string, profiles []Profile) []string {
+	words := handleWords(name)
+	if len(words) < 2 {
+		return nil
+	}
+	inName := map[string]bool{}
+	for _, w := range words {
+		inName[w] = true
+	}
+	out := []string{}
+	add := func(h string) {
+		if !ig.UsernamePattern.MatchString(h) || len(h) < 4 {
+			return
+		}
+		for _, seen := range out {
+			if seen == h {
+				return
+			}
+		}
+		out = append(out, h)
+	}
+	for _, p := range profiles {
+		_, handle, ok := AccountRoute(p.URL)
+		if !ok || !relevantResult(Query{Name: name}, profileText(p)) {
+			continue
+		}
+		parts := handleWords(handle)
+		if len(parts) > 2 && slugID.MatchString(parts[len(parts)-1]) {
+			parts = parts[:len(parts)-1]
+		}
+		ownWords := len(parts) >= 2
+		for _, part := range parts {
+			ownWords = ownWords && inName[part]
+		}
+		if ownWords {
+			add(strings.Join(parts, "_"))
+		}
+	}
+	first, second := words[0], words[1]
+	add(first + "_" + second)
+	add(first + second)
+	add(first + "." + second)
+	return out
+}
+
+func profileText(p Profile) string {
+	text := []string{p.Name, p.Bio}
+	for _, f := range p.Facts {
+		text = append(text, f.Value)
+	}
+	return strings.Join(text, "\n")
+}
+
+// checkNameHandles looks up Instagram handles built from the subject's name
+// when search found no Instagram profile. Search indexes rarely list profiles
+// whose display name differs from the legal name, so this is the only way to
+// reach them without a username. A profile is kept only when its own name,
+// bio or sampled captions name the subject; the handle alone proves nothing.
+func (d *Discovery) checkNameHandles(ctx context.Context, q Query, r *Result, attempted map[string]bool, seen map[string]int) {
+	if d.page == nil || q.Username != "" || q.URL != "" || q.Focused || q.Purpose != "" || q.Platform != "" && q.Platform != "all" && q.Platform != "instagram" {
+		return
+	}
+	for _, p := range r.Profiles {
+		if platform, _, ok := AccountRoute(p.URL); ok && platform == "instagram" {
+			return
+		}
+	}
+	for i, handle := range nameHandles(q.Name, r.Profiles) {
+		if i >= maxHandleChecks {
+			break
+		}
+		op := "instagram:handle-check"
+		raw := "https://www.instagram.com/" + url.PathEscape(handle) + "/"
+		key := discoveryURLKey(raw)
+		if attempted[key] {
+			continue
+		}
+		budget := d.inspectionBudget(raw, q.Budget-r.Requests, 1)
+		if ctx.Err() != nil || budget < 1 {
+			r.Events = append(r.Events, Event{op, "NOT_CHECKED", fmt.Sprintf("@%s not checked: budget or session time exhausted", handle)})
+			return
+		}
+		attempted[key] = true
+		part := d.page.Collect(ctx, Query{URL: raw, Name: q.Name, Budget: budget, Limit: 1})
+		r.Requests += part.Requests
+		r.Access = append(r.Access, part.Access...)
+		if part.Status == "BLOCKED" {
+			r.Events = append(r.Events, Event{op, "BLOCKED", fmt.Sprintf("@%s not checked: Instagram limited anonymous access; later handles skipped", handle)})
+			return
+		}
+		if len(part.Profiles) == 0 {
+			// Only an answer from Instagram says the handle has no public
+			// profile; a network failure or cooldown says nothing about it.
+			answered := false
+			for _, a := range part.Access {
+				answered = answered || a.Outcome == "RESPONSE"
+			}
+			if !answered {
+				r.Events = append(r.Events, Event{op, "NOT_CHECKED", fmt.Sprintf("@%s not checked: Instagram was unreachable; later handles skipped", handle)})
+				return
+			}
+			r.Events = append(r.Events, Event{op, "EMPTY", fmt.Sprintf("@%s: no public profile found", handle)})
+			continue
+		}
+		p := part.Profiles[0]
+		if !relevantResult(Query{Name: q.Name}, profileText(p)) {
+			r.Events = append(r.Events, Event{op, "EMPTY", fmt.Sprintf("@%s exists but its name, bio and sampled posts do not name the subject; not kept", handle)})
+			continue
+		}
+		r.Events = append(r.Events, append(part.Events, Event{op, "SUCCESS", fmt.Sprintf("@%s: profile text names the subject; ownership unverified", handle)})...)
+		p.DiscoveryBasis = "handle built from the subject's name; profile text names the subject; ownership unverified"
+		if len(r.Profiles) >= q.Limit {
+			// A profile that names the subject outranks the weakest search link.
+			rankResults(r.Profiles, q)
+			r.Profiles = r.Profiles[:q.Limit-1]
+		}
+		attempted[discoveryURLKey(p.URL)] = true
+		r.Profiles = append(r.Profiles, p)
+		clear(seen)
+		for i, kept := range r.Profiles {
+			seen[discoveryURLKey(kept.URL)] = i
+		}
+		return
+	}
+}
+
+// Some engines (Brave through SearXNG) return click-tracking paths such as
+// "/go/v1/..." with no host. Their titles still carry the platform's own
+// "Name (@handle) • Instagram" form, which is enough to rebuild the profile URL.
+var titledProfiles = []struct {
+	platform string
+	pattern  *regexp.Regexp
+}{
+	{"instagram", regexp.MustCompile(`\(@([A-Za-z0-9_.]{1,30})\)\s*(?:[•·|]\s*)?(?:Instagram|on Instagram)`)},
+	{"instagram", regexp.MustCompile(`Instagram photos and videos from [^()]*\(@([A-Za-z0-9_.]{1,30})\)`)},
+	{"threads", regexp.MustCompile(`\(@([A-Za-z0-9_.]{1,30})\)\s*[•·|]\s*Threads`)},
+	{"tiktok", regexp.MustCompile(`\(@([A-Za-z0-9_.]{2,24})\)\s*(?:[•·|]\s*)?TikTok`)},
+	{"x", regexp.MustCompile(`\(@([A-Za-z0-9_]{1,15})\)\s*/\s*X\b`)},
+}
+
+func recoverProfileURL(raw, title, content string) string {
+	if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
+		return raw
+	}
+	for _, text := range []string{title, content} {
+		for _, known := range titledProfiles {
+			if m := known.pattern.FindStringSubmatch(text); m != nil {
+				if rebuilt, err := accountURL(known.platform, m[1]); err == nil {
+					return rebuilt
+				}
+			}
+		}
+	}
+	return raw
+}

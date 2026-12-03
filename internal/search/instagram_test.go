@@ -48,7 +48,8 @@ func TestInstagramEvidenceToReviewAndDossier(t *testing.T) {
 	if p.Caption == nil || *p.Caption != syntheticCaption || !reflect.DeepEqual(p.Mentions, []string{"teman"}) || !reflect.DeepEqual(p.Hashtags, []string{"acara"}) || p.Sources[0].ObservedAt != "2026-10-29T01:02:03Z" || p.Sources[0].ResponseSHA256 != strings.Repeat("a", 64) || p.Status != "UNVERIFIED" {
 		t.Fatalf("damaged evidence: %+v", p)
 	}
-	if len(p.Clues) != 4 {
+	// "@Teman" stays a raw mention but is a caption template word, not a clue.
+	if len(p.Clues) != 3 {
 		t.Fatalf("missing literal clues: %+v", p.Clues)
 	}
 	for _, clue := range p.Clues {

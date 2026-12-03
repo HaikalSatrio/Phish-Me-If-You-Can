@@ -273,6 +273,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 			}
 		}
 	}
+	d.checkNameHandles(ctx, q, &r, attempted, seen)
 	if biography {
 		d.findBiography(ctx, q, &r, seen, unavailable)
 	}

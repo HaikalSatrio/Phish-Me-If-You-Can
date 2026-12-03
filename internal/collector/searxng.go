@@ -238,6 +238,7 @@ phraseLoop:
 			parsedAny = true
 			added := 0
 			for _, item := range data.Results {
+				item.URL = recoverProfileURL(item.URL, item.Title, item.Content)
 				u, err := cleanURL(item.URL)
 				if err != nil || !relevantSearchResult(q, item.URL, item.Title, item.Content) {
 					continue
