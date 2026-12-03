@@ -515,6 +515,16 @@ body.has-case .search-submit {
   align-items: center;
   gap: 20px;
 }
+.case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.button[aria-disabled="true"] {
+  opacity: 0.5;
+  pointer-events: none;
+}
 .case-heading h2 {
   margin-top: 4px;
 }
@@ -1903,6 +1913,68 @@ dialog form > .muted {
 .pes-list li.pes-more {
   display: block;
   font-size: 0.75rem;
+}
+/* Scenario mapping */
+.scenario-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.scenario-list > li {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.scenario-list > li.open {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+}
+.scenario-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.scenario-head strong {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.scenario-state {
+  font-size: 0.72rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.scenario-list li.open .scenario-state {
+  color: var(--amber);
+  font-weight: 600;
+}
+.scenario-list p {
+  margin: 4px 0 6px;
+  font-size: 0.75rem;
+}
+.scenario-needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scenario-needs li {
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+}
+.scenario-needs li.met {
+  border-style: solid;
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--ink);
 }
 /* Remediation min-cut */
 .remediation-open {

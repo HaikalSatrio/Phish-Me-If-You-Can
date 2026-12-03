@@ -183,7 +183,10 @@
             <h2 id="caseTitle"></h2>
             <p id="caseSubtitle" class="muted"></p>
           </div>
-          <a id="downloadCase" class="button quiet" href="#">Export JSON</a>
+          <div class="case-actions">
+            <a id="openReport" class="button primary" href="#" target="_blank" rel="noopener">Open report</a>
+            <a id="downloadCase" class="button quiet" href="#">Export JSON</a>
+          </div>
         </div>
         <div class="metrics">
           <div>
@@ -221,6 +224,18 @@
               <ol id="pesAccounts" class="pes-list"></ol>
             </div>
           </div>
+        </section>
+        <section
+          id="scenarios"
+          class="pes-breakdown"
+          aria-labelledby="scenariosTitle"
+          hidden
+        >
+          <div class="pes-breakdown-head">
+            <h3 id="scenariosTitle">Which pretexts the confirmed facts support</h3>
+            <small id="scenariosNote" class="muted"></small>
+          </div>
+          <ol id="scenarioList" class="scenario-list"></ol>
         </section>
         <section
           id="remediation"

@@ -361,9 +361,12 @@ type Dimension struct {
 	Explanation string   `json:"explanation"`
 }
 
+// Scenario reports one pretext class: Met lists the prerequisite categories
+// the accepted evidence covers and Missing the ones it does not.
 type Scenario struct {
 	ID          string   `json:"id"`
 	Support     float64  `json:"support"`
+	Met         []string `json:"met"`
 	Missing     []string `json:"missing"`
 	EvidenceIDs []string `json:"evidence_ids"`
 }

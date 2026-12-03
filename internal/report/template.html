@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Exposure report · {{.Subject}}</title>
+<style>
+:root {
+  --ink: #20332e; --muted: #657268; --green: #183e35; --green-soft: #eaf2ed;
+  --line: #e3e8e4; --bg: #f8faf8; --white: #fff; --amber: #94691d;
+  --amber-soft: #fbf3e2; --red: #a34848;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 900px; margin: 0 auto; padding: 32px 20px 56px; background: var(--white); }
+h1 { font-size: 1.6rem; margin: 4px 0 2px; }
+h2 { font-size: 1.05rem; margin: 0 0 4px; }
+h3 { font-size: 0.9rem; margin: 14px 0 6px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+p { margin: 0 0 8px; }
+a { color: var(--green); }
+section { padding: 22px 0; border-top: 1px solid var(--line); break-inside: avoid-page; }
+.eyebrow { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
+.muted { color: var(--muted); }
+small, .small { font-size: .8rem; }
+.lead { color: var(--muted); margin-bottom: 0; }
+.demo { background: var(--amber-soft); border: 1px solid var(--amber); color: var(--amber); padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; font-size: .85rem; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
+.tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.tile span { display: block; font-size: .75rem; color: var(--muted); }
+.tile strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.tile.score { border-color: var(--green); background: var(--green-soft); }
+.callout { margin-top: 12px; padding: 10px 12px; border-left: 3px solid var(--green); background: var(--green-soft); font-size: .9rem; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+th, td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: .72rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 0; }
+td.neg { color: var(--red); }
+.url { word-break: break-all; }
+.bar { height: 6px; background: var(--green-soft); border-radius: 3px; overflow: hidden; min-width: 80px; }
+.bar i { display: block; height: 100%; background: var(--green); }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; break-inside: avoid; }
+.card.open { border-color: var(--amber); background: var(--amber-soft); }
+.card.best { border-color: var(--green); }
+.card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.card-head strong { font-size: .92rem; }
+.state { font-size: .75rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.card.open .state { color: var(--amber); font-weight: 600; }
+.chips { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.chips li { font-size: .72rem; padding: 2px 7px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); }
+.chips li.met { border: 1px solid var(--green); background: var(--green-soft); color: var(--ink); }
+ol.steps, ul.plain { margin: 6px 0; padding-left: 18px; font-size: .85rem; }
+.limits li { margin-bottom: 4px; font-size: .82rem; color: var(--muted); }
+.narrative { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: .82rem; }
+.narrative p { margin: 0 0 4px; }
+.narrative ul.plain { margin: 2px 0 8px; }
+.narrative-label { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 6px; }
+.narrative-facts { font-size: .72rem; color: var(--muted); }
+.ai-note { margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--amber); background: var(--amber-soft); }
+footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
+@media print {
+  body { background: #fff; font-size: 11pt; }
+  main { padding: 0; max-width: none; }
+  a { color: inherit; text-decoration: none; }
+  section { padding: 14px 0; }
+}
+@media (max-width: 560px) {
+  main { padding: 20px 16px 40px; }
+  .hide-narrow { display: none; }
+}
+</style>
+</head>
+<body>
+<main>
+{{if .Demo}}<div class="demo">Synthetic demo case. It describes an invented person and no real account was accessed.</div>{{end}}
+<header>
+  <p class="eyebrow">Phish-Me-If-You-Can · Exposure report</p>
+  <h1>{{.Subject}}</h1>
+  <p class="lead">What a social engineer could learn about this person from public sources, how much it helps them, and the cheapest way to take it back.</p>
+  <div class="meta">
+    <span>Generated {{.Generated}}</span>
+    {{if .ID}}<span>Snapshot {{.ID}}</span>{{end}}
+    {{if .Updated}}<span>Searched {{.Updated}}</span>{{end}}
+    <span>Policy {{.Policy}}</span>
+    {{if .Engine}}<span>Engine {{.Engine}}</span>{{end}}
+    {{if .InputHash}}<span>Input {{.InputHash}}…</span>{{end}}
+  </div>
+  <div class="summary">
+    <div class="tile score"><span>Experimental PES</span><strong>{{if .PES}}{{.PES}}{{else}}—{{end}}</strong></div>
+    <div class="tile"><span>Confirmed accounts</span><strong>{{len .Accounts}}</strong></div>
+    <div class="tile"><span>Exposed facts scored</span><strong>{{.FactCount}}</strong></div>
+    <div class="tile"><span>Open pretext scenarios</span><strong>{{.OpenCount}}{{if .Scenarios}}<small class="muted"> / {{len .Scenarios}}</small>{{end}}</strong></div>
+    <div class="tile"><span>Source coverage</span><strong>{{.Coverage}}</strong></div>
+  </div>
+  <p class="small muted" style="margin-top:8px">{{.PESNote}}</p>
+  {{with .Options}}{{with index . 0}}<div class="callout"><strong>Most effective first step:</strong> {{.Title}}, which takes the PES from {{$.Before}} to {{.After}} and closes every open scenario.</div>{{end}}{{end}}
+</header>
+
+<section>
+  <h2>Scope and authorization</h2>
+  {{with .Authorization}}
+  <table>
+    {{if .Basis}}<tr><th>Basis</th><td>{{.Basis}}</td></tr>{{end}}
+    {{if .Scope}}<tr><th>Searched for</th><td>{{.Scope}}</td></tr>{{end}}
+    {{if .Rules}}<tr><th>Collection rules</th><td>{{.Rules}}</td></tr>{{end}}
+    {{if .At}}<tr><th>Recorded</th><td>{{.At}}</td></tr>{{end}}
+  </table>
+  {{else}}{{if .Demo}}
+  <p class="muted small">Synthetic demo: no search was run and no real person is described, so no authorization is needed.</p>
+  {{else}}
+  <p class="muted small">No authorization record is stored with this snapshot. Run assessments only on your own accounts or with written permission from the person assessed.</p>
+  {{end}}{{end}}
+  <p class="small muted" style="margin-top:8px">Only public pages were read. Nothing in this report was verified with the person; every fact links to where it was seen.</p>
+</section>
+
+<section>
+  <h2>Accounts confirmed as the subject's</h2>
+  <p class="small muted">A reviewer marked these accounts as belonging to the person. Only they are scored.{{if .LeftOut}} Left out: {{.LeftOut}}.{{end}}</p>
+  {{if .Accounts}}
+  <table>
+    <tr><th>Account</th><th class="hide-narrow">Address</th><th class="num">PES share</th></tr>
+    {{range .Accounts}}<tr><td>{{.Name}}{{if .Host}}<br><small class="muted">{{.Host}}</small>{{end}}</td><td class="url hide-narrow">{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.URL}}</a>{{end}}</td><td class="num">{{.Points}}</td></tr>
+    {{end}}
+  </table>
+  <p class="small muted" style="margin-top:6px">PES share is each account's Shapley value: the PES points it adds on average, so the shares add up to the total.</p>
+  {{else}}
+  <p>No account has been confirmed yet.</p>
+  {{end}}
+</section>
+
+{{if .Facts}}
+<section>
+  <h2>What is exposed</h2>
+  <p class="small muted">Facts from the confirmed accounts that count toward the score, grouped by kind. Points are each fact's Shapley value in PES points.</p>
+  {{range .Facts}}
+  <h3>{{.Label}}</h3>
+  <table>
+    {{range .Facts}}<tr><td>{{.Value}}<br><small class="muted">{{.Account}} · {{.Kind}}{{if .URL}} · <a href="{{.URL}}" rel="noreferrer">{{.Host}}</a>{{end}}</small></td><td class="num{{if eq (printf "%.1s" .Points) "−"}} neg{{end}}">{{.Points}}</td></tr>
+    {{end}}
+  </table>
+  {{end}}
+</section>
+{{end}}
+
+{{if .PES}}
+<section>
+  <h2>How the score is built</h2>
+  <p class="small muted">PES is the weighted mean of five measures between 0 and 1, scaled to 100.</p>
+  <table>
+    <tr><th>Measure</th><th class="num">Value</th><th class="hide-narrow"></th><th class="num">Weight</th></tr>
+    {{range .Dimensions}}<tr><td>{{.Label}}<br><small class="muted">{{.Hint}}</small></td><td class="num">{{.Value}}</td><td class="hide-narrow"><div class="bar"><i style="width:{{.Percent}}%"></i></div></td><td class="num">{{.Weight}}</td></tr>
+    {{end}}
+  </table>
+</section>
+{{end}}
+
+{{if .Scenarios}}
+<section>
+  <h2>Pretexts the facts support</h2>
+  <p class="small muted">Each scenario is a kind of phishing message that needs certain facts. It counts as open when {{.Threshold}}% or more of them are public. Filled chips are public; outlined chips were not found.</p>
+  <div class="cards">
+    {{range .Scenarios}}<div class="card{{if .Open}} open{{end}}">
+      <div class="card-head"><strong>{{.Name}}</strong><span class="state">{{if .Open}}Open{{else}}Closed{{end}} · {{.Support}}%</span></div>
+      {{if .Hint}}<p class="small muted">{{.Hint}}</p>{{end}}
+      <ul class="chips">{{range .Met}}<li class="met">✓ {{.}}</li>{{end}}{{range .Missing}}<li>{{.}}</li>{{end}}</ul>
+      {{with .Narrative}}
+      <div class="narrative">
+        <p>{{.Summary}}</p>
+        <p class="narrative-label">Contoh langkah penyerang</p>
+        <ul class="plain">{{range .AttackerExamples}}<li>{{.}}</li>{{end}}</ul>
+        <p class="narrative-label">Mitigasi</p>
+        <ul class="plain">{{range .Mitigations}}<li>{{.}}</li>{{end}}</ul>
+        {{if .FactsUsed}}<p class="narrative-facts">Fakta yang dipakai: {{range $i, $f := .FactsUsed}}{{if $i}}, {{end}}{{$f}}{{end}}</p>{{end}}
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+  {{if .HasNarrative}}<p class="small muted ai-note">Narasi, contoh, dan mitigasi di atas dibuat oleh model lokal <strong>{{.NarrativeModel}}</strong> dari fakta pada laporan ini. Perlakukan sebagai bahan tinjauan, bukan fakta terverifikasi, dan periksa sebelum dipakai.</p>{{end}}
+</section>
+{{end}}
+
+{{if .Options}}
+<section>
+  <h2>What to hide first</h2>
+  <p class="small muted">Each option is a smallest set of fact kinds whose removal leaves every scenario below {{.Threshold}}%. The cost uses policy weights (an email or username is harder to change than a hobby). The PES after assumes the same accounts and coverage.</p>
+  <div class="cards">
+    {{range .Options}}<div class="card{{if .Best}} best{{end}}">
+      <div class="card-head"><strong>{{.Title}}</strong><span class="state">PES {{$.Before}} → {{.After}}</span></div>
+      <ol class="steps">{{range .Steps}}<li>{{.Value}} <small class="muted">· {{.Label}} · {{range $i, $w := .Where}}{{if $i}}; {{end}}{{$w}}{{end}}</small></li>{{end}}</ol>
+      <small class="muted">{{.Summary}} · cost {{.Cost}}{{if .SupportAfter}} · after: {{range $i, $s := .SupportAfter}}{{if $i}}, {{end}}{{$s}}{{end}}{{end}}</small>
+    </div>
+    {{end}}
+  </div>
+</section>
+{{else if .Scenarios}}{{if not .OpenCount}}
+<section>
+  <h2>What to hide first</h2>
+  <p>No scenario reaches {{.Threshold}}% of its prerequisites, so nothing needs hiding under this policy.</p>
+</section>
+{{end}}{{end}}
+
+<section>
+  <h2>Limitations</h2>
+  <ul class="plain limits">
+    {{range .Limitations}}<li>{{.}}</li>{{end}}
+  </ul>
+</section>
+
+<footer>
+  PES is an experimental exposure index for this research tool. It ranks how much public information supports a tailored phishing message; it is not a probability that the person will be phished and has not been calibrated against human judgement.
+</footer>
+</main>
+</body>
+</html>

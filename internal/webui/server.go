@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -27,6 +28,8 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/graph"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/profile"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/report"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/scenario"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/scoring"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/search"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/storage"
@@ -37,6 +40,9 @@ type Options struct {
 	Address string
 	DataDir string
 	Factory func() (collector.Collector, error)
+	// Narrator, when enabled, adds local-model scenario narratives to the
+	// HTML report. It is off unless a model is configured.
+	Narrator scenario.Config
 }
 
 type Server struct {
@@ -123,6 +129,11 @@ func New(options Options) (*Server, error) {
 	if err := scoring.Validate(s.policy); err != nil {
 		return nil, err
 	}
+	if options.Narrator.Enabled() {
+		if err := options.Narrator.Validate(); err != nil {
+			return nil, fmt.Errorf("report narrator: %w", err)
+		}
+	}
 	s.token, err = randomID(32)
 	if err != nil {
 		return nil, err
@@ -154,6 +165,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/cases", s.list)
 	mux.HandleFunc("GET /api/cases/{id}", s.get)
 	mux.HandleFunc("GET /api/cases/{id}/download", s.download)
+	mux.HandleFunc("GET /api/cases/{id}/report", s.exportReport)
 	mux.HandleFunc("POST /api/cases/{id}/review", s.review)
 	mux.HandleFunc("POST /api/cases/{id}/deepen", s.deepen)
 	mux.HandleFunc("POST /api/import", s.importCase)
@@ -263,8 +275,11 @@ func (s *Server) view(id string, c domain.Case) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	demo := id == "demo" || c.Search != nil && strings.Contains(c.Search.Scope, "Authored synthetic review fixture")
-	return View{ID: id, Demo: demo, Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c)}, nil
+	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c)}, nil
+}
+
+func isDemo(id string, c domain.Case) bool {
+	return id == "demo" || c.Search != nil && strings.Contains(c.Search.Scope, "Authored synthetic review fixture")
 }
 
 func (s *Server) get(w http.ResponseWriter, r *http.Request) {
@@ -337,6 +352,69 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="pmiyc-case-`+r.PathValue("id")+`.json"`)
 	reply(w, 200, c)
+}
+
+// exportReport renders the snapshot as a self-contained HTML report. It
+// carries its own policy: inline styles only, no scripts or remote loads.
+func (s *Server) exportReport(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	c, err := s.read(id)
+	if err != nil {
+		problem(w, 404, "Snapshot not found or invalid.")
+		return
+	}
+	scored, err := scoring.Calculate(c, s.policy)
+	if err != nil {
+		problem(w, 422, err.Error())
+		return
+	}
+	in := report.Input{ID: id, Demo: isDemo(id, c), Case: c, Report: scored, Policy: s.policy, GeneratedAt: time.Now()}
+	if !in.Demo {
+		in.Authorization = s.authorization(id)
+	}
+	if s.options.Narrator.Enabled() && r.URL.Query().Get("narrate") != "0" {
+		narratives, _ := scenario.Narrate(r.Context(), s.options.Narrator, in)
+		in.Narratives, in.NarrativeModel = narratives, s.options.Narrator.Model
+	}
+	var b bytes.Buffer
+	if err := report.Render(&b, in); err != nil {
+		problem(w, 500, "Could not build the report.")
+		return
+	}
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.URL.Query().Get("download") == "1" {
+		w.Header().Set("Content-Disposition", `attachment; filename="pmiyc-report-`+id+`.html"`)
+	}
+	_, _ = w.Write(b.Bytes())
+}
+
+var authorizationBasis = map[string]string{
+	"own-account":        "The operator stated the accounts searched are their own.",
+	"written-permission": "The operator stated they hold written permission from the person assessed.",
+}
+
+// authorization follows review and deepen parents back to the audit record
+// that holds the operator's stated basis for the search.
+func (s *Server) authorization(id string) *report.Authorization {
+	for range 32 {
+		if !caseID.MatchString(id) {
+			return nil
+		}
+		var a Audit
+		if err := storage.Read(filepath.Join(s.options.DataDir, id+".audit.json"), &a); err != nil {
+			return nil
+		}
+		if a.Authorization != "" {
+			basis := authorizationBasis[a.Authorization]
+			if basis == "" {
+				basis = a.Authorization
+			}
+			return &report.Authorization{Basis: basis, Scope: a.Scope, Rules: a.Rules, At: a.At}
+		}
+		id = a.Parent
+	}
+	return nil
 }
 
 func (s *Server) review(w http.ResponseWriter, r *http.Request) {

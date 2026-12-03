@@ -162,7 +162,13 @@ function renderPES() {
     note = `Source coverage ${percent(r.coverage)} is below ${percent(r.minimum_coverage)}; search again later`;
   else if (r.pes == null) note = "Confirmed accounts have no scorable facts yet";
   $("pesNote").textContent = note;
+  // The report reads the saved snapshot, so unsaved decisions would not
+  // appear in it.
+  const report = $("openReport");
+  report.setAttribute("aria-disabled", String(changed() > 0));
+  report.title = changed() ? "Save the review first; the report reads the saved snapshot" : "Printable report of the saved snapshot";
   renderPESBreakdown();
+  renderScenarios();
   renderRemediation();
 }
 // Shapley values split the PES among facts and accounts; they add up to the
@@ -215,11 +221,55 @@ const SCENARIO_NAMES = {
   community_event: "Community event invite",
   campus_request: "Campus request",
 };
+const SCENARIO_HINTS = {
+  work_related_request: "A message that poses as a colleague, client or employer.",
+  community_event: "An invitation tied to a hobby, community or event.",
+  campus_request: "A message that poses as the campus, a lecturer or classmates.",
+};
+const scenarioName = (id) => SCENARIO_NAMES[id] || id.replaceAll("_", " ");
+// Scenario mapping: each pretext class needs a set of fact categories; the
+// report says which ones the confirmed accounts already reveal.
+function renderScenarios() {
+  const r = state.view?.report;
+  const list = r?.scenarios || [];
+  const accepted = Object.values(r?.identity_states || {}).includes("ACCEPTED");
+  $("scenarios").hidden = !list.length || !accepted || changed() > 0;
+  if ($("scenarios").hidden) return;
+  const threshold = r.remediation?.scenario_threshold ?? 0.5;
+  const ordered = [...list].sort((a, b) => b.support - a.support || a.id.localeCompare(b.id));
+  const open = ordered.filter((s) => s.support >= threshold).length;
+  $("scenariosNote").textContent = `${open} of ${list.length} open · open means ${Math.round(threshold * 100)}% or more of the prerequisites are public`;
+  const target = $("scenarioList");
+  clear(target);
+  for (const s of ordered) {
+    const isOpen = s.support >= threshold;
+    const li = node("li", isOpen ? "open" : "");
+    const head = node("div", "scenario-head");
+    head.append(
+      node("strong", "", scenarioName(s.id)),
+      node("span", "scenario-state", `${isOpen ? "Open" : "Closed"} · ${Math.round(s.support * 100)}%`),
+    );
+    const needs = node("ul", "scenario-needs");
+    for (const c of s.met || []) {
+      const chip = node("li", "met", `✓ ${GRAPH_TYPES[c] || c.replaceAll("_", " ")}`);
+      chip.title = "Public in the confirmed accounts";
+      needs.append(chip);
+    }
+    for (const c of s.missing) {
+      const chip = node("li", "", GRAPH_TYPES[c] || c.replaceAll("_", " "));
+      chip.title = "Not found in the confirmed accounts";
+      needs.append(chip);
+    }
+    li.append(head, node("p", "muted", SCENARIO_HINTS[s.id] || ""), needs);
+    li.title = s.evidence_ids.length ? `Evidence: ${s.evidence_ids.join(", ")}` : "No supporting evidence";
+    target.append(li);
+  }
+}
 function renderRemediation() {
   const m = state.view?.report?.remediation;
   $("remediation").hidden = !m || changed() > 0;
   if (!m) return;
-  const scenario = (id) => SCENARIO_NAMES[id] || id.replaceAll("_", " ");
+  const scenario = scenarioName;
   const category = (c) => GRAPH_TYPES[c] || c.replaceAll("_", " ");
   const score = (v) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
   const threshold = `${Math.round(m.scenario_threshold * 100)}%`;
@@ -340,6 +390,7 @@ async function openCase(id) {
   $("caseSubtitle").textContent =
     `${view.demo ? "Synthetic review data" : session ? "Public source collection results" : "Imported snapshot"}${session?.updated_at ? " · " + readableDate(session.updated_at) : ""}`;
   $("downloadCase").href = `/api/cases/${encodeURIComponent(id)}/download`;
+  $("openReport").href = `/api/cases/${encodeURIComponent(id)}/report`;
   $("candidateCount").textContent = view.cards.length;
   const sources = new Set(
     (snapshot.evidence || []).flatMap((e) =>

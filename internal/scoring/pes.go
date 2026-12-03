@@ -226,11 +226,12 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	sort.Strings(scenarioIDs)
 	best := domain.Dimension{EvidenceIDs: []string{}, Explanation: "Maximum fraction of satisfied prerequisites among configured scenario classes; partial support does not establish feasibility."}
 	for _, id := range scenarioIDs {
-		s := domain.Scenario{ID: id, Missing: []string{}, EvidenceIDs: []string{}}
+		s := domain.Scenario{ID: id, Met: []string{}, Missing: []string{}, EvidenceIDs: []string{}}
 		for _, t := range p.Scenarios[id] {
 			if len(byType[t]) == 0 {
 				s.Missing = append(s.Missing, t)
 			} else {
+				s.Met = append(s.Met, t)
 				s.EvidenceIDs = append(s.EvidenceIDs, byType[t]...)
 			}
 		}

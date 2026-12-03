@@ -328,3 +328,38 @@ func TestSingleBarInputClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestReportFollowsReviewBackToSearchAuthorization(t *testing.T) {
+	s := newTestServer(t)
+	c, err := s.read("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Drop the synthetic marker so the snapshot reads like a real search.
+	c.Search = nil
+	search, reviewed := "aaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbb"
+	if err := s.save(search, c, Audit{Action: "search", Scope: "Mira Example", Authorization: "own-account"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.save(reviewed, c, Audit{Action: "review", Parent: search}); err != nil {
+		t.Fatal(err)
+	}
+	w := request(s, "GET", "/api/cases/"+reviewed+"/report", nil, false)
+	body := w.Body.String()
+	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || !strings.Contains(body, "their own") || !strings.Contains(body, "Mira Example") {
+		t.Fatalf("report: %d %s", w.Code, body)
+	}
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "script-src") {
+		t.Fatalf("report policy: %s", csp)
+	}
+	if w.Header().Get("Content-Disposition") != "" {
+		t.Fatal("the report should open in the browser by default")
+	}
+	w = request(s, "GET", "/api/cases/"+reviewed+"/report?download=1", nil, false)
+	if !strings.Contains(w.Header().Get("Content-Disposition"), "pmiyc-report-"+reviewed+".html") {
+		t.Fatal("download should name the file")
+	}
+	if w = request(s, "GET", "/api/cases/demo/report", nil, false); w.Code != 200 || strings.Contains(w.Body.String(), "No authorization record") {
+		t.Fatal("the demo report should not ask for an authorization record")
+	}
+}
