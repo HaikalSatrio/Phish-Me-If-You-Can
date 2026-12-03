@@ -294,6 +294,10 @@ type Policy struct {
 	// confidence used for linkability once a reviewer confirms the identity.
 	// Zero leaves linkability on the collector's confidence alone.
 	ConfirmedLinkConfidence float64 `json:"confirmed_link_confidence,omitempty"`
+	// CoverageExcludes lists source prefixes left out of the coverage gate,
+	// such as reads of result pages a search already returned. They are
+	// reported in Report.ExcludedCoverage instead.
+	CoverageExcludes []string `json:"coverage_excludes,omitempty"`
 	// Remediation, when set, asks for the cheapest facts to hide so that no
 	// scenario keeps its support at or above the threshold.
 	Remediation *RemediationPolicy `json:"remediation,omitempty"`
@@ -376,15 +380,17 @@ type Report struct {
 	Coverage      float64  `json:"coverage"`
 	// MinimumCoverage is the policy's coverage gate, so a reader can tell why
 	// no PES was reported.
-	MinimumCoverage float64              `json:"minimum_coverage"`
-	Dimensions      map[string]Dimension `json:"dimensions"`
-	IdentityStates  map[string]string    `json:"identity_states"`
-	ExcludedIDs     []string             `json:"excluded_ids"`
-	Scenarios       []Scenario           `json:"scenarios"`
-	DerivedFacts    []DerivedFact        `json:"derived_facts,omitempty"`
-	Attributions    *Attributions        `json:"attributions,omitempty"`
-	Remediation     *Remediation         `json:"remediation,omitempty"`
-	Limitations     []string             `json:"limitations"`
+	MinimumCoverage float64 `json:"minimum_coverage"`
+	// ExcludedCoverage counts the sources the policy keeps out of the gate.
+	ExcludedCoverage *CoverageCount       `json:"excluded_coverage,omitempty"`
+	Dimensions       map[string]Dimension `json:"dimensions"`
+	IdentityStates   map[string]string    `json:"identity_states"`
+	ExcludedIDs      []string             `json:"excluded_ids"`
+	Scenarios        []Scenario           `json:"scenarios"`
+	DerivedFacts     []DerivedFact        `json:"derived_facts,omitempty"`
+	Attributions     *Attributions        `json:"attributions,omitempty"`
+	Remediation      *Remediation         `json:"remediation,omitempty"`
+	Limitations      []string             `json:"limitations"`
 }
 
 // Remediation lists the cheapest minimal cuts: sets of fact categories whose
@@ -415,4 +421,10 @@ type RemediationStep struct {
 	Source      string   `json:"source"`
 	EvidenceIDs []string `json:"evidence_ids"`
 	Cost        float64  `json:"cost"`
+}
+
+// CoverageCount is how many of a group of recorded sources completed.
+type CoverageCount struct {
+	Completed int `json:"completed"`
+	Total     int `json:"total"`
 }

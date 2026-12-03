@@ -14,7 +14,7 @@ import (
 )
 
 var explicitCaptionLabel = regexp.MustCompile(`(?im)^\s*(lokasi|location|acara|event|kegiatan|organisasi|organization)\s*:\s*([^\r\n]+)`)
-var socialPostPath = regexp.MustCompile(`^/p/[A-Za-z0-9_-]{1,30}/$`)
+var socialPostPath = regexp.MustCompile(`^/p/[A-Za-z0-9_-]{1,64}/$`)
 
 // Clues are literal statements in a caption. They never become current location,
 // employment, companionship, or accepted PES evidence automatically.

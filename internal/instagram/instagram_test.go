@@ -287,3 +287,41 @@ func TestCancellationAndResponseLimit(t *testing.T) {
 		t.Fatal("ignored cancellation")
 	}
 }
+
+// Instagram serves recent posts with 39-character codes next to the older
+// 11-character ones; neither may stop the collection.
+func TestLongShortcodesAreCollected(t *testing.T) {
+	long := "DfuIFaUh31SDzW4097jBPNFyPT_5nMVPQ-T9SA0"
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, profileHTML(false, `,"polaris_ordered_timeline_connection":`+embeddedTimeline(long, "opaque-page-id", map[string]any{"text": "Kelas baru"}, false)))
+	})
+	r := c.Collect(context.Background(), "testuser", 3)
+	if r.Error != nil || r.PostsStatus != "SUCCESS" || len(r.Posts) != 1 || !strings.Contains(r.Posts[0].URL, "/p/"+long+"/") {
+		t.Fatalf("long shortcode not collected: %+v", r)
+	}
+}
+
+// Collaborations published by other accounts appear on a profile's grid. They
+// are skipped without attribution and without stopping the collection.
+func TestCollaborationPostsAreSkipped(t *testing.T) {
+	node := func(code, id, username string) map[string]any {
+		return map[string]any{"node": map[string]any{"code": code, "user": map[string]any{"id": id, "username": username}, "caption": map[string]any{"text": code}}}
+	}
+	edges, _ := json.Marshal(map[string]any{"edges": []any{
+		node("DfuIFaUh31SDzW4097jBPNFyPT_5nMVPQ-T9SA0", "17841400074213664", "other_creator"),
+		node("COLLAB2", "17841462099885082", "campus_club"),
+		node("OWNPOST", "opaque-page-id", "testuser"),
+	}, "page_info": map[string]any{"has_next_page": false, "end_cursor": ""}})
+	calls := 0
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		fmt.Fprint(w, profileHTML(false, `,"polaris_ordered_timeline_connection":`+string(edges)))
+	})
+	r := c.Collect(context.Background(), "testuser", 3)
+	if r.Error != nil || calls != 1 || r.PostsStatus != "SUCCESS" || r.SkippedPosts != 2 || len(r.Posts) != 1 || !strings.Contains(r.Posts[0].URL, "/p/OWNPOST/") {
+		t.Fatalf("collaborations not skipped cleanly: %+v calls=%d", r, calls)
+	}
+	if !strings.EqualFold(r.Posts[0].PublisherUsername, "testuser") {
+		t.Fatalf("post from another publisher attributed: %+v", r.Posts[0])
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/clues"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
@@ -18,6 +19,11 @@ var Names = []string{"discoverability", "linkability", "contactability", "contex
 func Validate(p domain.Policy) error {
 	if p.Version == "" || !evidence.Unit(p.AcceptThreshold) || !evidence.Unit(p.ReviewThreshold) || p.ReviewThreshold >= p.AcceptThreshold || !evidence.Unit(p.MinimumCoverage) || p.MinimumCoverage == 0 {
 		return fmt.Errorf("invalid policy identity thresholds or coverage")
+	}
+	for _, prefix := range p.CoverageExcludes {
+		if strings.TrimSpace(prefix) == "" {
+			return fmt.Errorf("coverage_excludes entries must be non-empty source prefixes")
+		}
 	}
 	if !evidence.Unit(p.ConfirmedLinkConfidence) {
 		return fmt.Errorf("confirmed_link_confidence must be between 0 and 1")
@@ -128,13 +134,29 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	if raised > 0 {
 		r.Limitations = append(r.Limitations, fmt.Sprintf("%d reviewer-confirmed identities use candidate confidence %.2f for linkability instead of the lower collector confidence.", raised, p.ConfirmedLinkConfidence))
 	}
+	counted := 0
 	for _, v := range c.Coverage {
-		if v.Status == "SUCCESS" || v.Status == "EMPTY" {
+		done := v.Status == "SUCCESS" || v.Status == "EMPTY"
+		if excludedSource(v.Source, p.CoverageExcludes) {
+			if r.ExcludedCoverage == nil {
+				r.ExcludedCoverage = &domain.CoverageCount{}
+			}
+			r.ExcludedCoverage.Total++
+			if done {
+				r.ExcludedCoverage.Completed++
+			}
+			continue
+		}
+		counted++
+		if done {
 			r.Coverage++
 		}
 	}
-	if len(c.Coverage) > 0 {
-		r.Coverage /= float64(len(c.Coverage))
+	if counted > 0 {
+		r.Coverage /= float64(counted)
+	}
+	if x := r.ExcludedCoverage; x != nil && x.Completed < x.Total {
+		r.Limitations = append(r.Limitations, fmt.Sprintf("%d of %d result-page reads did not complete (blocked, failed or not checked); they are outside the coverage gate, and facts on those pages are missing, so PES may understate exposure.", x.Total-x.Completed, x.Total))
 	}
 	// Divergent values for single-valued fields require review before scoring.
 	conflicts := map[string]map[string]bool{}
@@ -237,6 +259,15 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		}
 	}
 	return r, nil
+}
+
+func excludedSource(source string, prefixes []string) bool {
+	for _, prefix := range prefixes {
+		if strings.HasPrefix(source, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // addDerived counts rule-derived clues of accepted identities toward contact

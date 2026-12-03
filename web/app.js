@@ -150,6 +150,11 @@ function renderPES() {
       ? "—"
       : Number(r.pes).toLocaleString("en-US", { maximumFractionDigits: 2 });
   let note = "Experimental index, not a probability";
+  const unread = r.excluded_coverage
+    ? r.excluded_coverage.total - r.excluded_coverage.completed
+    : 0;
+  if (unread)
+    note = `Experimental index · ${unread} of ${r.excluded_coverage.total} result pages unread, so it may be low`;
   if (changed()) note = "Save the review to recompute PES";
   else if (r.pes == null && !accepted)
     note = "Confirm at least one account, then save the review";

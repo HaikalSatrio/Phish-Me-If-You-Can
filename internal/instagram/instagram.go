@@ -63,18 +63,21 @@ type Receipt struct {
 	Duration   float64 `json:"seconds"`
 }
 type Report struct {
-	CollectedPosts  int       `json:"collected_posts"`
-	Tool            string    `json:"tool"`
-	Version         string    `json:"version"`
-	Username        string    `json:"username"`
-	AccessMode      string    `json:"access_mode"`
-	StartedAt       string    `json:"started_at"`
-	FinishedAt      string    `json:"finished_at"`
-	Elapsed         float64   `json:"elapsed_seconds"`
-	MaxPosts        int       `json:"max_posts"`
-	ProfileStatus   string    `json:"profile_status"`
-	PostsStatus     string    `json:"posts_status"`
-	StopReason      string    `json:"stop_reason"`
+	CollectedPosts int     `json:"collected_posts"`
+	Tool           string  `json:"tool"`
+	Version        string  `json:"version"`
+	Username       string  `json:"username"`
+	AccessMode     string  `json:"access_mode"`
+	StartedAt      string  `json:"started_at"`
+	FinishedAt     string  `json:"finished_at"`
+	Elapsed        float64 `json:"elapsed_seconds"`
+	MaxPosts       int     `json:"max_posts"`
+	ProfileStatus  string  `json:"profile_status"`
+	PostsStatus    string  `json:"posts_status"`
+	StopReason     string  `json:"stop_reason"`
+	// SkippedPosts counts grid posts published by other accounts
+	// (collaborations); they are not attributed to this account.
+	SkippedPosts    int       `json:"skipped_other_publishers,omitempty"`
 	Scope           string    `json:"scope"`
 	MediaDownloaded bool      `json:"media_downloaded"`
 	Profile         *Profile  `json:"profile,omitempty"`
@@ -332,7 +335,8 @@ func (c *Client) graphql(ctx context.Context, docID string, variables map[string
 	return object(data["data"]), nil
 }
 
-var shortcodePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,30}$`)
+// Recent posts can carry 39-character codes; older ones are 11.
+var shortcodePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 var UsernamePattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.]{0,29}$`)
 
 func scalarID(value any) string {
@@ -523,6 +527,12 @@ func (c *Client) Collect(ctx context.Context, username string, limit int) (r Rep
 				continue
 			}
 			seen[code] = true
+			// A collaboration published by another account shows on this
+			// grid too; it is neither this account's post nor a binding error.
+			if u := object(node["user"]); otherPublisher(stringValue(u["username"]), firstString(u, "id", "pk"), profile) {
+				r.SkippedPosts++
+				continue
+			}
 			post, err := parsePostNode(node, code, true)
 			if err == nil {
 				post.Receipt = timelineReceipt
@@ -538,6 +548,10 @@ func (c *Client) Collect(ctx context.Context, username string, limit int) (r Rep
 					return
 				}
 				post.Receipt = c.requests[len(c.requests)-1]
+			}
+			if otherPublisher(post.PublisherUsername, post.PublisherID, profile) {
+				r.SkippedPosts++
+				continue
 			}
 			expectedID := profile.UserID
 			if post.PublisherIDType == "web_id" {
@@ -580,4 +594,20 @@ func (c *Client) Collect(ctx context.Context, username string, limit int) (r Rep
 		timeline = object(object(data["node"])["polaris_ordered_timeline_connection"])
 		timelineReceipt = c.requests[len(c.requests)-1]
 	}
+}
+
+func firstString(m map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if s := stringValue(m[k]); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// otherPublisher reports a post whose publisher is plainly another account:
+// a different username and a different ID. The same username with another
+// ID, or a missing publisher, is left to the binding check, which fails.
+func otherPublisher(username, id string, p *Profile) bool {
+	return username != "" && id != "" && !strings.EqualFold(username, p.Username) && id != p.UserID && id != p.WebID
 }

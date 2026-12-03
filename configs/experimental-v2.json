@@ -4,6 +4,7 @@
   "review_threshold": 0.6,
   "minimum_coverage": 0.75,
   "confirmed_link_confidence": 0.9,
+  "coverage_excludes": ["web:page:", "web:remaining-results"],
   "weights": {
     "discoverability": 0.2,
     "linkability": 0.2,

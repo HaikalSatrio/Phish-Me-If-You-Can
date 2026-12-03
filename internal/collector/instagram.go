@@ -107,7 +107,7 @@ func (i *Instagram) Collect(ctx context.Context, q Query) Result {
 	} else if r.Status == "BLOCKED" {
 		postStatus = "BLOCKED"
 	}
-	r.Events = []Event{{"instagram:profile", profileStatus, profileDetail}, {"instagram:posts", postStatus, fmt.Sprintf("status=%s collected=%d limit=%d stop=%s; %s", report.PostsStatus, len(report.Posts), report.MaxPosts, report.StopReason, detail)}}
+	r.Events = []Event{{"instagram:profile", profileStatus, profileDetail}, {"instagram:posts", postStatus, fmt.Sprintf("status=%s collected=%d limit=%d skipped_other_publishers=%d stop=%s; %s", report.PostsStatus, len(report.Posts), report.MaxPosts, report.SkippedPosts, report.StopReason, detail)}}
 	if report.Profile == nil {
 		return r
 	}

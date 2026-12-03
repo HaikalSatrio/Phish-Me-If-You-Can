@@ -2,6 +2,7 @@ package scoring
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
@@ -284,5 +285,45 @@ func TestConfirmedIdentityLinkability(t *testing.T) {
 	p.ConfirmedLinkConfidence = 1.5
 	if Validate(p) == nil {
 		t.Fatal("confirmed_link_confidence above 1 accepted")
+	}
+}
+
+// Result pages that refuse to be read do not hold back PES under v2; they are
+// counted separately and named in the limitations. v1 keeps them in the gate.
+func TestResultPageReadsAreOutsideTheCoverageGate(t *testing.T) {
+	coverage := []domain.Coverage{
+		{Source: "searxng:web", Status: "SUCCESS"},
+		{Source: "instagram:profile", Status: "SUCCESS"},
+		{Source: "web:page:1", Status: "SUCCESS"},
+		{Source: "web:page:2", Status: "BLOCKED"},
+		{Source: "web:page:3", Status: "FAILED"},
+		{Source: "web:remaining-results", Status: "NOT_CHECKED"},
+	}
+	c, p := derivedFixture(t)
+	c.Coverage = coverage
+	r, err := Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := r.ExcludedCoverage
+	if r.PES == nil || r.Coverage != 1 || x == nil || x.Completed != 1 || x.Total != 4 {
+		t.Fatalf("v2 gate: pes=%v coverage=%v excluded=%+v", r.PES, r.Coverage, x)
+	}
+	noted := false
+	for _, l := range r.Limitations {
+		noted = noted || strings.Contains(l, "3 of 4 result-page reads")
+	}
+	if !noted {
+		t.Fatalf("unread pages not named in limitations: %v", r.Limitations)
+	}
+	c, p = fixture(t)
+	c.Coverage = coverage
+	if r, err = Calculate(c, p); err != nil || r.PES != nil || r.ExcludedCoverage != nil || !near(r.Coverage, 3.0/6, 1e-9) {
+		t.Fatalf("v1 should keep page reads in the gate: %v pes=%v coverage=%v", err, r.PES, r.Coverage)
+	}
+	_, p = derivedFixture(t)
+	p.CoverageExcludes = []string{" "}
+	if Validate(p) == nil {
+		t.Fatal("blank coverage exclusion accepted")
 	}
 }
