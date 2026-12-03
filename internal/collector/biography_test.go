@@ -77,3 +77,23 @@ func TestFanpageDoesNotSuppressBiographyResearch(t *testing.T) {
 		t.Fatalf("copied biography suppressed research: %+v", r)
 	}
 }
+
+func TestBiographyEventsAreMarkedAsResearch(t *testing.T) {
+	index := &anchorPage{response: func(q Query) Result {
+		if q.Purpose == "biography" {
+			return Result{Status: "FAILED", Requests: 1, Events: []Event{{"searxng:web", "FAILED", "upstream engines unavailable"}}}
+		}
+		return Result{Status: "SUCCESS", Requests: 1, Events: []Event{{"searxng:web", "SUCCESS", "3 relevant links"}}, Profiles: []Profile{{URL: "https://video.example/awan/1"}}}
+	}}
+	d := Discovery{providers: []Collector{index}, page: &anchorPage{response: func(q Query) Result { return Result{Status: "SUCCESS", Requests: 1} }}}
+	r := d.Collect(context.Background(), Query{Name: "Awan", Limit: 5, Budget: 8})
+	ops := []string{}
+	for _, e := range r.Events {
+		if strings.HasSuffix(e.Operation, "searxng:web") {
+			ops = append(ops, e.Operation+"="+e.Status)
+		}
+	}
+	if strings.Join(ops, ",") != "searxng:web=SUCCESS,research:searxng:web=FAILED" || len(r.Research) != 1 || r.Research[0].Status != "FAILED" {
+		t.Fatalf("biography events not separated from primary discovery: %v %+v", ops, r.Research)
+	}
+}

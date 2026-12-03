@@ -123,6 +123,28 @@ func TestRepeatedProviderEventsAggregateCoverage(t *testing.T) {
 	}
 }
 
+func TestFollowUpResearchDoesNotOverwritePrimaryCoverage(t *testing.T) {
+	var cfg Config
+	if err := storage.Read("../../configs/collector-v1.json", &cfg); err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeCollector{result: collector.Result{Status: "SUCCESS", Requests: 3, Events: []collector.Event{
+		{Operation: "searxng:web", Status: "SUCCESS"},
+		{Operation: "research:searxng:web", Status: "FAILED", Detail: "biography query"},
+		{Operation: "searxng:web", Status: "EMPTY"},
+	}}}
+	c, err := Run(context.Background(), f, Input{Name: "Anton", Provider: "web"}, cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Coverage) != 1 || c.Coverage[0].Source != "searxng:web" || c.Coverage[0].Status != "SUCCESS" {
+		t.Fatalf("follow-up research changed primary coverage: %+v", c.Coverage)
+	}
+	if len(c.Search.Events) != 3 || c.Search.Events[1].Operation != "research:searxng:web" {
+		t.Fatalf("follow-up research event was not kept for diagnostics: %+v", c.Search.Events)
+	}
+}
+
 func TestPartialCoverageAndEmpty(t *testing.T) {
 	var cfg Config
 	if err := storage.Read("../../configs/collector-v1.json", &cfg); err != nil {

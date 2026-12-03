@@ -7,6 +7,21 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/personname"
 )
 
+// ResearchPrefix marks events of follow-up queries that run only when the
+// primary discovery leaves a gap. Each such query is also recorded as a
+// research step, and its outcome is not the outcome of the source's primary
+// discovery query, so it must not overwrite that source's coverage status.
+const ResearchPrefix = "research:"
+
+func researchEvents(events []Event) []Event {
+	out := make([]Event, len(events))
+	for i, e := range events {
+		e.Operation = ResearchPrefix + e.Operation
+		out[i] = e
+	}
+	return out
+}
+
 func (d *Discovery) findBiography(ctx context.Context, q Query, r *Result, seen map[string]int, unavailable map[int]bool) {
 	for _, p := range r.Profiles {
 		if hasPublicName(q.Name, p) {
@@ -26,7 +41,7 @@ func (d *Discovery) findBiography(ctx context.Context, q Query, r *Result, seen 
 			continue
 		}
 		r.Requests += part.Requests
-		r.Events = append(r.Events, part.Events...)
+		r.Events = append(r.Events, researchEvents(part.Events)...)
 		unavailable[i] = operationalFailure(part)
 		r.Research = append(r.Research, domain.ResearchStep{Action: "search_biography", Query: discoveryPhrase(query), Reason: "initial results lack an explicit public name relationship; inspect biographical sources", Status: part.Status, Requests: part.Requests})
 		added := false

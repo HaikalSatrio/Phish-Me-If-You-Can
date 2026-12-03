@@ -172,7 +172,7 @@ func (d *Discovery) researchQueries(ctx context.Context, q Query, r *Result, att
 			part := provider.Collect(ctx, query)
 			unavailable[providerIndex] = operationalFailure(part)
 			r.Requests += part.Requests
-			r.Events = append(r.Events, part.Events...)
+			r.Events = append(r.Events, researchEvents(part.Events)...)
 			action := "search_name"
 			if plan.username != "" {
 				action = "search_handle"

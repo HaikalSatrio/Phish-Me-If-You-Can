@@ -266,6 +266,11 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	project.Receipts = r.Receipts
 	coverageIndex := map[string]int{}
 	for _, ev := range r.Events {
+		// Follow-up research is reported in s.Research; coverage describes the
+		// declared sources' primary collection.
+		if strings.HasPrefix(ev.Operation, collector.ResearchPrefix) {
+			continue
+		}
 		if index, ok := coverageIndex[ev.Operation]; ok {
 			project.Coverage[index].Status = mergeCoverageStatus(project.Coverage[index].Status, ev.Status)
 			continue
