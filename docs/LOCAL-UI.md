@@ -26,7 +26,7 @@ Endpoint `/api/cases/demo` menyediakan fixture Mira Example yang sintetis untuk 
 
 Pilih kandidat untuk melihat sumber, kutipan tautan asal, klaim, dan jejak riset. Pilihan identitas masih berupa draf sampai **Simpan review** berhasil. Penyimpanan membutuhkan alasan dan membuat snapshot baru; snapshot awal tidak ditimpa. Angka PES dan graph mengikuti snapshot tersimpan, sehingga perubahan draf belum memengaruhinya. Konfirmasi profil tidak memverifikasi klaim pekerjaan atau pendidikan secara otomatis.
 
-Tab **Peta exposure** menampilkan graph engine, dengan opsi menyertakan kandidat belum dikonfirmasi. Tampilan dibatasi 24 akun dan 64 fakta agar terbaca; JSON tetap memuat seluruh evidence. Snapshot dapat diimpor atau diekspor melalui UI. Impor memvalidasi schema, bukan kebenaran sumber.
+Tab **Exposure map** menampilkan graph engine, dengan opsi menyertakan kandidat belum dikonfirmasi dan opsi menampilkan clue yang dibaca dari judul dan cuplikan (status `DERIVED`, garis putus-putus). Fakta dikelompokkan per kategori (identity, contact, work & study, places & events, social) dan dapat disaring dengan chip kategori. Fakta yang dimiliki beberapa akun bergaris tebal dengan penanda `×N`. Klik node untuk melihat status, kutipan sumber, aturan pembaca, akun pemilik, dan tautan sumber; edge yang terhubung disorot. Tampilan dibatasi 24 akun, 18 fakta per kategori, dan 90 fakta total; JSON tetap memuat seluruh evidence. Snapshot dapat diimpor atau diekspor melalui UI. Impor memvalidasi schema, bukan kebenaran sumber.
 
 ## Pencarian
 

@@ -266,22 +266,41 @@
             <div>
               <h3>Connections in the evidence</h3>
               <p class="muted">
-                A map of facts and claims from available sources.
+                Facts, claims and clues each account exposes, grouped by
+                category. Select a node to see its source.
               </p>
             </div>
-            <label class="check-line"
-              ><input id="includeUnconfirmed" type="checkbox" checked /><span
-                >Include unconfirmed candidates</span
-              ></label
-            >
+            <div class="graph-switches">
+              <label class="check-line"
+                ><input id="includeUnconfirmed" type="checkbox" checked /><span
+                  >Include unconfirmed candidates</span
+                ></label
+              >
+              <label class="check-line"
+                ><input id="includeDerived" type="checkbox" checked /><span
+                  >Show clues read from titles and snippets</span
+                ></label
+              >
+            </div>
           </div>
           <p id="graphSummary" class="graph-summary"></p>
-          <div id="graphCanvas" class="graph-canvas"></div>
+          <div
+            id="graphFilters"
+            class="graph-filters"
+            role="group"
+            aria-label="Filter by category"
+          ></div>
+          <div class="graph-body">
+            <div id="graphCanvas" class="graph-canvas"></div>
+            <aside id="graphDetail" class="graph-detail" aria-live="polite"></aside>
+          </div>
           <div class="graph-legend">
             <span><i class="legend-account"></i>Account</span
-            ><span><i class="legend-fact"></i>Source facts / claims</span
+            ><span><i class="legend-fact"></i>Observed fact or claim</span
+            ><span><i class="legend-derived"></i>Clue read from text</span
             ><span class="muted"
-              >Dashed lines indicate unconfirmed identities or claims.</span
+              >Dashed: unconfirmed identity, or a clue that may describe
+              someone else. Thick: shared by several accounts.</span
             >
           </div>
         </section>

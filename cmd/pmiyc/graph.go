@@ -23,6 +23,7 @@ func runGraph(args []string) error {
 	dot := fs.String("dot", "", "new Graphviz DOT file for a figure")
 	policyPath := fs.String("policy", "configs/experimental-v1.json", "scoring policy used to resolve identity states")
 	unconfirmed := fs.Bool("include-unconfirmed", false, "also include accounts that are not yet accepted, labelled with their identity state")
+	observedOnly := fs.Bool("observed-only", false, "leave out DERIVED clues read from titles, snippets and page text")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -67,7 +68,7 @@ func runGraph(args []string) error {
 	if err := scoring.Validate(p); err != nil {
 		return fmt.Errorf("graph policy: %w", err)
 	}
-	g := graph.Build(c, graph.Options{Policy: p, IncludeUnconfirmed: *unconfirmed})
+	g := graph.Build(c, graph.Options{Policy: p, IncludeUnconfirmed: *unconfirmed, ObservedOnly: *observedOnly})
 	if *out != "" {
 		if err := storage.WriteNew(*out, g); err != nil {
 			return err

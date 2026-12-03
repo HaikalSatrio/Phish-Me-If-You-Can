@@ -13,6 +13,8 @@ const state = {
   pending: null,
   story: { step: 0, values: ["", "", ""] },
   freshFacts: new Set(),
+  graphHidden: new Set(),
+  graphSelected: null,
 };
 const decisions = {
   PENDING: "Not reviewed",
@@ -184,6 +186,7 @@ async function openCase(id) {
   const view = await api(`/api/cases/${encodeURIComponent(id)}`);
   state.view = view;
   state.freshFacts = new Set();
+  state.graphSelected = null;
   state.draft = new Map(view.cards.map((c) => [c.candidate_id, c.decision]));
   state.original = new Map(state.draft);
   state.selected =
@@ -888,16 +891,113 @@ function svgNode(tag, attrs, text) {
   if (text !== undefined) n.textContent = text;
   return n;
 }
-function renderGraph() {
-  if (!state.view) return;
-  const graph = $("includeUnconfirmed").checked
+const GRAPH_CATEGORIES = [
+  ["identity", "Identity"],
+  ["contact", "Contact"],
+  ["affiliation", "Work & study"],
+  ["routine", "Places & events"],
+  ["social", "Social"],
+  ["other", "Other"],
+];
+const GRAPH_TYPES = {
+  name: "Name",
+  username: "Username",
+  profile_display_name: "Display name",
+  alias: "Alias",
+  email: "Email",
+  page_email: "Email on page",
+  phone: "Phone",
+  page_account: "Linked account",
+  website: "Website",
+  role: "Role",
+  education: "Education",
+  employment: "Employment",
+  occupation: "Occupation",
+  membership: "Team / membership",
+  organization_label: "Organization",
+  public_office: "Public office",
+  location: "Location",
+  location_label: "Location",
+  event_label: "Event",
+  public_event: "Event",
+  hashtag: "Hashtag",
+  mention: "Account mention",
+  post: "Post",
+};
+const GRAPH_RULES = {
+  "headline-role-at": "“Role at Organization” in a title or snippet",
+  "organization-pattern": "Organization name pattern",
+  "team-phrase": "“Team …” phrase",
+  "event-phrase": "Event name near a competition or event word",
+  "instagram-publisher": "Account that published the post",
+  "at-mention": "@mention in text",
+  hashtag: "Hashtag in text",
+  "email-pattern": "Email address in text",
+  "phone-pattern": "Phone number in text",
+  "whatsapp-link": "WhatsApp link on the page",
+};
+const GRAPH_FACT_LIMIT = 90;
+const GRAPH_CATEGORY_LIMIT = 18;
+function graphBase() {
+  return $("includeUnconfirmed").checked
     ? state.view.graph
     : state.view.confirmed_graph;
+}
+// Facts after the derived-clue switch, before category filters.
+function graphFacts(graph) {
+  const derived = $("includeDerived").checked;
+  return (graph.nodes || []).filter(
+    (n) => n.kind === "fact" && (derived || n.status !== "DERIVED"),
+  );
+}
+function factRank(a, b) {
+  const shared = (b.accounts || []).length - (a.accounts || []).length;
+  if (shared) return shared;
+  const derived =
+    (a.status === "DERIVED" ? 1 : 0) - (b.status === "DERIVED" ? 1 : 0);
+  if (derived) return derived;
+  return a.label.localeCompare(b.label);
+}
+function statusText(n) {
+  if (n.status === "DERIVED") return "Clue read from text";
+  if (n.status === "ACCEPTED") return "Claim accepted in review";
+  if (n.status === "OBSERVED") return "Observed field";
+  return "Unverified claim";
+}
+function renderGraphFilters(facts) {
+  const box = clear($("graphFilters"));
+  for (const [cat, label] of GRAPH_CATEGORIES) {
+    const count = facts.filter((n) => n.category === cat).length;
+    if (!count) continue;
+    const on = !state.graphHidden.has(cat);
+    const b = node("button", "graph-chip" + (on ? " on" : ""));
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(on));
+    b.append(
+      node("i", "cat-dot cat-" + cat),
+      node("span", "", label),
+      node("b", "", String(count)),
+    );
+    b.addEventListener("click", () => {
+      if (on) state.graphHidden.add(cat);
+      else state.graphHidden.delete(cat);
+      renderGraph();
+    });
+    box.append(b);
+  }
+}
+function renderGraph() {
+  if (!state.view) return;
+  const graph = graphBase();
   const canvas = clear($("graphCanvas"));
   const nodes = graph.nodes || [];
+  const byId = new Map(nodes.map((n) => [n.id, n]));
   const accounts = nodes.filter((n) => n.kind === "account").slice(0, 24);
-  const facts = nodes.filter((n) => n.kind === "fact").slice(0, 64);
-  renderGraphSummary(graph);
+  const allFacts = graphFacts(graph);
+  renderGraphSummary(graph, allFacts);
+  renderGraphFilters(allFacts);
+  if (state.graphSelected && !byId.has(state.graphSelected))
+    state.graphSelected = null;
   if (!accounts.length) {
     canvas.append(
       node(
@@ -906,95 +1006,293 @@ function renderGraph() {
         "No accounts match this view. Confirm identities or include unconfirmed candidates.",
       ),
     );
+    renderGraphDetail(graph, byId);
     return;
   }
-  const height = Math.max(
-    330,
-    accounts.length * 87 + 50,
-    facts.length * 42 + 50,
-  );
-  const svg = svgNode("svg", {
-    viewBox: `0 0 760 ${height}`,
-    role: "img",
-    "aria-label": "Map of accounts and source evidence",
-  });
-  const positions = new Map();
-  const root = nodes.find((n) => n.kind === "subject");
-  if (root) positions.set(root.id, { x: 105, y: height / 2 });
-  accounts.forEach((n, i) =>
-    positions.set(n.id, {
-      x: 350,
-      y: ((i + 1) * height) / (accounts.length + 1),
-    }),
-  );
-  facts.forEach((n, i) =>
-    positions.set(n.id, { x: 630, y: ((i + 1) * height) / (facts.length + 1) }),
-  );
-  for (const e of graph.edges || []) {
-    const a = positions.get(e.from),
-      b = positions.get(e.to);
-    if (a && b)
-      svg.append(
-        svgNode("line", {
-          x1: a.x + 65,
-          y1: a.y,
-          x2: b.x - 75,
-          y2: b.y,
-          class: "graph-edge",
-        }),
-      );
+  // Rows: a header per category, then its facts, best first.
+  const rows = [];
+  let shown = 0;
+  for (const [cat, label] of GRAPH_CATEGORIES) {
+    if (state.graphHidden.has(cat)) continue;
+    const group = allFacts.filter((n) => n.category === cat).sort(factRank);
+    if (!group.length) continue;
+    const room = Math.max(
+      0,
+      Math.min(GRAPH_CATEGORY_LIMIT, GRAPH_FACT_LIMIT - shown),
+    );
+    const visible = group.slice(0, room);
+    shown += visible.length;
+    rows.push({ header: label, cat, total: group.length });
+    for (const n of visible) rows.push({ fact: n });
+    if (group.length > visible.length)
+      rows.push({ more: group.length - visible.length, cat });
   }
-  for (const n of nodes) {
-    const p = positions.get(n.id);
-    if (!p) continue;
-    const subject = n.kind === "subject",
-      account = n.kind === "account";
-    const group = svgNode("g", {});
-    group.append(
-      svgNode("rect", {
-        x: p.x - 82,
-        y: p.y - 19,
-        width: 164,
-        height: 38,
-        rx: account ? 8 : subject ? 12 : 18,
-        class: subject
-          ? "graph-subject"
-          : account
-            ? "graph-account" +
-              (n.identity_state !== "ACCEPTED" ? " pending" : "")
-            : "graph-fact" + (state.freshFacts.has(n.id) ? " fresh" : ""),
+  const rowY = [];
+  let y = 30;
+  for (const r of rows) {
+    y += r.header ? 34 : r.more ? 26 : 38;
+    rowY.push(y);
+  }
+  const height = Math.max(340, y + 40, accounts.length * 64 + 60);
+  const W = 800,
+    SX = 80,
+    AX = 290,
+    FX = 560;
+  const svg = svgNode("svg", {
+    viewBox: `0 0 ${W} ${height}`,
+    role: "img",
+    "aria-label": "Map of accounts and the facts and clues they expose",
+    class: state.graphSelected ? "has-selection" : "",
+  });
+  const pos = new Map();
+  const root = nodes.find((n) => n.kind === "subject");
+  if (root) pos.set(root.id, { x: SX, y: height / 2 });
+  accounts.forEach((n, i) =>
+    pos.set(n.id, { x: AX, y: ((i + 1) * height) / (accounts.length + 1) }),
+  );
+  rows.forEach((r, i) => {
+    if (r.fact) pos.set(r.fact.id, { x: FX, y: rowY[i] });
+  });
+  const sel = state.graphSelected;
+  const linked = new Set(sel ? [sel] : []);
+  for (const e of graph.edges || [])
+    if (sel && (e.from === sel || e.to === sel)) {
+      linked.add(e.from);
+      linked.add(e.to);
+    }
+  const edgeLayer = svgNode("g", {});
+  for (const e of graph.edges || []) {
+    const a = pos.get(e.from),
+      b = pos.get(e.to);
+    if (!a || !b) continue;
+    const fromNode = byId.get(e.from),
+      toNode = byId.get(e.to);
+    const pending =
+      (fromNode?.kind === "account" && fromNode.identity_state !== "ACCEPTED") ||
+      (toNode?.kind === "account" && toNode.identity_state !== "ACCEPTED");
+    let d;
+    if (fromNode?.kind === "fact" && toNode?.kind === "fact") {
+      // A post revealing a caption clue: a loop on the right of the column.
+      const x = FX + 118;
+      d = `M${x} ${a.y} C${x + 55} ${a.y} ${x + 55} ${b.y} ${x} ${b.y}`;
+    } else {
+      const x1 = a.x + (fromNode?.kind === "subject" ? 75 : 92),
+        x2 = b.x - (toNode?.kind === "fact" ? 118 : 92),
+        mid = (x1 + x2) / 2;
+      d = `M${x1} ${a.y} C${mid} ${a.y} ${mid} ${b.y} ${x2} ${b.y}`;
+    }
+    const active = sel && (e.from === sel || e.to === sel);
+    edgeLayer.append(
+      svgNode("path", {
+        d,
+        class:
+          "graph-edge" +
+          (e.kind === "suggests" ? " derived" : "") +
+          (pending ? " pending" : "") +
+          (active ? " active" : ""),
       }),
     );
-    group.append(
+  }
+  svg.append(edgeLayer);
+  const select = (id) => {
+    state.graphSelected = state.graphSelected === id ? null : id;
+    renderGraph();
+    // When the panel sits under the map, bring the details into view.
+    const panel = $("graphDetail");
+    if (state.graphSelected && panel.offsetTop > $("graphCanvas").offsetTop)
+      panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  };
+  const box = (n, p, w, cls, labelCls, max) => {
+    const g = svgNode("g", {
+      class:
+        "graph-node" +
+        (sel === n.id ? " selected" : "") +
+        (sel && !linked.has(n.id) ? " dim" : ""),
+      tabindex: "0",
+      role: "button",
+      "aria-label": `${n.label}${n.category ? ", " + n.category : ""}${n.status ? ", " + statusText(n) : ""}`,
+    });
+    g.append(
+      svgNode("rect", {
+        x: p.x - w / 2,
+        y: p.y - 15,
+        width: w,
+        height: 30,
+        rx: n.kind === "account" ? 7 : 15,
+        class: cls,
+      }),
+    );
+    if (n.kind === "fact")
+      g.append(
+        svgNode("circle", {
+          cx: p.x - w / 2 + 14,
+          cy: p.y,
+          r: 4.5,
+          class: "cat-dot cat-" + n.category,
+        }),
+      );
+    // Leave room for the "×2" shared badge.
+    if ((n.accounts || []).length > 1) max -= 4;
+    const text = n.label.length > max ? n.label.slice(0, max - 1) + "…" : n.label;
+    g.append(
       svgNode(
         "text",
         {
-          x: p.x,
+          x: n.kind === "fact" ? p.x - w / 2 + 26 : p.x,
           y: p.y + 4,
-          "text-anchor": "middle",
-          class: subject ? "graph-root-label" : "graph-label",
+          "text-anchor": n.kind === "fact" ? "start" : "middle",
+          class: labelCls,
         },
-        n.label.length > 25 ? n.label.slice(0, 23) + "…" : n.label,
+        text,
       ),
     );
-    group.append(
-      svgNode(
-        "title",
-        {},
-        n.label + (n.identity_state ? " · " + n.identity_state : ""),
-      ),
+    if ((n.accounts || []).length > 1)
+      g.append(
+        svgNode(
+          "text",
+          { x: p.x + w / 2 - 10, y: p.y + 4, "text-anchor": "end", class: "graph-count" },
+          "×" + n.accounts.length,
+        ),
+      );
+    g.append(svgNode("title", {}, n.label));
+    g.addEventListener("click", () => select(n.id));
+    g.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        select(n.id);
+      }
+    });
+    svg.append(g);
+  };
+  if (root) box(root, pos.get(root.id), 150, "graph-subject", "graph-root-label", 17);
+  for (const n of accounts)
+    box(
+      n,
+      pos.get(n.id),
+      184,
+      "graph-account" + (n.identity_state !== "ACCEPTED" ? " pending" : ""),
+      "graph-label",
+      24,
     );
-    svg.append(group);
-  }
+  rows.forEach((r, i) => {
+    const yy = rowY[i];
+    if (r.header) {
+      svg.append(
+        svgNode(
+          "text",
+          { x: FX - 118, y: yy + 4, class: "graph-group cat-text-" + r.cat },
+          `${r.header.toUpperCase()} · ${r.total}`,
+        ),
+      );
+    } else if (r.more) {
+      svg.append(
+        svgNode(
+          "text",
+          { x: FX - 92, y: yy + 2, class: "graph-more" },
+          `+${r.more} more in the JSON export`,
+        ),
+      );
+    } else {
+      const n = r.fact;
+      box(
+        n,
+        { x: FX, y: yy },
+        236,
+        "graph-fact" +
+          (n.status === "DERIVED" ? " derived" : "") +
+          (n.status !== "DERIVED" && n.status !== "OBSERVED" && n.status !== "ACCEPTED"
+            ? " unverified"
+            : "") +
+          ((n.accounts || []).length > 1 ? " shared" : "") +
+          (state.freshFacts.has(n.id) ? " fresh" : ""),
+        "graph-label",
+        30,
+      );
+    }
+  });
   canvas.append(svg);
-  if (nodes.length > accounts.length + facts.length + 1)
-    canvas.append(
+  renderGraphDetail(graph, byId);
+}
+function renderGraphDetail(graph, byId) {
+  const panel = clear($("graphDetail"));
+  const n = state.graphSelected && byId.get(state.graphSelected);
+  if (!n) {
+    panel.append(
+      node("p", "graph-detail-kicker", "Details"),
+      node(
+        "p",
+        "muted",
+        "Select an account or a fact to see where it came from. Clues read from titles and snippets are leads for review, not verified facts.",
+      ),
+    );
+    return;
+  }
+  const kicker =
+    n.kind === "fact"
+      ? `${(GRAPH_CATEGORIES.find((c) => c[0] === n.category) || [, "Other"])[1]} · ${GRAPH_TYPES[n.type] || n.type}`
+      : n.kind === "account"
+        ? "Account"
+        : "Subject";
+  panel.append(node("p", "graph-detail-kicker", kicker), node("h4", "", n.label));
+  if (n.kind === "account") {
+    panel.append(
+      node(
+        "p",
+        "graph-badge" + (n.identity_state === "ACCEPTED" ? " ok" : ""),
+        n.identity_state === "ACCEPTED" ? "Confirmed identity" : "Not confirmed",
+      ),
+    );
+    const count = (graph.edges || []).filter((e) => e.from === n.id).length;
+    panel.append(node("p", "muted", `${plural(count, "fact")} linked to this account.`));
+    if (n.url) panel.append(safeLink(n.url, host(n.url) || n.url));
+    return;
+  }
+  if (n.kind === "subject") {
+    panel.append(
+      node("p", "muted", `${plural(graphCounts(graph).accounts, "account")} in this view.`),
+    );
+    return;
+  }
+  panel.append(
+    node("p", "graph-badge" + (n.status === "DERIVED" ? " derived" : " ok"), statusText(n)),
+  );
+  if (n.status === "DERIVED") {
+    if (n.quote) panel.append(node("blockquote", "", n.quote));
+    if (n.rule)
+      panel.append(node("p", "source-meta", "Read by: " + (GRAPH_RULES[n.rule] || n.rule)));
+    panel.append(
       node(
         "p",
         "source-meta",
-        "The visual map is limited for readability. The JSON snapshot contains all evidence.",
+        "May describe another person or the page owner. Check the source before relying on it.",
       ),
     );
+  }
+  const owners = n.accounts || [];
+  if (owners.length) {
+    panel.append(node("p", "graph-detail-label", owners.length > 1 ? `Shared by ${owners.length} accounts` : "Exposed by"));
+    const list = node("ul", "graph-detail-list");
+    for (const id of n.accounts || []) {
+      const owner = byId.get(id);
+      const li = node("li");
+      li.append(owner?.url ? safeLink(owner.url, owner.label) : node("span", "", owner?.label || id));
+      list.append(li);
+    }
+    panel.append(list);
+  }
+  const sources = n.sources || [];
+  if (sources.length) {
+    panel.append(node("p", "graph-detail-label", "Sources"));
+    const list = node("ul", "graph-detail-list");
+    for (const s of sources.slice(0, 6)) {
+      const li = node("li");
+      const local = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(s);
+      li.append(safeLink(s, local ? "Search result (local SearXNG)" : host(s) || s));
+      list.append(li);
+    }
+    if (sources.length > 6) list.append(node("li", "muted", `+${sources.length - 6} more`));
+    panel.append(list);
+  }
 }
 function graphCounts(graph) {
   const nodes = graph?.nodes || [];
@@ -1006,10 +1304,12 @@ function graphCounts(graph) {
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
-function renderGraphSummary(graph) {
+function renderGraphSummary(graph, facts) {
   const summary = clear($("graphSummary"));
-  const { accounts, facts } = graphCounts(graph);
+  const { accounts } = graphCounts(graph);
   const confirmedOnly = !$("includeUnconfirmed").checked;
+  const derived = facts.filter((n) => n.status === "DERIVED").length;
+  const shared = facts.filter((n) => (n.accounts || []).length > 1).length;
   summary.append(
     node(
       "strong",
@@ -1019,9 +1319,11 @@ function renderGraphSummary(graph) {
     node(
       "span",
       "",
-      confirmedOnly
-        ? " linked to the subject through your review."
-        : " including candidates that are not confirmed yet.",
+      (derived ? ` (${derived} read from titles and snippets)` : "") +
+        (shared ? `, ${shared} shared by several accounts` : "") +
+        (confirmedOnly
+          ? ". Linked to the subject through your review."
+          : ". Includes candidates that are not confirmed yet."),
     ),
   );
   const fresh = facts.filter((n) => state.freshFacts.has(n.id)).length;
@@ -1429,6 +1731,7 @@ $("graphTab").addEventListener("click", () => {
   renderGraph();
 });
 $("includeUnconfirmed").addEventListener("change", renderGraph);
+$("includeDerived").addEventListener("change", renderGraph);
 $("saveReview").addEventListener("click", () => {
   $("reviewForm").reset();
   $("reviewDialog").showModal();

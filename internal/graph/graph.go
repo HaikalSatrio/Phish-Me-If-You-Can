@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/clues"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
@@ -19,7 +20,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-const SchemaVersion = "exposure-graph-v1"
+const SchemaVersion = "exposure-graph-v2"
 
 // Categories follow the exposure model in Chapter 3; "other" keeps unmapped
 // observed types visible instead of dropping them silently.
@@ -33,6 +34,7 @@ var categoryOf = map[string]string{
 	"education": "affiliation", "membership": "affiliation", "public_office": "affiliation", "organization_label": "affiliation",
 	"location": "routine", "public_event": "routine", "hobby": "routine", "location_label": "routine", "event_label": "routine", "hashtag": "routine",
 	"professional_relationship": "social", "post": "social", "mention": "social",
+	"organization": "affiliation",
 }
 
 // Discovery metadata supports source review but is not a personal fact, the
@@ -46,6 +48,8 @@ var metadataTypes = map[string]bool{
 type Options struct {
 	Policy             domain.Policy
 	IncludeUnconfirmed bool
+	// ObservedOnly leaves out clues derived from discovery metadata.
+	ObservedOnly bool
 }
 
 type Node struct {
@@ -63,6 +67,10 @@ type Node struct {
 	EvidenceIDs     []string `json:"evidence_ids,omitempty"`
 	Sources         []string `json:"sources,omitempty"`
 	Accounts        []string `json:"accounts,omitempty"`
+	// Quote and Rule are set on DERIVED clue nodes: the text they were read
+	// from and the clue rule that read it.
+	Quote string `json:"quote,omitempty"`
+	Rule  string `json:"rule,omitempty"`
 }
 
 type Edge struct {
@@ -79,6 +87,7 @@ type Summary struct {
 	Facts            int            `json:"facts"`
 	FactsByCategory  map[string]int `json:"facts_by_category"`
 	SharedFacts      int            `json:"shared_facts"`
+	DerivedFacts     int            `json:"derived_facts"`
 	Excluded         map[string]int `json:"excluded"`
 }
 
@@ -159,7 +168,12 @@ func (b *builder) fact(account string, category, typ, value, status string, conf
 	n.EvidenceIDs = appendUnique(n.EvidenceIDs, evidenceIDs...)
 	n.Sources = appendUnique(n.Sources, sources...)
 	n.Accounts = appendUnique(n.Accounts, account)
-	b.edge(Edge{From: account, To: id, Kind: "exposes", Confidence: confidence})
+	kind := "exposes"
+	if status == "DERIVED" {
+		// The account's metadata suggests the clue; it does not state it as a field.
+		kind = "suggests"
+	}
+	b.edge(Edge{From: account, To: id, Kind: kind, Confidence: confidence})
 	return id
 }
 
@@ -313,11 +327,18 @@ func Build(c domain.Case, opt Options) Graph {
 		}
 	}
 
+	if !opt.ObservedOnly {
+		b.clues(c, included, evidenceByID, &g.Summary)
+	}
+
 	for _, n := range g.Nodes {
 		if n.Kind != "fact" {
 			continue
 		}
 		g.Summary.Facts++
+		if n.Status == "DERIVED" {
+			g.Summary.DerivedFacts++
+		}
 		g.Summary.FactsByCategory[n.Category]++
 		if len(n.Accounts) > 1 {
 			g.Summary.SharedFacts++
@@ -333,9 +354,67 @@ func Build(c domain.Case, opt Options) Graph {
 	g.Limitations = []string{
 		"Fact nodes are public self-descriptions or extracted claims; the graph does not verify them.",
 		"A fact shared by several accounts is evidence of combination, not proof that the accounts belong to one person.",
-		"Discovery metadata (titles, snippets, page text) is excluded, as in PES.",
+		"Discovery metadata (titles, snippets, page text) is not a fact. DERIVED nodes are rule-based readings of it (" + clues.Version + "); they may describe another person and never enter PES.",
 	}
 	return g
+}
+
+// clues adds DERIVED nodes read from discovery metadata. A clue already
+// covered by a fact or claim on the same account (for example the organization
+// of an extracted "Role @ Organization" relation) is not repeated.
+func (b *builder) clues(c domain.Case, included map[string]string, evidenceByID map[string]domain.Evidence, s *Summary) {
+	labels := map[string][]string{}
+	for _, n := range b.g.Nodes {
+		if n.Kind == "fact" {
+			for _, a := range n.Accounts {
+				labels[a] = append(labels[a], normKey(n.Label))
+			}
+		}
+	}
+	for _, cl := range clues.Extract(c) {
+		account, ok := included[cl.CandidateID]
+		if !ok {
+			continue
+		}
+		value := normKey(cl.Value)
+		covered := false
+		for _, l := range labels[account] {
+			if strings.Contains(l, value) {
+				covered = true
+				break
+			}
+		}
+		if covered {
+			s.Excluded["clue_already_claimed"]++
+			continue
+		}
+		category := categoryOf[cl.Kind]
+		if category == "" {
+			category = "other"
+		}
+		confidence, discoverability := 0.0, 0.0
+		sources := []string{}
+		for i, id := range cl.EvidenceIDs {
+			e := evidenceByID[id]
+			if i == 0 || e.Confidence < confidence {
+				confidence = e.Confidence
+			}
+			if e.Discoverability > discoverability {
+				discoverability = e.Discoverability
+			}
+			sources = appendUnique(sources, sourceURLs(e.Sources)...)
+		}
+		// A reading of free text is weaker than the observation it came from.
+		if confidence > 0.5 {
+			confidence = 0.5
+		}
+		id := b.fact(account, category, cl.Kind, cl.Value, "DERIVED", confidence, discoverability, cl.EvidenceIDs, sources)
+		n := &b.g.Nodes[b.index[id]]
+		if n.Status == "DERIVED" && n.Quote == "" {
+			n.Quote, n.Rule = cl.Quote, cl.Rule
+		}
+		labels[account] = append(labels[account], value)
+	}
 }
 
 func nodeOrder(n Node) string {
