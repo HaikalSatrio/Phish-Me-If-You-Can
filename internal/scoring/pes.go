@@ -19,6 +19,9 @@ func Validate(p domain.Policy) error {
 	if p.Version == "" || !evidence.Unit(p.AcceptThreshold) || !evidence.Unit(p.ReviewThreshold) || p.ReviewThreshold >= p.AcceptThreshold || !evidence.Unit(p.MinimumCoverage) || p.MinimumCoverage == 0 {
 		return fmt.Errorf("invalid policy identity thresholds or coverage")
 	}
+	if !evidence.Unit(p.ConfirmedLinkConfidence) {
+		return fmt.Errorf("confirmed_link_confidence must be between 0 and 1")
+	}
 	if len(p.Weights) != len(Names) {
 		return fmt.Errorf("policy requires exactly five dimension weights")
 	}
@@ -101,9 +104,19 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	r.InputSHA256 = fmt.Sprintf("%x", sha256.Sum256(inputJSON))
 	r.PolicySHA256 = fmt.Sprintf("%x", sha256.Sum256(policyJSON))
 	confidence := map[string]float64{}
+	raised := 0
 	for _, v := range c.Candidates {
 		r.IdentityStates[v.ID] = identity.Resolve(v, p)
 		confidence[v.ID] = v.Confidence
+		// A reviewer's confirmation links the account to the subject even
+		// when the collector found no match to compute confidence from.
+		if v.Decision == "CONFIRM" && r.IdentityStates[v.ID] == "ACCEPTED" && v.Confidence < p.ConfirmedLinkConfidence {
+			confidence[v.ID] = p.ConfirmedLinkConfidence
+			raised++
+		}
+	}
+	if raised > 0 {
+		r.Limitations = append(r.Limitations, fmt.Sprintf("%d reviewer-confirmed identities use candidate confidence %.2f for linkability instead of the lower collector confidence.", raised, p.ConfirmedLinkConfidence))
 	}
 	for _, v := range c.Coverage {
 		if v.Status == "SUCCESS" || v.Status == "EMPTY" {

@@ -290,6 +290,10 @@ type Policy struct {
 	// stand in for missing contact and context categories. Nil keeps scoring
 	// on observed facts only.
 	DerivedClues *DerivedCluePolicy `json:"derived_clues,omitempty"`
+	// ConfirmedLinkConfidence, when positive, is the lowest candidate
+	// confidence used for linkability once a reviewer confirms the identity.
+	// Zero leaves linkability on the collector's confidence alone.
+	ConfirmedLinkConfidence float64 `json:"confirmed_link_confidence,omitempty"`
 }
 
 // DerivedCluePolicy names the clue scopes that may describe the subject and

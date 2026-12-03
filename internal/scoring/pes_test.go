@@ -245,3 +245,44 @@ func TestProfileWithOnlyDerivedCluesIsScored(t *testing.T) {
 		t.Fatalf("observed-only policy scored a profile without observed facts: %+v %v", r.PES, err)
 	}
 }
+
+// A reviewer-confirmed identity whose collector confidence is zero still
+// links its facts to the subject under v2; higher confidence is kept.
+func TestConfirmedIdentityLinkability(t *testing.T) {
+	linkability := func(confidence, floor float64) float64 {
+		c, p := derivedFixture(t)
+		p.ConfirmedLinkConfidence = floor
+		for i := range c.Candidates {
+			if c.Candidates[i].ID == "kevin-profile" {
+				c.Candidates[i].Confidence = confidence
+				c.Candidates[i].Decision = "CONFIRM"
+			}
+		}
+		r, err := Calculate(c, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.IdentityStates["kevin-profile"] != "ACCEPTED" || r.PES == nil {
+			t.Fatalf("confirmed identity not scored: %v", r.IdentityStates)
+		}
+		return r.Dimensions["linkability"].Value
+	}
+	if got := linkability(0, 0); got != 0 {
+		t.Fatalf("without a floor linkability should follow collector confidence 0, got %v", got)
+	}
+	floored, high := linkability(0, 0.9), linkability(0.95, 0.9)
+	if floored <= 0 || high <= floored {
+		t.Fatalf("floor not applied or lowered higher confidence: floored=%v high=%v", floored, high)
+	}
+	if !near(high, linkability(0.95, 0), 1e-12) {
+		t.Fatal("floor changed an identity already above it")
+	}
+	var p domain.Policy
+	if err := storage.Read("../../configs/experimental-v2.json", &p); err != nil || p.ConfirmedLinkConfidence != p.AcceptThreshold {
+		t.Fatalf("v2 should floor confirmed identities at its accept threshold: %v %v", p.ConfirmedLinkConfidence, err)
+	}
+	p.ConfirmedLinkConfidence = 1.5
+	if Validate(p) == nil {
+		t.Fatal("confirmed_link_confidence above 1 accepted")
+	}
+}

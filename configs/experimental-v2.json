@@ -3,6 +3,7 @@
   "accept_threshold": 0.9,
   "review_threshold": 0.6,
   "minimum_coverage": 0.75,
+  "confirmed_link_confidence": 0.9,
   "weights": {
     "discoverability": 0.2,
     "linkability": 0.2,
