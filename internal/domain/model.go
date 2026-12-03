@@ -294,6 +294,17 @@ type Policy struct {
 	// confidence used for linkability once a reviewer confirms the identity.
 	// Zero leaves linkability on the collector's confidence alone.
 	ConfirmedLinkConfidence float64 `json:"confirmed_link_confidence,omitempty"`
+	// Remediation, when set, asks for the cheapest facts to hide so that no
+	// scenario keeps its support at or above the threshold.
+	Remediation *RemediationPolicy `json:"remediation,omitempty"`
+}
+
+// RemediationPolicy prices hiding one fact by its category. A scenario is open
+// while its support is at least ScenarioThreshold.
+type RemediationPolicy struct {
+	ScenarioThreshold float64            `json:"scenario_threshold"`
+	DefaultCost       float64            `json:"default_cost"`
+	Costs             map[string]float64 `json:"costs,omitempty"`
 }
 
 // DerivedCluePolicy names the clue scopes that may describe the subject and
@@ -372,5 +383,36 @@ type Report struct {
 	Scenarios       []Scenario           `json:"scenarios"`
 	DerivedFacts    []DerivedFact        `json:"derived_facts,omitempty"`
 	Attributions    *Attributions        `json:"attributions,omitempty"`
+	Remediation     *Remediation         `json:"remediation,omitempty"`
 	Limitations     []string             `json:"limitations"`
+}
+
+// Remediation lists the cheapest minimal cuts: sets of fact categories whose
+// facts, once hidden, leave every scenario below the threshold. PESAfter is a
+// counterfactual score with coverage and identity decisions held fixed.
+type Remediation struct {
+	Threshold     float64             `json:"scenario_threshold"`
+	Method        string              `json:"method"`
+	OpenScenarios []string            `json:"open_scenarios"`
+	PESBefore     float64             `json:"pes_before"`
+	Options       []RemediationOption `json:"options"`
+}
+
+type RemediationOption struct {
+	Categories []string           `json:"categories"`
+	Cost       float64            `json:"cost"`
+	PESAfter   float64            `json:"pes_after"`
+	Support    map[string]float64 `json:"scenario_support_after"`
+	Actions    []RemediationStep  `json:"actions"`
+}
+
+// RemediationStep is one fact to hide and what hiding it costs.
+type RemediationStep struct {
+	ID          string   `json:"id"`
+	CandidateID string   `json:"candidate_id"`
+	Category    string   `json:"category"`
+	Value       string   `json:"value"`
+	Source      string   `json:"source"`
+	EvidenceIDs []string `json:"evidence_ids"`
+	Cost        float64  `json:"cost"`
 }

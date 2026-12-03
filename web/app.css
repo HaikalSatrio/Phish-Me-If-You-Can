@@ -1904,6 +1904,49 @@ dialog form > .muted {
   display: block;
   font-size: 0.75rem;
 }
+/* Remediation min-cut */
+.remediation-open {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+}
+.remediation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.remediation-list > li {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.remediation-list > li.best {
+  border-color: var(--green);
+}
+.remediation-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.remediation-head strong {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.remediation-score {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.remediation-facts {
+  margin: 6px 0;
+  padding-left: 18px;
+  font-size: 0.82rem;
+}
+.remediation-list small {
+  font-size: 0.72rem;
+}
 @media (max-width: 760px) {
   .pes-columns {
     grid-template-columns: 1fr;

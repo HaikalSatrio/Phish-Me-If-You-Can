@@ -39,6 +39,7 @@ type game struct {
 	contact    []int
 	context    []int
 	scenarios  [][]int
+	scenarioID []string
 	weights    [5]float64
 	weightSum  float64
 }
@@ -69,6 +70,7 @@ func newGame(players []player, p domain.Policy) *game {
 			s = append(s, index(t))
 		}
 		g.scenarios = append(g.scenarios, s)
+		g.scenarioID = append(g.scenarioID, id)
 	}
 	for i, n := range Names {
 		g.weights[i] = p.Weights[n]
@@ -124,20 +126,26 @@ func (c *coalition) value() float64 {
 		}
 	}
 	dims[3] = float64(present) / float64(len(c.g.context))
-	for _, s := range c.g.scenarios {
-		met := 0
-		for _, k := range s {
-			if c.count[k] > 0 {
-				met++
-			}
-		}
-		dims[4] = math.Max(dims[4], float64(met)/float64(len(s)))
+	for i := range c.g.scenarios {
+		dims[4] = math.Max(dims[4], c.support(i))
 	}
 	total := 0.0
 	for i, d := range dims {
 		total += d * c.g.weights[i]
 	}
 	return total / c.g.weightSum * 100
+}
+
+// support is the fraction of scenario i's prerequisites the coalition meets.
+func (c *coalition) support(i int) float64 {
+	s := c.g.scenarios[i]
+	met := 0
+	for _, k := range s {
+		if c.count[k] > 0 {
+			met++
+		}
+	}
+	return float64(met) / float64(len(s))
 }
 
 // shapley returns each group's Shapley value, where a group is a set of

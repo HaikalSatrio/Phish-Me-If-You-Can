@@ -158,6 +158,7 @@ function renderPES() {
   else if (r.pes == null) note = "Confirmed accounts have no scorable facts yet";
   $("pesNote").textContent = note;
   renderPESBreakdown();
+  renderRemediation();
 }
 // Shapley values split the PES among facts and accounts; they add up to the
 // score, so each row reads as "points of PES this item accounts for".
@@ -196,10 +197,57 @@ function renderPESBreakdown() {
       `${GRAPH_TYPES[f.category] || f.category} · ${f.source === "derived" ? "clue" : "observed"} · ${accountName(f.candidate_id)}`,
   );
   fill($("pesAccounts"), a.accounts, (x) => accountName(x.id), (x) => `${x.evidence_ids.length} evidence items`);
+  const total = `Total PES ${Number(state.view.report.pes).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   $("pesMethod").textContent =
     a.method === "exact"
-      ? "Exact Shapley values; they add up to the PES"
-      : `Shapley values estimated from ${a.samples.toLocaleString("en-US")} orderings; they add up to the PES`;
+      ? `${total} · exact Shapley values add up to it`
+      : `${total} · Shapley values from ${a.samples.toLocaleString("en-US")} orderings add up to it`;
+}
+// Remediation options are minimal cuts: hiding every fact in the listed
+// categories leaves each scenario below the policy threshold.
+const SCENARIO_NAMES = {
+  work_related_request: "Work-related request",
+  community_event: "Community event invite",
+  campus_request: "Campus request",
+};
+function renderRemediation() {
+  const m = state.view?.report?.remediation;
+  $("remediation").hidden = !m || changed() > 0;
+  if (!m) return;
+  const scenario = (id) => SCENARIO_NAMES[id] || id.replaceAll("_", " ");
+  const category = (c) => GRAPH_TYPES[c] || c.replaceAll("_", " ");
+  const score = (v) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const threshold = `${Math.round(m.scenario_threshold * 100)}%`;
+  $("remediationMethod").textContent =
+    m.method === "exact" ? "Exact minimum-cost cuts" : "Not computed for this many categories";
+  $("remediationOpen").textContent = m.open_scenarios.length
+    ? `Open at ${threshold} or more of their prerequisites: ${m.open_scenarios.map(scenario).join(", ")}.`
+    : `No scenario reaches ${threshold} of its prerequisites; nothing needs hiding under this policy.`;
+  const list = $("remediationOptions");
+  clear(list);
+  m.options.forEach((o, i) => {
+    const row = node("li", i === 0 ? "best" : "");
+    const head = node("div", "remediation-head");
+    head.append(
+      node("strong", "", `Hide ${o.categories.map(category).join(" + ")}`),
+      node("span", "remediation-score", `PES ${score(m.pes_before)} → ${score(o.pes_after)}`),
+    );
+    const facts = node("ul", "remediation-facts");
+    for (const a of o.actions) {
+      const li = node("li", "", a.value);
+      li.title = `${category(a.category)} · ${a.source === "derived" ? "clue" : "observed"} · cost ${a.cost} · evidence ${a.evidence_ids.join(", ")}`;
+      facts.append(li);
+    }
+    const after = Object.entries(o.scenario_support_after)
+      .map(([id, s]) => `${scenario(id)} ${Math.round(s * 100)}%`)
+      .join(" · ");
+    row.append(
+      head,
+      facts,
+      node("small", "muted", `${o.actions.length} facts · cost ${score(o.cost)} · after: ${after}`),
+    );
+    list.append(row);
+  });
 }
 function updateDraftBar() {
   renderPES();

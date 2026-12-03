@@ -18,6 +18,16 @@
     "community_event": ["hobby", "public_event", "email"],
     "campus_request": ["education", "public_event", "email"]
   },
+  "remediation": {
+    "scenario_threshold": 0.5,
+    "default_cost": 1,
+    "costs": {
+      "username": 3,
+      "email": 2,
+      "phone": 2,
+      "messaging_account": 2
+    }
+  },
   "derived_clues": {
     "scopes": ["profile", "near-name"],
     "kinds": {

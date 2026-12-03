@@ -66,6 +66,16 @@ func Validate(p domain.Policy) error {
 			}
 		}
 	}
+	if rp := p.Remediation; rp != nil {
+		if !(rp.ScenarioThreshold > 0 && rp.ScenarioThreshold <= 1) || !(rp.DefaultCost > 0) || math.IsInf(rp.DefaultCost, 0) {
+			return fmt.Errorf("remediation requires a scenario threshold in (0, 1] and a positive default cost")
+		}
+		for category, cost := range rp.Costs {
+			if category == "" || !(cost > 0) || math.IsInf(cost, 0) {
+				return fmt.Errorf("remediation cost for %q must be positive", category)
+			}
+		}
+	}
 	for _, group := range groups {
 		seen := map[string]bool{}
 		for _, s := range group {
@@ -222,6 +232,9 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		r.PES = &pes
 		r.Status = "EXPERIMENTAL"
 		attribute(&r, c, p, players)
+		if p.Remediation != nil {
+			remediate(&r, p, players)
+		}
 	}
 	return r, nil
 }
