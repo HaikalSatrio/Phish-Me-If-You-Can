@@ -16,6 +16,35 @@ import (
 func Unit(v float64) bool       { return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 && v <= 1 }
 func canonical(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
 
+// now is the reference clock for rejecting future timestamps; tests replace it.
+var now = time.Now
+
+// ClockSkew is how far a recorded time may run ahead of this machine's clock
+// before it is treated as invalid rather than as ordinary clock drift.
+const ClockSkew = time.Hour
+
+// recordedTime parses an RFC 3339 time that must already have happened.
+// An observation or review dated in the future cannot describe what a
+// collector or reviewer saw, so it is invalid provenance.
+func recordedTime(value string) (time.Time, error) {
+	at, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return at, err
+	}
+	if at.After(now().Add(ClockSkew)) {
+		return at, fmt.Errorf("%s is in the future", value)
+	}
+	return at, nil
+}
+
+// publicURL reports whether raw is an absolute http(s) URL with a host and
+// without embedded credentials. Provenance is stored and shown in reports, so
+// a user:password part would leak a secret into every later snapshot.
+func publicURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != "" && u.User == nil
+}
+
 // Informative reports whether a value has at least one letter or digit.
 // Profiles use "-", "." or "—" for an empty display name; such a value
 // states nothing about the person and is not a fact.
@@ -40,13 +69,12 @@ func Normalize(c domain.Case) (domain.Case, error) {
 	}
 	receipts := map[string]bool{}
 	for _, receipt := range c.Receipts {
-		u, err := url.Parse(receipt.URL)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || receipt.Platform == "" || receipt.Rule == "" || receipt.Reason == "" || receipts[receipt.URL] || receipt.Bytes < 0 {
+		if !publicURL(receipt.URL) || receipt.Platform == "" || receipt.Rule == "" || receipt.Reason == "" || receipts[receipt.URL] || receipt.Bytes < 0 {
 			return c, fmt.Errorf("invalid or duplicate collection receipt")
 		}
 		receipts[receipt.URL] = true
-		if _, err := time.Parse(time.RFC3339, receipt.ObservedAt); err != nil {
-			return c, fmt.Errorf("invalid receipt observation time")
+		if _, err := recordedTime(receipt.ObservedAt); err != nil {
+			return c, fmt.Errorf("invalid receipt observation time: %w", err)
 		}
 		switch receipt.Status {
 		case "SUCCESS", "EMPTY", "BLOCKED", "FAILED", "NOT_CHECKED":
@@ -84,7 +112,7 @@ func Normalize(c domain.Case) (domain.Case, error) {
 	lastReview := map[string]string{}
 	previousReviewTime := time.Time{}
 	for _, review := range c.IdentityReviews {
-		at, err := time.Parse(time.RFC3339, review.At)
+		at, err := recordedTime(review.At)
 		if err != nil || at.Before(previousReviewTime) || strings.TrimSpace(review.Reason) == "" || len(review.Reason) > 2000 || len(review.Decisions) != len(c.Candidates) {
 			return c, fmt.Errorf("invalid identity review")
 		}
@@ -159,9 +187,31 @@ func Normalize(c domain.Case) (domain.Case, error) {
 		if e.Status == "INFERRED" && len(e.SupportingIDs) == 0 {
 			return c, fmt.Errorf("missing supporting evidence for %s", e.ID)
 		}
+		quoted := e.InferenceQuote == ""
 		for _, id := range e.SupportingIDs {
 			if !ids[id] || claims[id].ID == e.ID || owners[id] != e.CandidateID {
 				return c, fmt.Errorf("invalid supporting reference %s in %s", id, e.ID)
+			}
+			// A standing fact cannot rest on a claim that was rejected or never
+			// had a value. A rejected inference keeps its trail for audit.
+			if parent := claims[id]; e.Status != "REJECTED" && parent.Status != "OBSERVED" && parent.Status != "INFERRED" {
+				return c, fmt.Errorf("supporting reference %s in %s has status %s", id, e.ID, parent.Status)
+			}
+			if !quoted && strings.Contains(canonical(claims[id].Value), canonical(e.InferenceQuote)) {
+				quoted = true
+			}
+		}
+		// Inference details describe how a value was derived; a rejected
+		// inference keeps them so the rejection can be audited.
+		if e.Status != "INFERRED" && e.Status != "REJECTED" && (e.InferenceRule != "" || e.InferenceQuote != "" || e.InferenceQuoteType != "" || len(e.InferenceAlternatives) > 0) {
+			return c, fmt.Errorf("inference details on %s evidence %s", e.Status, e.ID)
+		}
+		if !quoted {
+			return c, fmt.Errorf("inference quote for %s does not appear in its supporting evidence", e.ID)
+		}
+		for _, alt := range e.InferenceAlternatives {
+			if strings.TrimSpace(alt.Value) == "" || alt.Rule == "" || !Unit(alt.Confidence) {
+				return c, fmt.Errorf("invalid inference alternative in %s", e.ID)
 			}
 		}
 		for _, s := range e.Sources {
@@ -182,12 +232,11 @@ func Normalize(c domain.Case) (domain.Case, error) {
 					return c, fmt.Errorf("invalid response provenance for %s", e.ID)
 				}
 			}
-			u, err := url.Parse(s.URL)
-			if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || s.Collector == "" {
+			if !publicURL(s.URL) || s.Collector == "" {
 				return c, fmt.Errorf("invalid source for %s", e.ID)
 			}
-			if _, err := time.Parse(time.RFC3339, s.ObservedAt); err != nil {
-				return c, fmt.Errorf("invalid observation time for %s", e.ID)
+			if _, err := recordedTime(s.ObservedAt); err != nil {
+				return c, fmt.Errorf("invalid observation time for %s: %w", e.ID, err)
 			}
 		}
 	}
@@ -373,7 +422,7 @@ func Normalize(c domain.Case) (domain.Case, error) {
 		}
 		previousTime := time.Time{}
 		for _, review := range r.Reviews {
-			at, err := time.Parse(time.RFC3339, review.At)
+			at, err := recordedTime(review.At)
 			if err != nil || at.Before(previousTime) || strings.TrimSpace(review.Reason) == "" || len(review.Reason) > 2000 || (review.Decision != "ACCEPT" && review.Decision != "REJECT" && review.Decision != "PENDING") {
 				return c, fmt.Errorf("invalid relationship review %s", r.ID)
 			}

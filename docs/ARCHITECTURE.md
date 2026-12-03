@@ -7,7 +7,7 @@ The core uses Go; HTML ingestion uses the version-pinned golang.org/x/net/html p
 Search clues now include an exact public email, up to four organization hints, and opt-in traversal of public account self-links. Clues persist in the search session but do not become observed profile evidence. Linked candidates retain their origin URL and published-link evidence in review cards; they remain separate identities requiring operator review. CAPTCHA/login/consent barriers produce blocked-source diagnostics rather than profile facts. See [public account discovery](PUBLIC-ACCOUNT-DISCOVERY.md) for semantics, supported routes, budgets, and validation limits.
 
 1. Decode a single JSON document, rejecting unknown fields.
-2. Validate schema version, candidates, facts, provenance, and coverage.
+2. Validate schema version, candidates, facts, provenance, and coverage. Recorded times cannot lie in the future, source URLs cannot carry credentials, and inference quotes must come from the supporting evidence. See [the provenance checks](VALIDATION.md#evidence-provenance-checks-4-december-2026).
 3. Normalize whitespace and fact categories. Merge identical observed claims within a candidate, retaining source records and original IDs as aliases.
 4. Resolve candidate states under the selected policy.
 5. Exclude unaccepted identities, non-observed facts, zero-confidence facts, and conflicting workplace or role claims.

@@ -2,6 +2,21 @@
 
 The current deterministic extraction pipeline is `relations-v13`. The dated entries below describe historical validation of earlier versions, not the current pipeline's accuracy. See [the matrix and post-audit evaluation](MATRIX-RESULTS-2026-10-26.md) and [the later access evaluation](ACCESS-RELIABILITY-2026-10-27.md) for subsequent results and their limits.
 
+## Evidence provenance checks, 4 December 2026
+
+`evidence.Normalize`, which every command and the local UI run before using a snapshot, now also rejects:
+
+- **Future timestamps.** Source observations, collection receipts, identity reviews and relationship reviews dated more than `ClockSkew` (one hour) ahead of the local clock. Such a time cannot describe what a collector or reviewer saw. The hour tolerates ordinary clock drift.
+- **Credentials in URLs.** Source and receipt URLs with a `user:password@` part. Provenance URLs are copied into every later snapshot and report, so an embedded secret would spread.
+- **Inference quotes that are not in the evidence.** When an inferred fact records `inference_quote`, the quote must appear in at least one of its supporting observations, ignoring case and spacing.
+- **Inference details on observed facts.** `inference_rule`, `inference_quote`, `inference_quote_type` and `inference_alternatives` are allowed only on `INFERRED` evidence, and on `REJECTED` evidence so a rejected inference keeps its audit trail.
+- **Malformed inference alternatives.** Each alternative needs a value, a rule and a confidence between 0 and 1.
+- **Standing facts resting on rejected evidence.** An `INFERRED` or `OBSERVED` fact cannot list `REJECTED` or `UNKNOWN` evidence among its `supporting_ids`.
+
+Before the change, the rules were replayed over every local case snapshot under the ignored `data/` directory: 3,415 snapshots, all valid under the previous rules. With the new rules, one archived snapshot failed. It kept the rule and quote of inferences that an older pipeline had rejected, which is why `REJECTED` evidence may keep inference details. After that adjustment, all 3,415 snapshots remain valid, so existing sessions still open. `internal/evidence/provenance_test.go` covers each rule and the allowed cases: clock drift within the tolerance, a quote that differs only in case and spacing, and the audit trail of a rejected inference.
+
+These checks find inconsistent or tampered provenance. They do not show that a source still says what was recorded, that a quote is attributed to the right person, or that an identity link is correct.
+
 ## New-name comparison and passage extraction, 24 October 2026
 
 The pipeline evaluated in this entry was `relations-v4`. Three previously unsearched names were collected once and replayed through rules and local Qwen before and after the changes. Observed evidence hashes match across replays. See [COMPARISON-NEW-NAMES.md](COMPARISON-NEW-NAMES.md) for per-name results, errors, model configuration, artifacts, and limitations. Rules then filled six company fields and nine role fields across 15 candidates; the earlier pipeline filled one incorrect company and five roles. Model proposals passing validation increased from three to thirteen, including overlap with rules. These counts do not measure general accuracy or establish current employment truth.
