@@ -187,6 +187,9 @@ async function openCase(id) {
   state.view = view;
   state.freshFacts = new Set();
   state.graphSelected = null;
+  // With no confirmed account the confirmed-only map is empty, so start
+  // from all candidates; once identities are confirmed, start from those.
+  $("includeUnconfirmed").checked = !graphCounts(view.confirmed_graph).accounts;
   state.draft = new Map(view.cards.map((c) => [c.candidate_id, c.decision]));
   state.original = new Map(state.draft);
   state.selected =
@@ -1783,13 +1786,13 @@ $("reviewForm").addEventListener("submit", async (event) => {
     state.freshFacts = new Set(
       after.facts.map((n) => n.id).filter((id) => !before.has(id)),
     );
-    $("includeUnconfirmed").checked = false;
+    $("includeUnconfirmed").checked = !after.accounts;
     showTab(true);
     renderGraph();
     toast(
       after.accounts
         ? `Review saved. The map shows ${plural(after.accounts, "confirmed account")} and ${plural(after.facts.length, "fact")}${state.freshFacts.size ? `, ${state.freshFacts.size} new` : ""}.`
-        : "Review saved. No account is confirmed yet, so the map is empty.",
+        : "Review saved. No account is confirmed yet, so the map shows all candidates.",
     );
   } catch (e) {
     toast(e.message, true);

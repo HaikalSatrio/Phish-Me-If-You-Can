@@ -10,7 +10,7 @@ Jalankan dari root repository pada Windows:
 powershell -ExecutionPolicy Bypass -File scripts/start-local-ui.ps1
 ```
 
-Buka `http://127.0.0.1:8787`. Script membuat executable jika belum tersedia dan menjalankan server di background. Port lain dapat dipilih dengan `-Port 8788`. Log dan PID disimpan pada `data/ui-*` dan `data/ui-server.pid`. Jika source Go berubah, hentikan proses UI yang sesuai, build ulang executable, lalu jalankan kembali script.
+Buka `http://127.0.0.1:8787`. Script membangun executable jika belum ada atau jika source Go (`cmd/`, `internal/`, `go.mod`, `go.sum`) lebih baru, lalu menjalankan server di background. Jika server UI dari executable lama masih berjalan di port tersebut, script menghentikannya dan menjalankan build terbaru; `-Restart` memaksa restart. Port lain dapat dipilih dengan `-Port 8788`. Log dan PID disimpan pada `data/ui-*` dan `data/ui-server.pid`. File `web/` dibaca langsung dari disk, jadi perubahan UI cukup dengan reload halaman.
 
 Alternatif foreground pada platform dengan Go:
 

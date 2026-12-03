@@ -1,5 +1,6 @@
 param(
-    [ValidateRange(1024, 65535)][int]$Port = 8787
+    [ValidateRange(1024, 65535)][int]$Port = 8787,
+    [switch]$Restart
 )
 
 $ErrorActionPreference = 'Stop'
@@ -9,19 +10,51 @@ $url = "http://$address"
 $binary = Join-Path $repositoryRoot 'bin/pmiyc-ui.exe'
 $dataDirectory = Join-Path $repositoryRoot 'data'
 
-try {
-    $health = Invoke-RestMethod -Uri "$url/api/health" -TimeoutSec 2
-    if ($health.service -eq 'pmiyc-ui') {
-        Write-Host "PMIYC UI is ready at $url"
-        exit 0
+$pidFile = Join-Path $dataDirectory 'ui-server.pid'
+
+# The UI serves web/ from disk but runs the Go engine from the executable,
+# so the executable must be rebuilt whenever Go sources change.
+function Test-BinaryStale {
+    if (-not (Test-Path -LiteralPath $binary)) { return $true }
+    $built = (Get-Item -LiteralPath $binary).LastWriteTimeUtc
+    $sources = @(Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'cmd'), (Join-Path $repositoryRoot 'internal') -Recurse -Filter '*.go' -File)
+    $sources += @(Get-Item -LiteralPath (Join-Path $repositoryRoot 'go.mod'), (Join-Path $repositoryRoot 'go.sum') -ErrorAction SilentlyContinue)
+    return [bool]($sources | Where-Object { $_.LastWriteTimeUtc -gt $built } | Select-Object -First 1)
+}
+
+function Get-RunningUi {
+    $listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $listener) { return $null }
+    $process = Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue
+    if ($process -and $process.Path -and ((Resolve-Path -LiteralPath $process.Path).Path -eq (Resolve-Path -LiteralPath $binary -ErrorAction SilentlyContinue).Path)) {
+        return $process
     }
-} catch {}
+    return $null
+}
+
+$stale = Test-BinaryStale
+$running = Get-RunningUi
+if ($running -and ($Restart -or $stale -or $running.StartTime.ToUniversalTime() -lt (Get-Item -LiteralPath $binary).LastWriteTimeUtc)) {
+    Write-Host "Stopping the running UI (PID $($running.Id)) to load the current build."
+    Stop-Process -Id $running.Id -Force
+    $running.WaitForExit(10000) | Out-Null
+    Remove-Item -LiteralPath $pidFile -ErrorAction SilentlyContinue
+} else {
+    try {
+        $health = Invoke-RestMethod -Uri "$url/api/health" -TimeoutSec 2
+        if ($health.service -eq 'pmiyc-ui') {
+            Write-Host "PMIYC UI is ready at $url"
+            exit 0
+        }
+    } catch {}
+}
 
 if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
     throw "Port $Port is already in use by another service. Choose another -Port."
 }
 
-if (-not (Test-Path -LiteralPath $binary)) {
+if ($stale) {
+    Write-Host 'Building the UI executable from the current sources.'
     New-Item -ItemType Directory -Force -Path (Join-Path $repositoryRoot 'bin') | Out-Null
     Push-Location $repositoryRoot
     try {
@@ -44,7 +77,7 @@ $stdout = Join-Path $dataDirectory "ui-$stamp.log"
 $stderr = Join-Path $dataDirectory "ui-$stamp-error.log"
 $arguments = @('serve', '-addr', $address, '-root', ('"' + $repositoryRoot + '"'))
 $uiProcess = Start-Process -FilePath $binary -ArgumentList $arguments -WorkingDirectory $repositoryRoot -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
-Set-Content -LiteralPath (Join-Path $dataDirectory 'ui-server.pid') -Value $uiProcess.Id
+Set-Content -LiteralPath $pidFile -Value $uiProcess.Id
 $deadline = [DateTime]::UtcNow.AddSeconds(15)
 while ([DateTime]::UtcNow -lt $deadline) {
     $uiProcess.Refresh()
