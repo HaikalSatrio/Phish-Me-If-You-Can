@@ -1,6 +1,8 @@
 package clues
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
@@ -12,19 +14,51 @@ func ev(id, cand, typ, value string) domain.Evidence {
 
 func find(cl []Clue, kind, value string) *Clue {
 	for i := range cl {
-		if cl[i].Kind == kind && cl[i].Value == value {
+		if cl[i].Kind == kind && strings.EqualFold(cl[i].Value, value) {
 			return &cl[i]
 		}
 	}
 	return nil
 }
 
+func caseFor(name string, candidates []domain.Candidate, evidence ...domain.Evidence) domain.Case {
+	return domain.Case{Target: domain.Target{ID: "t", Name: name}, Candidates: candidates, Evidence: evidence}
+}
+
 func testCase(evidence ...domain.Evidence) domain.Case {
-	return domain.Case{
-		Target:     domain.Target{ID: "t", Name: "Mira Example Putri"},
-		Candidates: []domain.Candidate{{ID: "a"}, {ID: "b"}, {ID: "c", Decision: "CONFIRM"}, {ID: "d", Decision: "REJECT"}},
-		Evidence:   evidence,
+	return caseFor("Mira Example Putri",
+		[]domain.Candidate{{ID: "a"}, {ID: "b"}, {ID: "c", Decision: "CONFIRM"}, {ID: "d", Decision: "REJECT"}},
+		evidence...)
+}
+
+func want(t *testing.T, cl []Clue, kind, value, scope string) {
+	t.Helper()
+	c := find(cl, kind, value)
+	if c == nil {
+		t.Errorf("missing %s %q in %s", kind, value, dump(cl))
+		return
 	}
+	if scope != "" && c.Scope != scope {
+		t.Errorf("%s %q has scope %s, want %s", kind, value, c.Scope, scope)
+	}
+	if c.Quote == "" || c.Rule == "" || len(c.EvidenceIDs) == 0 {
+		t.Errorf("%s %q lacks provenance: %+v", kind, value, *c)
+	}
+}
+
+func none(t *testing.T, cl []Clue, kind, value string) {
+	t.Helper()
+	if c := find(cl, kind, value); c != nil {
+		t.Errorf("unexpected %s %q: %+v", kind, value, *c)
+	}
+}
+
+func dump(cl []Clue) string {
+	var b strings.Builder
+	for _, c := range cl {
+		fmt.Fprintf(&b, "\n  %s/%s %q (%s)", c.Kind, c.Scope, c.Value, c.Rule)
+	}
+	return b.String()
 }
 
 func TestHeadlineRoleOrganizationTeamAndEvent(t *testing.T) {
@@ -33,31 +67,18 @@ func TestHeadlineRoleOrganizationTeamAndEvent(t *testing.T) {
 		ev("e2", "a", "page_description", `105 likes, 0 comments - orbitcsc on June 22, 2025: "[𝐏𝐑𝐄𝐒𝐓𝐀𝐒𝐈: 𝐢𝐅𝐄𝐒𝐓 𝐎𝐔 𝟐𝟎𝟐𝟓] Selamat kepada Tim KILAT Kembali Ukir Prestasi 🔐 #ctfcompetition @mira.example"`),
 	)
 	cl := Extract(c)
-	for _, want := range []struct{ kind, value string }{
-		{"role", "Cyber Security Student"},
-		{"education", "Orbit University"},
-		{"role", "CTF Player"},
-		{"organization_label", "KILAT"},
-		{"membership", "KILAT"},
-		{"event_label", "iFEST OU 2025"},
-		{"hashtag", "ctfcompetition"},
-		{"mention", "orbitcsc"},
-		{"mention", "mira.example"},
-	} {
-		if find(cl, want.kind, want.value) == nil {
-			t.Errorf("missing %s %q in %+v", want.kind, want.value, cl)
-		}
-	}
-	if find(cl, "event_label", "CTF Player") != nil {
-		t.Error("role read as event")
-	}
-	if find(cl, "education", "Cyber Security Orbit University") != nil {
-		t.Error("longer headline form of an organization kept")
-	}
-	got := find(cl, "role", "Cyber Security Student")
-	if got.Quote == "" || len(got.EvidenceIDs) != 1 || got.EvidenceIDs[0] != "e1" || got.Rule == "" {
-		t.Errorf("clue lacks provenance: %+v", got)
-	}
+	want(t, cl, "role", "Cyber Security Student", ScopeNearName)
+	want(t, cl, "education", "Orbit University", "")
+	want(t, cl, "role", "CTF Player", ScopeNearName)
+	want(t, cl, "organization_label", "KILAT", "")
+	want(t, cl, "membership", "KILAT", ScopePage)
+	// The subject is tagged (@mira.example) in the post, so the event sits next to the name.
+	want(t, cl, "event_label", "iFEST OU 2025", ScopeNearName)
+	want(t, cl, "hashtag", "ctfcompetition", "")
+	want(t, cl, "mention", "orbitcsc", "")
+	want(t, cl, "mention", "mira.example", "")
+	none(t, cl, "event_label", "CTF Player")
+	none(t, cl, "education", "Cyber Security Orbit University")
 }
 
 func TestUnboundAndRejectedCandidatesAreNotRead(t *testing.T) {
@@ -72,48 +93,148 @@ func TestUnboundAndRejectedCandidatesAreNotRead(t *testing.T) {
 			t.Fatalf("clue from unbound or rejected candidate: %+v", x)
 		}
 	}
-	if find(cl, "organization_label", "PT Bank Contoh") == nil {
-		t.Fatalf("confirmed candidate not read: %+v", cl)
-	}
+	want(t, cl, "organization_label", "PT Bank Contoh", ScopeProfile)
+	want(t, cl, "role", "Branch Manager", ScopeProfile)
 }
 
 func TestContacts(t *testing.T) {
 	c := testCase(
 		ev("e1", "a", "search_snippet", "Mira Example Putri — email mira.putri@example.org, WA 0812-3456-7890, info@example.org"),
 		ev("e2", "a", "page_text", "Staff list: budi@example.org 081299990000. Contact Mira Example at +62 811 2222 3333 or mira@example.org"),
-		ev("e3", "a", "page_links", "https://example.org https://wa.me/6281200001111"),
+		ev("e3", "c", "page_links", "https://example.org https://wa.me/6281200001111"),
+		ev("e4", "a", "page_links", "https://wa.me/6281288887777"),
 	)
 	cl := Extract(c)
-	for _, want := range []struct{ kind, value string }{
-		{"email", "mira.putri@example.org"}, {"phone", "081234567890"},
-		{"phone", "+6281122223333"}, {"email", "mira@example.org"}, {"phone", "+6281200001111"},
-	} {
-		if find(cl, want.kind, want.value) == nil {
-			t.Errorf("missing %s %q in %+v", want.kind, want.value, cl)
-		}
+	want(t, cl, "email", "mira.putri@example.org", ScopeNearName)
+	want(t, cl, "phone", "081234567890", ScopeNearName)
+	want(t, cl, "phone", "+6281122223333", ScopeNearName)
+	want(t, cl, "email", "mira@example.org", ScopeNearName)
+	want(t, cl, "phone", "+6281200001111", ScopeProfile)
+	for _, bad := range []string{"info@example.org", "budi@example.org"} {
+		none(t, cl, "email", bad)
 	}
-	for _, bad := range []string{"info@example.org", "budi@example.org", "081299990000"} {
-		if find(cl, "email", bad) != nil || find(cl, "phone", bad) != nil {
-			t.Errorf("unrelated contact kept: %s", bad)
-		}
-	}
+	none(t, cl, "phone", "081299990000")
+	// A WhatsApp link on a page that only mentions the subject is the page owner's.
+	none(t, cl, "phone", "+6281288887777")
 }
 
 func TestNoiseFilters(t *testing.T) {
 	c := testCase(
-		ev("e1", "a", "search_title", "Mira Example Putri - Deputy Project Manager Tonton sekarang at Contoso Group"),
-		ev("e2", "a", "search_snippet", "Mira Example Putri. Memiliki pengalaman sebagai UI/UX Designer selama magang di PT Contoh. Tim Juara! Ini lomba"),
-		ev("e3", "a", "page_title", "Mira Example Putri &amp; Head of Strategic Planning &amp; Assurance at Contoso Group"),
+		ev("e1", "c", "search_title", "Mira Example Putri - Deputy Project Manager Tonton sekarang at Contoso Group"),
+		ev("e2", "c", "search_snippet", "Mira Example Putri. Memiliki pengalaman sebagai UI/UX Designer selama magang di PT Contoh. Tim Juara! Ini lomba"),
+		ev("e3", "c", "page_title", "Mira Example Putri &amp; Head of Strategic Planning &amp; Assurance at Contoso Group"),
+		ev("e4", "c", "page_description", "Alamat: 16830 · Jabatan: Wakil Ketua; Tanggal Lahir: 19/07/1990"),
 	)
 	cl := Extract(c)
-	if find(cl, "role", "Deputy Project Manager") == nil || find(cl, "role", "Head of Strategic Planning & Assurance") == nil {
-		t.Errorf("role trimming failed: %+v", cl)
-	}
+	want(t, cl, "role", "Deputy Project Manager", "")
+	want(t, cl, "role", "Head of Strategic Planning & Assurance", "")
+	want(t, cl, "role", "Wakil Ketua", ScopeProfile)
+	want(t, cl, "birth_info", "19/07/1990", ScopeProfile)
 	for _, x := range cl {
 		switch x.Value {
-		case "Juara", "Ini lomba", "lomba", "PT", "UI/UX Designer selama magang", "Mira Example Putri":
+		case "Juara", "Ini lomba", "lomba", "PT", "UI/UX Designer selama magang", "Mira Example Putri", "16830":
 			t.Errorf("noise kept: %+v", x)
 		}
+	}
+}
+
+// Personal details of other people on a page that only mentions the subject
+// must not be attributed to the subject; the context of the page may be.
+func TestPageScopeKeepsOnlyContext(t *testing.T) {
+	c := caseFor("Rani Wijaya Kusuma", []domain.Candidate{{ID: "fb"}},
+		ev("t", "fb", "search_title", "Minat Wa:082229883567 - Facebook"),
+		ev("s", "fb", "search_snippet", "3 hari yang lalu ... Other posts. Rani Wijaya Kusuma ▻ KOMUNITAS BOARD GAME BANDUNG . 7m · Public · Yuk main bareng Daerah jaksel · May be ..."),
+		ev("p", "fb", "page_title", "KOMUNITAS BOARD GAME BANDUNG | WTS kartu Lok Purwokerto 📍Tangsel"),
+		ev("d", "fb", "page_description", "Hobi: memancing. Lokasi: Surabaya. Kontak 081311112222"),
+	)
+	cl := Extract(c)
+	want(t, cl, "community", "KOMUNITAS BOARD GAME BANDUNG", ScopeNearName)
+	want(t, cl, "hobby", "Board games", ScopeNearName)
+	want(t, cl, "location", "Jakarta Selatan", ScopeNearName)
+	for _, bad := range [][2]string{{"phone", "082229883567"}, {"phone", "081311112222"}, {"location", "Purwokerto"},
+		{"location", "Tangsel"}, {"location", "Tangerang Selatan"}, {"location", "Surabaya"}, {"hobby", "Fishing"}} {
+		none(t, cl, bad[0], bad[1])
+	}
+}
+
+func TestOwnProfileLabeledFields(t *testing.T) {
+	c := caseFor("Rani Wijaya Kusuma", []domain.Candidate{{ID: "li", DisplayName: "Rani Wijaya"}},
+		ev("t", "li", "search_title", "Rani Wijaya - Data Analyst - LinkedIn"),
+		ev("s", "li", "search_snippet", "Data Analyst | Contoso · Pengalaman: Komunitas Data Bandung · Pendidikan: Universitas Padjadjaran · Lokasi: Bandung · Hobi: futsal, fotografi dan K-Pop · 500+ koneksi"),
+	)
+	cl := Extract(c)
+	want(t, cl, "organization_label", "Komunitas Data Bandung", ScopeProfile)
+	want(t, cl, "education", "Universitas Padjadjaran", ScopeProfile)
+	want(t, cl, "location", "Bandung", ScopeProfile)
+	want(t, cl, "hobby", "Football / futsal", ScopeProfile)
+	want(t, cl, "hobby", "Photography", ScopeProfile)
+	want(t, cl, "hobby", "K-pop", ScopeProfile)
+}
+
+func TestSchoolsRostersAndIdentifiers(t *testing.T) {
+	c := caseFor("Rani Wijaya Kusuma", []domain.Candidate{{ID: "doc"}, {ID: "yt"}},
+		ev("t", "doc", "search_title", "Tugas akhir kelas semester 1 kelas 9 SMP Nasional Satu (Nassa ..."),
+		ev("s", "doc", "search_snippet", "14 Okt 2020 ... BUDI SANTOSO RANI WIJAYA KUSUMA MUSIK TRADISIONAL JAWA TENGAH + JAWA TIMUR ..."),
+		ev("y", "yt", "search_snippet", "27 Mei 2025 ... ANDI PRATAMA 2802400001 RANI WIJAYA KUSUMA 2802459611."),
+	)
+	cl := Extract(c)
+	want(t, cl, "education", "SMP Nasional Satu", ScopePage)
+	want(t, cl, "identifier", "2802459611", ScopeNearName)
+	// The roster neighbours ("MUSIK TRADISIONAL") are not the subject's hobby,
+	// and another student's number is not the subject's.
+	none(t, cl, "hobby", "Music")
+	none(t, cl, "identifier", "2802400001")
+}
+
+func TestCaptionsAndHandles(t *testing.T) {
+	post := `{"publisher_username":"rani_wijaya","url":"https://www.instagram.com/p/x/","caption":"Hello! I'm Rani Wijaya Kusuma from Orbit University. I am a member of Ini lomba apa ya? and will compete in TECHFEST 2026, kompetisi teknologi. Diselenggarakan oleh Fakultas Ilmu Komputer Universitas Brawijaya. Perkenalkan, saya [Nama Kamu] dari [Universitas Kamu] tag @teman #techfest2026 @techfest"}`
+	c := caseFor("Rani Wijaya Kusuma", []domain.Candidate{{ID: "ig", Username: "rani_wijaya"}},
+		ev("u", "ig", "username", "rani_wijaya"),
+		ev("p", "ig", "instagram_post", post),
+		ev("r", "ig", "search_snippet", "Dina and Rani Wijaya Kusuma. 2 reactions. Budi ▻ FORUM CATUR INDONESIA ..."),
+	)
+	cl := Extract(c)
+	want(t, cl, "education", "Orbit University", ScopeProfile)
+	want(t, cl, "education", "Fakultas Ilmu Komputer Universitas Brawijaya", ScopePage)
+	want(t, cl, "membership", "Ini lomba apa ya", ScopeProfile)
+	want(t, cl, "event_label", "TECHFEST 2026", ScopeProfile)
+	want(t, cl, "hashtag", "techfest2026", "")
+	want(t, cl, "mention", "techfest", "")
+	want(t, cl, "community", "FORUM CATUR INDONESIA", ScopeNearName)
+	want(t, cl, "hobby", "Chess", "")
+	none(t, cl, "education", "Universitas Kamu")
+	none(t, cl, "mention", "teman")
+	none(t, cl, "event_label", "TECHFEST 2026, kompetisi")
+}
+
+// The same evidence must give the same clues for any subject name: short and
+// long names, upper and lower case, reordered tokens and accents.
+func TestConsistentAcrossNames(t *testing.T) {
+	names := []struct{ target, written string }{
+		{"Mira", "Mira"},
+		{"Haikal Satrio Dewandaru", "HAIKAL SATRIO DEWANDARU"},
+		{"haikal satrio dewandaru", "Haikal Satrio"},
+		{"Siti Nur Aisyah Rahmawati", "Aisyah Rahmawati"},
+		{"José Álvarez", "JOSE ALVAREZ"},
+		{"Nguyen Van An", "Van An Nguyen"},
+		{"O'Brien Kelly", "O'Brien Kelly"},
+	}
+	for _, n := range names {
+		c := caseFor(n.target, []domain.Candidate{{ID: "fb"}, {ID: "li", DisplayName: n.written}},
+			ev("s", "fb", "search_snippet", "1 hari yang lalu ... "+n.written+" ▻ KOMUNITAS LARI JAKARTA . 2h · Public · Ikut fun run, daerah jaktim · ..."),
+			ev("t", "li", "search_title", n.written+" - Software Engineer - LinkedIn"),
+			ev("l", "li", "search_snippet", "Software Engineer at Contoso Group · Pendidikan: SMAN 8 Jakarta · Lokasi: Depok"),
+		)
+		cl := Extract(c)
+		t.Run(n.target, func(t *testing.T) {
+			want(t, cl, "community", "KOMUNITAS LARI JAKARTA", ScopeNearName)
+			want(t, cl, "hobby", "Running", ScopeNearName)
+			want(t, cl, "location", "Jakarta Timur", ScopeNearName)
+			want(t, cl, "role", "Software Engineer", ScopeProfile)
+			want(t, cl, "organization_label", "Contoso Group", ScopeProfile)
+			want(t, cl, "education", "SMAN 8 Jakarta", ScopeProfile)
+			want(t, cl, "location", "Depok", ScopeProfile)
+		})
 	}
 }
 
@@ -124,7 +245,7 @@ func TestDeterministicOrder(t *testing.T) {
 		t.Fatal("unstable output")
 	}
 	for i := range a {
-		if a[i].Kind != b[i].Kind || a[i].Value != b[i].Value {
+		if a[i].Kind != b[i].Kind || a[i].Value != b[i].Value || a[i].Scope != b[i].Scope {
 			t.Fatal("unstable order")
 		}
 	}

@@ -35,6 +35,7 @@ var categoryOf = map[string]string{
 	"location": "routine", "public_event": "routine", "hobby": "routine", "location_label": "routine", "event_label": "routine", "hashtag": "routine",
 	"professional_relationship": "social", "post": "social", "mention": "social",
 	"organization": "affiliation",
+	"community":    "social", "identifier": "identity", "birth_info": "identity",
 }
 
 // Discovery metadata supports source review but is not a personal fact, the
@@ -71,6 +72,10 @@ type Node struct {
 	// from and the clue rule that read it.
 	Quote string `json:"quote,omitempty"`
 	Rule  string `json:"rule,omitempty"`
+	// Scope says how a DERIVED clue is tied to the subject: read from the
+	// subject's own profile, next to the subject's name, or elsewhere on a
+	// page that mentions the subject (see package clues).
+	Scope string `json:"scope,omitempty"`
 }
 
 type Edge struct {
@@ -220,7 +225,10 @@ func Build(c domain.Case, opt Options) Graph {
 		}
 		platform, handle := platformOf(cand)
 		label := cand.DisplayName
-		if handle != "" {
+		if title := pageTitle(cand); platform == "web" && title != "" {
+			// Posts and articles on one host share it; their titles tell them apart.
+			label = strings.TrimPrefix(handle, "www.") + " · " + truncate(title, 32)
+		} else if handle != "" {
 			label = platform + ":" + handle
 		} else if label == "" {
 			label = cand.ID
@@ -359,6 +367,11 @@ func Build(c domain.Case, opt Options) Graph {
 	return g
 }
 
+var (
+	scopeConfidence = map[string]float64{clues.ScopeProfile: 0.5, clues.ScopeNearName: 0.45, clues.ScopePage: 0.3}
+	scopeOrder      = map[string]int{clues.ScopePage: 1, clues.ScopeNearName: 2, clues.ScopeProfile: 3}
+)
+
 // clues adds DERIVED nodes read from discovery metadata. A clue already
 // covered by a fact or claim on the same account (for example the organization
 // of an extracted "Role @ Organization" relation) is not repeated.
@@ -404,17 +417,31 @@ func (b *builder) clues(c domain.Case, included map[string]string, evidenceByID 
 			}
 			sources = appendUnique(sources, sourceURLs(e.Sources)...)
 		}
-		// A reading of free text is weaker than the observation it came from.
-		if confidence > 0.5 {
-			confidence = 0.5
+		// A reading of free text is weaker than the observation it came from,
+		// and weaker still when the text is not next to the subject's name.
+		if limit := scopeConfidence[cl.Scope]; confidence > limit {
+			confidence = limit
 		}
 		id := b.fact(account, category, cl.Kind, cl.Value, "DERIVED", confidence, discoverability, cl.EvidenceIDs, sources)
 		n := &b.g.Nodes[b.index[id]]
-		if n.Status == "DERIVED" && n.Quote == "" {
-			n.Quote, n.Rule = cl.Quote, cl.Rule
+		if n.Status == "DERIVED" && (n.Quote == "" || scopeOrder[cl.Scope] > scopeOrder[n.Scope]) {
+			n.Quote, n.Rule, n.Scope = cl.Quote, cl.Rule, cl.Scope
 		}
 		labels[account] = append(labels[account], value)
 	}
+}
+
+// pageTitle is the candidate's title without a trailing " - Facebook" style
+// site name.
+func pageTitle(c domain.Candidate) string {
+	t := strings.TrimSpace(c.Label)
+	if t == "" {
+		t = strings.TrimSpace(c.DisplayName)
+	}
+	if i := strings.LastIndex(t, " - "); i > 0 && len(strings.Fields(t[i+3:])) <= 2 {
+		t = t[:i]
+	}
+	return strings.TrimSpace(t)
 }
 
 func nodeOrder(n Node) string {

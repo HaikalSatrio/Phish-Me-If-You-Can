@@ -32,7 +32,7 @@ func TestDerivedCluesFromMetadata(t *testing.T) {
 			t.Fatalf("clue repeated a claim already on the account: %+v", n)
 		}
 	}
-	if kilat == nil || kilat.Status != "DERIVED" || len(kilat.Accounts) != 2 || kilat.Quote == "" || kilat.Rule == "" {
+	if kilat == nil || kilat.Status != "DERIVED" || len(kilat.Accounts) != 2 || kilat.Quote == "" || kilat.Rule == "" || kilat.Scope == "" {
 		t.Fatalf("derived clue missing, unshared or without provenance: %+v", kilat)
 	}
 	if kilat.Confidence > 0.5 {

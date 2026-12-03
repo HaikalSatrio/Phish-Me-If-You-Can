@@ -923,6 +923,10 @@ const GRAPH_TYPES = {
   hashtag: "Hashtag",
   mention: "Account mention",
   post: "Post",
+  hobby: "Hobby / interest",
+  community: "Online community",
+  identifier: "ID number",
+  birth_info: "Birth details",
 };
 const GRAPH_RULES = {
   "headline-role-at": "“Role at Organization” in a title or snippet",
@@ -935,6 +939,20 @@ const GRAPH_RULES = {
   "email-pattern": "Email address in text",
   "phone-pattern": "Phone number in text",
   "whatsapp-link": "WhatsApp link on the page",
+  "school-pattern": "School name pattern (SD, SMP, SMA, SMK, High School …)",
+  "labeled-field": "Labeled field such as “Location:” or “Hobby:”",
+  "place-phrase": "Place after words such as “daerah”, “lives in”",
+  "hobby-lexicon": "Hobby or interest word",
+  "group-post": "The subject posted in this group",
+  "group-activity": "The subject reacted to or commented on a post in this group",
+  "number-next-to-name": "Number written next to the name (student or member ID)",
+  "member-of": "“Member of …” phrase",
+  "from-organization": "Institution written right after “from”, “dari”, “at” …",
+};
+const GRAPH_SCOPES = {
+  profile: "Read from the subject's own profile or a confirmed page.",
+  "near-name": "Read from text right next to the subject's name.",
+  page: "Read elsewhere on a page that mentions the subject; describes the setting, not necessarily the subject.",
 };
 const GRAPH_FACT_LIMIT = 90;
 const GRAPH_CATEGORY_LIMIT = 18;
@@ -1260,6 +1278,8 @@ function renderGraphDetail(graph, byId) {
     if (n.quote) panel.append(node("blockquote", "", n.quote));
     if (n.rule)
       panel.append(node("p", "source-meta", "Read by: " + (GRAPH_RULES[n.rule] || n.rule)));
+    if (n.scope && GRAPH_SCOPES[n.scope])
+      panel.append(node("p", "source-meta", GRAPH_SCOPES[n.scope]));
     panel.append(
       node(
         "p",
@@ -1272,12 +1292,13 @@ function renderGraphDetail(graph, byId) {
   if (owners.length) {
     panel.append(node("p", "graph-detail-label", owners.length > 1 ? `Shared by ${owners.length} accounts` : "Exposed by"));
     const list = node("ul", "graph-detail-list");
-    for (const id of n.accounts || []) {
+    for (const id of owners.slice(0, 6)) {
       const owner = byId.get(id);
       const li = node("li");
       li.append(owner?.url ? safeLink(owner.url, owner.label) : node("span", "", owner?.label || id));
       list.append(li);
     }
+    if (owners.length > 6) list.append(node("li", "muted", `+${owners.length - 6} more`));
     panel.append(list);
   }
   const sources = n.sources || [];

@@ -9,12 +9,25 @@
 // Extract reads that metadata with deterministic rules and returns typed
 // clues, each with the literal quote and evidence IDs it came from. Clues are
 // readings of text, not verified facts: they never change identity decisions
-// and never enter PES. A candidate's text is only read when it is bound to the
-// subject, either by an operator confirmation or because its own short
-// metadata mentions the subject's name.
+// and never enter PES.
+//
+// Every clue carries a Scope that says how it is tied to the subject:
+//
+//   - profile: text of the subject's own profile (a confirmed candidate, or a
+//     page whose title or display name is the subject's name);
+//   - near-name: text right next to the subject's name on any page, such as
+//     "Mira Putri ▻ Board Game Club" or "MIRA PUTRI 2802459600";
+//   - page: other text of a page that mentions the subject.
+//
+// Personal clues (role, location, hobby, contact, community, ID numbers, birth
+// details) are only read with profile or near-name scope, so details of other
+// people on the same page are not attributed to the subject. Page scope only
+// yields context: schools, organizations, teams, events, mentions, hashtags.
+// The rules use no name-specific data and work the same for any subject name.
 package clues
 
 import (
+	"encoding/json"
 	"html"
 	"regexp"
 	"sort"
@@ -27,7 +40,21 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-const Version = "clues-v1"
+const Version = "clues-v2"
+
+const (
+	ScopeProfile  = "profile"
+	ScopeNearName = "near-name"
+	ScopePage     = "page"
+)
+
+var scopeRank = map[string]int{ScopePage: 0, ScopeNearName: 1, ScopeProfile: 2}
+
+// Personal kinds need profile or near-name scope.
+var personalKinds = map[string]bool{
+	"role": true, "location": true, "hobby": true, "community": true, "identifier": true,
+	"birth_info": true, "email": true, "phone": true,
+}
 
 type Clue struct {
 	CandidateID string   `json:"candidate_id"`
@@ -35,6 +62,7 @@ type Clue struct {
 	Value       string   `json:"value"`
 	Quote       string   `json:"quote"`
 	Rule        string   `json:"rule"`
+	Scope       string   `json:"scope"`
 	EvidenceIDs []string `json:"evidence_ids"`
 }
 
@@ -78,6 +106,8 @@ var stopWords = map[string]bool{
 	"selamat": true, "berhasil": true, "prestasi": true, "membanggakan": true, "peringkat": true, "tonton": true,
 	"sekarang": true, "with": true, "the": true, "in": true, "at": true, "on": true, "for": true, "and": true,
 	"by": true, "name": true, "member": true, "role": true, "wins": true, "won": true, "menang": true, "bersama": true,
+	"kelas": true, "semester": true, "angkatan": true, "tahun": true, "class": true, "grade": true, "batch": true,
+	"tugas": true, "may": true, "public": true, "yuk": true, "ya": true, "aja": true,
 }
 
 func isStop(w string) bool { return stopWords[strings.ToLower(strings.Trim(w, ".,;:!?\"'()"))] }
@@ -182,9 +212,12 @@ func orgStart(v string) bool {
 
 var legalForm = map[string]bool{"pt": true, "cv": true, "tbk": true, "inc": true, "ltd": true, "llc": true}
 
+// Words right before an institution that tie it to the writer.
+var affiliationLead = regexp.MustCompile(`(?i)\b(?:from|dari|at|di|student of|siswa|mahasiswa|alumni|alumnus|lulusan)\s+$`)
+
 var teamOrEvent = regexp.MustCompile(`(?i)\b(team|tim|player)\b`)
 
-var schoolWord = regexp.MustCompile(`(?i)\b(universit|institut|college|politeknik|polytechnic|academy|akademi|sekolah|school of|fakultas|faculty)`)
+var schoolWord = regexp.MustCompile(`(?i)\b(universit\w*|institut\w*|college|politeknik|polytechnic|academy|akademi|sekolah|school|fakultas|faculty|pesantren|sdn?|smpn?|sman?|smkn?|mtsn?|sdit|smpit|smait)\b`)
 
 // Role mailboxes describe an organization, not the person.
 var genericMailbox = map[string]bool{
@@ -194,20 +227,34 @@ var genericMailbox = map[string]bool{
 }
 
 type extractor struct {
-	tokens []string
-	out    []Clue
-	index  map[string]int
-	count  map[string]int
+	tokens map[string]bool
+	// words holds every word of the name, including short ones ("An" in
+	// "Nguyen Van An") that are too common to count as a match on their own.
+	words map[string]bool
+	need  int
+	out   []Clue
+	index map[string]int
+	count map[string]int
 }
 
-// Extract returns clues for every candidate bound to the subject. Output order
-// is stable for identical input.
+// Extract returns clues for every candidate whose text names the subject or
+// that the operator confirmed. Output order is stable for identical input.
 func Extract(c domain.Case) []Clue {
 	name := c.Target.Name
 	if c.Search != nil && c.Search.Name != "" {
 		name = c.Search.Name
 	}
-	x := &extractor{tokens: nameTokens(collector.MatchName(name)), index: map[string]int{}, count: map[string]int{}}
+	tokens := nameTokens(collector.MatchName(name))
+	x := &extractor{tokens: map[string]bool{}, words: map[string]bool{}, need: len(tokens), index: map[string]int{}, count: map[string]int{}}
+	for _, t := range tokens {
+		x.tokens[t] = true
+	}
+	for _, w := range strings.Fields(fold(collector.MatchName(name))) {
+		x.words[w] = true
+	}
+	if x.need > 2 {
+		x.need = 2
+	}
 	byCandidate := map[string][]domain.Evidence{}
 	for _, e := range c.Evidence {
 		if e.SupersededBy == "" && e.Status == "OBSERVED" && strings.TrimSpace(e.Value) != "" {
@@ -219,21 +266,38 @@ func Extract(c domain.Case) []Clue {
 			continue
 		}
 		ev := byCandidate[cand.ID]
-		if !x.bound(cand, ev) {
+		own := x.ownProfile(cand, ev)
+		if !own && !x.mentionedIn(ev) {
 			continue
+		}
+		pageScope := ScopePage
+		if own {
+			pageScope = ScopeProfile
 		}
 		for _, e := range ev {
 			text := clean(e.Value)
+			if e.Type == "instagram_post" {
+				// A caption is the account's own writing about itself.
+				text = placeholder.ReplaceAllString(clean(caption(e.Value)), " ")
+			}
 			switch {
-			case shortTypes[e.Type]:
-				x.headline(cand.ID, e.ID, text)
-				x.tags(cand.ID, e.ID, text)
-				x.contacts(cand.ID, e.ID, text, false)
+			case shortTypes[e.Type] || e.Type == "instagram_post" && text != "":
+				// Captions name event hosts and other schools as often as the
+				// author's own, so their institutions stay context.
+				ctxScope := pageScope
+				if e.Type == "instagram_post" {
+					ctxScope = ScopePage
+				}
+				x.context(cand.ID, e.ID, text, ctxScope)
+				if own {
+					x.personal(cand.ID, e.ID, text, text, ScopeProfile, false)
+				}
+				x.nearName(cand.ID, e.ID, text)
 			case e.Type == "page_text":
-				x.contacts(cand.ID, e.ID, text, true)
-			case e.Type == "page_links":
+				x.nearName(cand.ID, e.ID, text)
+			case e.Type == "page_links" && own:
 				for _, m := range whatsapp.FindAllStringSubmatch(e.Value, -1) {
-					x.add(cand.ID, "phone", "+"+strings.TrimPrefix(m[1], "+"), m[0], "whatsapp-link", e.ID)
+					x.add(cand.ID, "phone", "+"+strings.TrimPrefix(m[1], "+"), m[0], "whatsapp-link", e.ID, ScopeProfile)
 				}
 			}
 		}
@@ -267,41 +331,63 @@ func nameTokens(name string) []string {
 	return out
 }
 
-// fold lowercases and reduces text to letters, digits and single spaces.
+// fold lowercases, removes accents and reduces text to letters, digits and
+// single spaces, so "JOSÉ", "José" and "jose" compare equal.
 func fold(s string) string {
-	s = strings.ToLower(norm.NFKC.String(s))
+	s = norm.NFD.String(strings.ToLower(norm.NFKC.String(s)))
+	s = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, s)
 	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }), " ")
 }
 
 // mentions reports whether text names the subject: every token of a short
-// name, or at least two tokens of a longer one.
+// name, or at least two tokens of a longer one, in any order.
 func (x *extractor) mentions(text string) bool {
 	if len(x.tokens) == 0 {
 		return false
 	}
-	words := " " + fold(text) + " "
-	hits := 0
-	for _, t := range x.tokens {
-		if strings.Contains(words, " "+t+" ") {
-			hits++
+	hits := map[string]bool{}
+	for _, w := range strings.Fields(fold(text)) {
+		if x.tokens[w] {
+			hits[w] = true
 		}
 	}
-	need := len(x.tokens)
-	if need > 2 {
-		need = 2
-	}
-	return hits >= need
+	return len(hits) >= x.need
 }
 
-func (x *extractor) bound(cand domain.Candidate, ev []domain.Evidence) bool {
+// ownProfile reports whether the candidate's page is the subject's own: an
+// operator confirmation, or a display name or title that is essentially the
+// subject's name ("Mira Putri - Data Analyst - LinkedIn").
+func (x *extractor) ownProfile(cand domain.Candidate, ev []domain.Evidence) bool {
 	if cand.Decision == "CONFIRM" {
 		return true
 	}
-	if x.mentions(cand.DisplayName) || x.mentions(cand.Label) {
-		return true
-	}
+	// Usernames such as "mira_putri" count as the name written as a handle.
+	titles := []string{cand.DisplayName, cand.Label, cand.Username}
 	for _, e := range ev {
-		if shortTypes[e.Type] && x.mentions(e.Value) {
+		switch e.Type {
+		case "profile_display_name", "name", "username", "search_title", "page_title":
+			titles = append(titles, e.Value)
+		}
+	}
+	for _, t := range titles {
+		first := strings.TrimSpace(titleSplit.Split(clean(t), 2)[0])
+		if first != "" && x.mentions(first) && len(strings.Fields(fold(first))) <= len(x.tokens)+2 {
+			return true
+		}
+	}
+	return false
+}
+
+var titleSplit = regexp.MustCompile(`\s+[|·•–—-]\s+|\s*\|\s*|\(|,|\.\s`)
+
+func (x *extractor) mentionedIn(ev []domain.Evidence) bool {
+	for _, e := range ev {
+		if (shortTypes[e.Type] || e.Type == "page_text") && x.mentions(e.Value) {
 			return true
 		}
 	}
@@ -312,6 +398,9 @@ func (x *extractor) bound(cand domain.Candidate, ev []domain.Evidence) bool {
 // drops symbols such as emoji so patterns see ordinary text.
 func clean(s string) string {
 	s = norm.NFKC.String(html.UnescapeString(s))
+	// A location pin and Facebook's post arrow carry meaning that symbol
+	// removal would lose.
+	s = strings.NewReplacer("📍", " Lokasi: ", "▻", " posted in ", "►", " posted in ", "▸", " posted in ", "▶", " posted in ").Replace(s)
 	return strings.Map(func(r rune) rune {
 		if unicode.Is(unicode.So, r) || unicode.Is(unicode.Cs, r) || r == '️' || r == '‍' {
 			return ' '
@@ -348,23 +437,30 @@ func quote(s string) string {
 	return s
 }
 
-func (x *extractor) add(candidate, kind, value, q, rule, evidenceID string) {
+func (x *extractor) add(candidate, kind, value, q, rule, evidenceID, scope string) {
+	if personalKinds[kind] && scope == ScopePage {
+		return
+	}
 	value = trimValue(value)
 	if len([]rune(value)) < 2 || len([]rune(value)) > 90 {
 		return
 	}
 	// The subject's own name is identity, already on the account node.
-	if kind != "email" && kind != "phone" && kind != "mention" && x.mentions(value) {
+	if kind != "email" && kind != "phone" && kind != "mention" && kind != "community" && x.mentions(value) {
 		return
 	}
 	key := candidate + "\x00" + kind + "\x00" + fold(value)
 	if i, ok := x.index[key]; ok {
-		for _, id := range x.out[i].EvidenceIDs {
+		c := &x.out[i]
+		if scopeRank[scope] > scopeRank[c.Scope] {
+			c.Scope, c.Quote, c.Rule = scope, quote(q), rule
+		}
+		for _, id := range c.EvidenceIDs {
 			if id == evidenceID {
 				return
 			}
 		}
-		x.out[i].EvidenceIDs = append(x.out[i].EvidenceIDs, evidenceID)
+		c.EvidenceIDs = append(c.EvidenceIDs, evidenceID)
 		return
 	}
 	ck := candidate + "\x00" + kind
@@ -373,7 +469,7 @@ func (x *extractor) add(candidate, kind, value, q, rule, evidenceID string) {
 	}
 	x.count[ck]++
 	x.index[key] = len(x.out)
-	x.out = append(x.out, Clue{CandidateID: candidate, Kind: kind, Value: value, Quote: quote(q), Rule: rule, EvidenceIDs: []string{evidenceID}})
+	x.out = append(x.out, Clue{CandidateID: candidate, Kind: kind, Value: value, Quote: quote(q), Rule: rule, Scope: scope, EvidenceIDs: []string{evidenceID}})
 }
 
 func orgKind(v string) string {
@@ -392,53 +488,107 @@ func hasUpper(s string) bool {
 	return false
 }
 
-// headline reads role, organization, team and event phrases from titles,
-// snippets and descriptions.
-func (x *extractor) headline(candidate, evidenceID, text string) {
-	if m := igHeader.FindStringSubmatch(text); m != nil {
-		x.add(candidate, "mention", strings.ToLower(m[1]), text, "instagram-publisher", evidenceID)
-	}
+// segments splits text into headline parts, each with a quote that keeps
+// short parts ("iFEST UAJY 2025") readable with their surroundings.
+func segments(text string) [][2]string {
+	var out [][2]string
 	for _, raw := range segmentSplit.Split(text, -1) {
 		seg := strings.TrimSpace(raw)
 		if seg == "" {
 			continue
 		}
-		// Short segments ("iFEST UAJY 2025") are quoted with their surroundings.
 		q := seg
 		if len([]rune(seg)) < 60 {
 			if i := strings.Index(text, seg); i >= 0 {
 				q = window(text, i, i+len(seg))
 			}
 		}
-		if m := roleAt.FindStringSubmatch(seg); m != nil {
-			left, right := trimValue(m[1]), trimValue(m[2])
-			// "Mira Putri, Student at X" or "Mira Putri & Head of ...": drop the leading name.
-			left = x.dropLeadingName(left)
-			left, right = trimRole(left), trimStops(right)
-			if left != "" && len(strings.Fields(left)) <= 8 && !x.mentions(left) && orgStart(right) && (nameLike(right) || orgSuffix.MatchString(right)) {
-				x.add(candidate, "role", left, q, "headline-role-at", evidenceID)
-				x.add(candidate, orgKind(right), right, q, "headline-role-at", evidenceID)
+		out = append(out, [2]string{seg, q})
+	}
+	return out
+}
+
+// context reads institutions and events: schools, universities, companies,
+// teams, event names, mentions and hashtags. They describe the setting the
+// subject appears in, so any page that names the subject may supply them.
+func (x *extractor) context(candidate, evidenceID, text, scope string) {
+	if m := igHeader.FindStringSubmatch(text); m != nil {
+		x.add(candidate, "mention", strings.ToLower(m[1]), text, "instagram-publisher", evidenceID, scope)
+	}
+	for _, sq := range segments(text) {
+		seg, q := sq[0], sq[1]
+		for _, re := range []*regexp.Regexp{orgSuffix, orgPrefix} {
+			for _, m := range re.FindAllString(seg, -1) {
+				x.addOrg(candidate, m, q, evidenceID, scope)
 			}
 		}
-		for _, m := range orgSuffix.FindAllString(seg, -1) {
-			x.addOrg(candidate, m, q, evidenceID)
-		}
-		for _, m := range orgPrefix.FindAllString(seg, -1) {
-			x.addOrg(candidate, m, q, evidenceID)
+		for _, re := range schoolPatterns {
+			for _, m := range re.FindAllString(seg, -1) {
+				if v := trimStops(m); len(strings.Fields(v)) >= 2 {
+					x.add(candidate, "education", v, q, "school-pattern", evidenceID, scope)
+				}
+			}
 		}
 		for _, m := range team.FindAllStringSubmatch(seg, -1) {
 			if v := trimStops(m[1]); nameLike(v) {
-				x.add(candidate, "membership", v, q, "team-phrase", evidenceID)
+				x.add(candidate, "membership", v, q, "team-phrase", evidenceID, scope)
 			}
 		}
-		x.events(candidate, evidenceID, seg, q)
+		x.events(candidate, evidenceID, seg, q, scope)
 	}
+	x.tags(candidate, evidenceID, text, scope)
+}
+
+// personal reads details about the subject. text is what the rules scan; q
+// quotes it. strict asks contacts to share a sentence with the subject's name.
+func (x *extractor) personal(candidate, evidenceID, text, q, scope string, strict bool) {
+	for _, sq := range segments(text) {
+		seg := sq[0]
+		// Events next to the name are ones the subject took part in.
+		x.events(candidate, evidenceID, seg, sq[1], scope)
+		m := roleAt.FindStringSubmatch(seg)
+		if m == nil {
+			continue
+		}
+		left, right := x.dropLeadingName(trimValue(m[1])), trimValue(m[2])
+		left, right = trimRole(left), trimStops(right)
+		if left != "" && len(strings.Fields(left)) <= 8 && !x.mentions(left) && orgStart(right) && (nameLike(right) || orgSuffix.MatchString(right)) {
+			x.add(candidate, "role", left, sq[1], "headline-role-at", evidenceID, scope)
+			x.add(candidate, orgKind(right), right, sq[1], "headline-role-at", evidenceID, scope)
+		}
+	}
+	for _, m := range memberOf.FindAllStringSubmatch(text, -1) {
+		// Team names may be whole phrases ("Ini lomba apa ya?"); keep them,
+		// up to the end of the clause.
+		v := strings.TrimPrefix(m[1], "the ")
+		if loc := clauseEnd.FindStringIndex(v); loc != nil {
+			v = v[:loc[0]]
+		}
+		if v = trimValue(v); nameLike(v) {
+			x.add(candidate, "membership", v, q, "member-of", evidenceID, scope)
+		}
+	}
+	// "I'm Mira Putri from Orbit University", "siswa di SMAN 8 Jakarta".
+	for _, re := range append([]*regexp.Regexp{orgSuffix, orgPrefix}, schoolPatterns...) {
+		for _, loc := range re.FindAllStringIndex(text, -1) {
+			if !affiliationLead.MatchString(text[:loc[0]]) {
+				continue
+			}
+			if v := trimStops(text[loc[0]:loc[1]]); len(strings.Fields(v)) >= 2 {
+				x.add(candidate, orgKind(v), v, q, "from-organization", evidenceID, scope)
+			}
+		}
+	}
+	x.labeled(candidate, evidenceID, text, scope)
+	x.places(candidate, evidenceID, text, q, scope)
+	x.hobbies(candidate, evidenceID, text, q, scope)
+	x.contacts(candidate, evidenceID, text, scope, strict)
 }
 
 // addOrg drops leading words that only describe the subject ("Cyber Security
 // BINUS University" keeps "BINUS University" when the shorter form was read
 // elsewhere; see dropLongerOrgs) and stop words.
-func (x *extractor) addOrg(candidate, m, seg, evidenceID string) {
+func (x *extractor) addOrg(candidate, m, seg, evidenceID, scope string) {
 	words := strings.Fields(m)
 	for len(words) > 0 && isStop(words[0]) {
 		words = words[1:]
@@ -448,13 +598,13 @@ func (x *extractor) addOrg(candidate, m, seg, evidenceID string) {
 		v = trimStops(v)
 	}
 	if len(strings.Fields(v)) >= 2 {
-		x.add(candidate, orgKind(v), v, seg, "organization-pattern", evidenceID)
+		x.add(candidate, orgKind(v), v, seg, "organization-pattern", evidenceID, scope)
 	}
 }
 
 // events widens an event keyword to the capitalized words and years around it:
 // "iFEST UAJY 2025", "Lomba Cyber Security Nasional 2025".
-func (x *extractor) events(candidate, evidenceID, seg, q string) {
+func (x *extractor) events(candidate, evidenceID, seg, q, scope string) {
 	words := strings.Fields(seg)
 	eventLike := func(w string) bool {
 		w = strings.Trim(w, ".,;:!?\"'()")
@@ -469,10 +619,12 @@ func (x *extractor) events(candidate, evidenceID, seg, q string) {
 			continue
 		}
 		start, end := i, i+1
-		for start > 0 && i-start < 3 && eventLike(words[start-1]) && !isStop(words[start-1]) {
+		// A comma or full stop ends the name: "TECHCOMFEST 2026, kompetisi ...".
+		closes := func(w string) bool { return strings.HasSuffix(w, ",") || strings.HasSuffix(w, ".") }
+		for start > 0 && i-start < 3 && eventLike(words[start-1]) && !isStop(words[start-1]) && !closes(words[start-1]) {
 			start--
 		}
-		for end < len(words) && end-i < 4 && eventLike(words[end]) && !isStop(words[end]) {
+		for end < len(words) && end-i < 4 && !closes(words[end-1]) && eventLike(words[end]) && !isStop(words[end]) {
 			end++
 		}
 		phrase := trimStops(strings.Join(words[start:end], " "))
@@ -480,39 +632,43 @@ func (x *extractor) events(candidate, evidenceID, seg, q string) {
 		if len(strings.Fields(phrase)) < 2 || roleWords.MatchString(phrase) || teamOrEvent.MatchString(phrase) || strings.Contains(phrase, "@") {
 			continue
 		}
-		x.add(candidate, "event_label", phrase, q, "event-phrase", evidenceID)
+		x.add(candidate, "event_label", phrase, q, "event-phrase", evidenceID, scope)
 	}
 }
 
-func (x *extractor) tags(candidate, evidenceID, text string) {
+func (x *extractor) tags(candidate, evidenceID, text, scope string) {
 	mentions, hashtags := instagram.CaptionTags(text)
 	for _, m := range mentions {
-		x.add(candidate, "mention", m, text, "at-mention", evidenceID)
+		if placeholderMention[m] {
+			continue
+		}
+		x.add(candidate, "mention", m, text, "at-mention", evidenceID, scope)
 	}
 	for _, h := range hashtags {
-		x.add(candidate, "hashtag", h, text, "hashtag", evidenceID)
+		x.add(candidate, "hashtag", h, text, "hashtag", evidenceID, scope)
 	}
 }
 
-// contacts keeps personal emails and phone numbers. Long page text lists many
-// people, so there an email must carry a name token in its local part and a
-// phone number must sit near a mention of the subject.
-func (x *extractor) contacts(candidate, evidenceID, text string, long bool) {
+// contacts keeps personal emails and phone numbers. With strict set (text
+// that is not the subject's own profile) an email must carry a name token in
+// its local part, and a phone number must share a sentence with the name.
+func (x *extractor) contacts(candidate, evidenceID, text, scope string, strict bool) {
 	for _, loc := range email.FindAllStringIndex(text, -1) {
 		addr := strings.ToLower(text[loc[0]:loc[1]])
 		local := addr[:strings.Index(addr, "@")]
 		if genericMailbox[local] || strings.HasPrefix(local, "noreply") {
 			continue
 		}
-		if long && !x.localPartNamed(local) {
+		// Lists of staff or students put other people's addresses next to
+		// the name, so outside the subject's profile the address itself must
+		// carry part of the name.
+		if strict && !x.localPartNamed(local) {
 			continue
 		}
-		x.add(candidate, "email", addr, window(text, loc[0], loc[1]), "email-pattern", evidenceID)
+		x.add(candidate, "email", addr, window(text, loc[0], loc[1]), "email-pattern", evidenceID, scope)
 	}
 	for _, loc := range phone.FindAllStringIndex(text, -1) {
-		around := window(text, loc[0], loc[1])
-		// In long text the number must share a sentence with the subject's name.
-		if long && !x.mentions(sentence(text, loc[0], loc[1])) {
+		if strict && !x.mentions(sentence(text, loc[0], loc[1])) {
 			continue
 		}
 		digits := strings.Map(func(r rune) rune {
@@ -521,7 +677,7 @@ func (x *extractor) contacts(candidate, evidenceID, text string, long bool) {
 			}
 			return -1
 		}, text[loc[0]:loc[1]])
-		x.add(candidate, "phone", digits, around, "phone-pattern", evidenceID)
+		x.add(candidate, "phone", digits, window(text, loc[0], loc[1]), "phone-pattern", evidenceID, scope)
 	}
 }
 
@@ -532,10 +688,8 @@ func (x *extractor) dropLeadingName(s string) string {
 	words := strings.Fields(s)
 	cut := -1
 	for i, w := range words {
-		for _, t := range x.tokens {
-			if fold(w) == t {
-				cut = i
-			}
+		if x.tokens[fold(w)] {
+			cut = i
 		}
 	}
 	rest := words[cut+1:]
@@ -546,7 +700,7 @@ func (x *extractor) dropLeadingName(s string) string {
 }
 
 func (x *extractor) localPartNamed(local string) bool {
-	for _, t := range x.tokens {
+	for t := range x.tokens {
 		if len([]rune(t)) >= 3 && strings.Contains(local, t) {
 			return true
 		}
@@ -615,4 +769,15 @@ func dropLongerOrgs(in []Clue) []Clue {
 		}
 	}
 	return out
+}
+
+// caption returns the caption of a stored Instagram post observation.
+func caption(raw string) string {
+	var post struct {
+		Caption string `json:"caption"`
+	}
+	if json.Unmarshal([]byte(raw), &post) != nil {
+		return ""
+	}
+	return post.Caption
 }
