@@ -84,7 +84,7 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	if err != nil {
 		return domain.Report{}, err
 	}
-	r := domain.Report{Target: c.Target, PolicyVersion: p.Version, Status: "INSUFFICIENT_EVIDENCE", Dimensions: map[string]domain.Dimension{}, IdentityStates: map[string]string{}, ExcludedIDs: []string{}, Scenarios: []domain.Scenario{}, Limitations: []string{"Experimental exposure index, not human phishing probability.", "Identity confidence and discoverability are supplied heuristic annotations, not calibrated probabilities.", "Coverage describes declared sources only; inferred and unresolved facts are excluded."}}
+	r := domain.Report{Target: c.Target, PolicyVersion: p.Version, MinimumCoverage: p.MinimumCoverage, Status: "INSUFFICIENT_EVIDENCE", Dimensions: map[string]domain.Dimension{}, IdentityStates: map[string]string{}, ExcludedIDs: []string{}, Scenarios: []domain.Scenario{}, Limitations: []string{"Experimental exposure index, not human phishing probability.", "Identity confidence and discoverability are supplied heuristic annotations, not calibrated probabilities.", "Coverage describes declared sources only; inferred and unresolved facts are excluded."}}
 	inputJSON, err := json.Marshal(c)
 	if err != nil {
 		return domain.Report{}, err

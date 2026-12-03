@@ -74,7 +74,14 @@ func Cards(c domain.Case) []ReviewCard {
 	}
 	cards := []ReviewCard{}
 	for _, p := range c.Candidates {
-		card := ReviewCard{CandidateID: p.ID, Name: p.DisplayName, Title: p.Label, URL: p.ProfileURL, Decision: p.Decision, Claims: []ClaimCard{}, Contradictions: append([]string(nil), p.Contradictions...)}
+		name := p.DisplayName
+		if !informative(name) && p.Username != "" {
+			// "-" and similar placeholders name nobody; the handle does.
+			name = "@" + strings.TrimPrefix(p.Username, "@")
+		} else if !informative(name) {
+			name = ""
+		}
+		card := ReviewCard{CandidateID: p.ID, Name: name, Title: p.Label, URL: p.ProfileURL, Decision: p.Decision, Claims: []ClaimCard{}, Contradictions: append([]string(nil), p.Contradictions...)}
 		card.LinkedFrom, card.DiscoveryBasis = p.LinkedFrom, p.DiscoveryBasis
 		if p.LinkedFrom != "" {
 			for _, parent := range c.Candidates {
@@ -193,3 +200,7 @@ func Review(input domain.Case, decisions []domain.CandidateDecision, reason stri
 	}
 	return evidence.Normalize(c)
 }
+
+// informative is evidence.Informative, reachable where a local variable
+// shadows the evidence package.
+func informative(s string) bool { return evidence.Informative(s) }

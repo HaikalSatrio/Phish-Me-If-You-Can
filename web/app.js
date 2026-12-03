@@ -136,7 +136,30 @@ function changed() {
   for (const [id, d] of state.draft) if (d !== state.original.get(id)) n++;
   return n;
 }
+// PES needs saved confirmations and enough completed sources; the note names
+// whichever condition is missing so an empty score is never unexplained.
+function renderPES() {
+  if (!state.view) return;
+  const r = state.view.report;
+  const percent = (v) => `${Math.round(v * 100)}%`;
+  const accepted = Object.values(r.identity_states || {}).filter(
+    (s) => s === "ACCEPTED",
+  ).length;
+  $("pesValue").textContent =
+    r.pes == null
+      ? "—"
+      : Number(r.pes).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  let note = "Experimental index, not a probability";
+  if (changed()) note = "Save the review to recompute PES";
+  else if (r.pes == null && !accepted)
+    note = "Confirm at least one account, then save the review";
+  else if (r.pes == null && r.coverage < r.minimum_coverage)
+    note = `Source coverage ${percent(r.coverage)} is below ${percent(r.minimum_coverage)}; search again later`;
+  else if (r.pes == null) note = "Confirmed accounts have no scorable facts yet";
+  $("pesNote").textContent = note;
+}
 function updateDraftBar() {
+  renderPES();
   const count = changed();
   $("draftSummary").textContent = count
     ? `${count} decisions ready to save`
@@ -216,16 +239,7 @@ async function openCase(id) {
   $("confirmedCount").textContent = view.cards.filter(
     (c) => c.decision === "CONFIRM",
   ).length;
-  $("pesValue").textContent =
-    view.report.pes == null
-      ? "—"
-      : Number(view.report.pes).toLocaleString("en-US", {
-          maximumFractionDigits: 2,
-        });
-  $("pesNote").textContent =
-    view.report.pes == null
-      ? "Insufficient qualifying evidence"
-      : "Experimental index, not a probability";
+  renderPES();
   $("candidateFilter").value = "all";
   renderCandidates();
   renderDetail();

@@ -325,19 +325,22 @@ type Scenario struct {
 }
 
 type Report struct {
-	SchemaVersion  string               `json:"schema_version"`
-	EngineVersion  string               `json:"engine_version"`
-	InputSHA256    string               `json:"input_sha256"`
-	PolicySHA256   string               `json:"policy_sha256"`
-	Target         Target               `json:"target"`
-	PolicyVersion  string               `json:"policy_version"`
-	Status         string               `json:"status"`
-	PES            *float64             `json:"pes"`
-	Coverage       float64              `json:"coverage"`
-	Dimensions     map[string]Dimension `json:"dimensions"`
-	IdentityStates map[string]string    `json:"identity_states"`
-	ExcludedIDs    []string             `json:"excluded_ids"`
-	Scenarios      []Scenario           `json:"scenarios"`
-	DerivedFacts   []DerivedFact        `json:"derived_facts,omitempty"`
-	Limitations    []string             `json:"limitations"`
+	SchemaVersion string   `json:"schema_version"`
+	EngineVersion string   `json:"engine_version"`
+	InputSHA256   string   `json:"input_sha256"`
+	PolicySHA256  string   `json:"policy_sha256"`
+	Target        Target   `json:"target"`
+	PolicyVersion string   `json:"policy_version"`
+	Status        string   `json:"status"`
+	PES           *float64 `json:"pes"`
+	Coverage      float64  `json:"coverage"`
+	// MinimumCoverage is the policy's coverage gate, so a reader can tell why
+	// no PES was reported.
+	MinimumCoverage float64              `json:"minimum_coverage"`
+	Dimensions      map[string]Dimension `json:"dimensions"`
+	IdentityStates  map[string]string    `json:"identity_states"`
+	ExcludedIDs     []string             `json:"excluded_ids"`
+	Scenarios       []Scenario           `json:"scenarios"`
+	DerivedFacts    []DerivedFact        `json:"derived_facts,omitempty"`
+	Limitations     []string             `json:"limitations"`
 }
