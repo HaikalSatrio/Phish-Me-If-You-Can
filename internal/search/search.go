@@ -337,7 +337,7 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 		facts = append(facts, p.Facts...)
 		factCounts := map[string]int{}
 		for _, fact := range facts {
-			if strings.TrimSpace(fact.Value) == "" {
+			if !evidence.Informative(fact.Value) {
 				continue
 			}
 			evidenceID := id + "-" + fact.Type

@@ -51,6 +51,26 @@ func TestDuplicateResistanceAndReproducibility(t *testing.T) {
 	}
 }
 
+func TestPlaceholderValuesAreNotFacts(t *testing.T) {
+	c, p := fixture(t)
+	first, err := Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"-", "—", " . "} {
+		e := c.Evidence[0]
+		e.ID, e.Type, e.Value = "placeholder-"+v, "name", v
+		c.Evidence = append(c.Evidence, e)
+	}
+	second, err := Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(first.Dimensions, second.Dimensions) || *first.PES != *second.PES || len(second.ExcludedIDs) != len(first.ExcludedIDs)+3 {
+		t.Fatalf("placeholder display names were scored: %+v", second.Dimensions)
+	}
+}
+
 func TestAbstentionAndCoverage(t *testing.T) {
 	for _, name := range []string{"empty", "low_identity", "failed_source", "contradiction"} {
 		t.Run(name, func(t *testing.T) {

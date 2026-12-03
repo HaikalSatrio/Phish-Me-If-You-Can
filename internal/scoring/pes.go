@@ -112,7 +112,7 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		metadataOnly = metadataOnly || e.Type == "instagram_post" || e.Type == "instagram_collection"
 		// Contacts seen near the name on a page are review clues, not scored facts.
 		metadataOnly = metadataOnly || e.Type == "page_email" || e.Type == "page_account"
-		if metadataOnly || e.Type == "person_jsonld" || e.SupersededBy != "" || e.Status != "OBSERVED" || e.Confidence == 0 || r.IdentityStates[e.CandidateID] != "ACCEPTED" || len(conflicts[e.CandidateID+":"+e.Type]) > 1 {
+		if metadataOnly || e.Type == "person_jsonld" || e.SupersededBy != "" || !evidence.Informative(e.Value) || e.Status != "OBSERVED" || e.Confidence == 0 || r.IdentityStates[e.CandidateID] != "ACCEPTED" || len(conflicts[e.CandidateID+":"+e.Type]) > 1 {
 			r.ExcludedIDs = append(r.ExcludedIDs, e.ID)
 			continue
 		}

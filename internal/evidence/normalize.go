@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/extract"
@@ -14,6 +15,13 @@ import (
 
 func Unit(v float64) bool       { return !math.IsNaN(v) && !math.IsInf(v, 0) && v >= 0 && v <= 1 }
 func canonical(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+
+// Informative reports whether a value has at least one letter or digit.
+// Profiles use "-", "." or "—" for an empty display name; such a value
+// states nothing about the person and is not a fact.
+func Informative(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) >= 0
+}
 
 func Normalize(c domain.Case) (domain.Case, error) {
 	if c.SchemaVersion != "1" || strings.TrimSpace(c.Target.ID) == "" || strings.TrimSpace(c.Target.Name) == "" {
