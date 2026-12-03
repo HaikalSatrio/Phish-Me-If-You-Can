@@ -30,13 +30,15 @@ func TestDefaultSearchRecordsConservativeAccessConfiguration(t *testing.T) {
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Version != "public_collection_default_v2" || cfg.Access == nil {
+	if cfg.Version != "public_collection_default_v3" || cfg.Access == nil {
 		t.Fatalf("default access configuration missing: %+v", cfg)
 	}
 	if cfg.CandidateLimit < 20 || cfg.RequestBudget < 40 || cfg.SessionTimeoutSeconds < 150 {
 		t.Fatalf("default result limits too small: candidates=%d budget=%d session=%ds", cfg.CandidateLimit, cfg.RequestBudget, cfg.SessionTimeoutSeconds)
 	}
-	if cfg.Access.DNSResolver != "system" || len(cfg.Access.DNSHosts) != 0 || len(cfg.Access.ClassicalTLSHosts) != 0 || cfg.Access.MinIntervalMS < 1000 || cfg.Access.SearchIntervalMS < 6000 || cfg.Access.MaxRetries != 1 || cfg.Access.MaxCooldownWaitMS != 5000 {
+	// DNS-over-HTTPS is limited to DuckDuckGo, whose name some ISP resolvers
+	// block; every other host keeps the system resolver and standard TLS.
+	if cfg.Access.DNSResolver != "cloudflare" || len(cfg.Access.DNSHosts) != 1 || cfg.Access.DNSHosts[0] != "html.duckduckgo.com" || len(cfg.Access.ClassicalTLSHosts) != 0 || cfg.Access.MinIntervalMS < 1000 || cfg.Access.SearchIntervalMS < 6000 || cfg.Access.MaxRetries != 1 || cfg.Access.MaxCooldownWaitMS != 5000 {
 		t.Fatalf("unexpected default transport policy: %+v", cfg.Access)
 	}
 }

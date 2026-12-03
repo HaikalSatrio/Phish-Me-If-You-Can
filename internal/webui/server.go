@@ -111,7 +111,7 @@ func New(options Options) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{options: options, jobs: map[string]*Job{}, cancels: map[string]context.CancelFunc{}, active: make(chan struct{}, 1)}
-	if err := storage.Read(filepath.Join(options.Root, "configs", "collector-default-v2.json"), &s.config); err != nil {
+	if err := storage.Read(filepath.Join(options.Root, "configs", "collector-default-v3.json"), &s.config); err != nil {
 		return nil, err
 	}
 	if err := s.config.Validate(); err != nil {

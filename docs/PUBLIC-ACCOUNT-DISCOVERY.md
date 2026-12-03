@@ -38,8 +38,8 @@ Tautan mengikuti budget request, batas kandidat, deadline, pembatalan, deduplika
 ```powershell
 .\bin\pmiyc.exe next -input data/hasil.json -out data/kartu-review-baru.json
 .\bin\pmiyc.exe challenge -input data/hasil.json -out data/hasil-reviewed.json
-.\bin\pmiyc.exe search -input data/hasil.json -config configs/collector-default-v2.json -organization "Organisasi tambahan"
-.\bin\pmiyc.exe search -input data/hasil.json -config configs/collector-default-v2.json -discover-accounts=false
+.\bin\pmiyc.exe search -input data/hasil.json -config configs/collector-default-v3.json -organization "Organisasi tambahan"
+.\bin\pmiyc.exe search -input data/hasil.json -config configs/collector-default-v3.json -discover-accounts=false
 ```
 
 Kartu review memuat `linked_from`, alasan penemuan, serta evidence tautan dengan kutipan dan provenance jika tersedia. Bukti tersebut adalah pernyataan dari sumber; sumber dapat keliru, usang, atau merujuk akun yang bukan milik subjek. Kandidat tetap `PENDING` dan memerlukan review. Konfirmasi identitas tidak memverifikasi semua klaim, dan input email/organisasi tidak otomatis menjadi evidence atau PES.
