@@ -250,3 +250,18 @@ func TestDeterministicOrder(t *testing.T) {
 		}
 	}
 }
+
+// A university that hosts an event is where the subject competed, not where
+// they study; student words keep the affiliation.
+func TestEventVenueIsNotEducation(t *testing.T) {
+	c := caseFor("Mira Example Putri", []domain.Candidate{{ID: "post", Decision: "CONFIRM"}, {ID: "bio", Decision: "CONFIRM"}, {ID: "news", Decision: "CONFIRM"}},
+		ev("p", "post", "page_description", "Selamat kepada tim Orbit yang meraih prestasi dalam ajang Informatics Festival (iFest) 2025 di Universitas Orbit Raya! Anggota tim Juara 3: - Mira Example Putri - Budi Contoh"),
+		ev("b", "bio", "page_description", "Mira Example Putri. Juara lomba CTF, mahasiswa di Universitas Kencana Jaya."),
+		ev("n", "news", "page_description", "Mira Example Putri meraih juara Lomba Keamanan Siber 2024 yang diselenggarakan oleh Institut Teknologi Contoh."),
+	)
+	cl := Extract(c)
+	none(t, cl, "education", "Universitas Orbit Raya")
+	want(t, cl, "location_label", "Universitas Orbit Raya", "")
+	none(t, cl, "education", "Institut Teknologi Contoh")
+	want(t, cl, "education", "Universitas Kencana Jaya", "")
+}

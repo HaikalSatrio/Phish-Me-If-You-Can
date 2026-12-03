@@ -163,16 +163,16 @@ function renderPES() {
 // Shapley values split the PES among facts and accounts; they add up to the
 // score, so each row reads as "points of PES this item accounts for".
 const PES_ROWS = 6;
+function accountName(id) {
+  const card = state.view.cards.find((c) => c.candidate_id === id);
+  return card?.name || card?.title || host(card?.url || "") || id;
+}
 function renderPESBreakdown() {
   const a = state.view?.report?.attributions;
   $("pesBreakdown").hidden = !a || changed() > 0;
   if (!a) return;
   const points = (v) =>
     `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}`;
-  const accountName = (id) => {
-    const card = state.view.cards.find((c) => c.candidate_id === id);
-    return card?.name || card?.title || host(card?.url || "") || id;
-  };
   const fill = (list, items, label, detail) => {
     clear(list);
     const largest = Math.max(...items.map((i) => Math.abs(i.shapley)), 0.0001);
@@ -232,10 +232,25 @@ function renderRemediation() {
       node("strong", "", `Hide ${o.categories.map(category).join(" + ")}`),
       node("span", "remediation-score", `PES ${score(m.pes_before)} → ${score(o.pes_after)}`),
     );
-    const facts = node("ul", "remediation-facts");
+    // The same value on several pages is hidden on each of them; list it
+    // once with the places it appears.
+    const groups = new Map();
     for (const a of o.actions) {
-      const li = node("li", "", a.value);
-      li.title = `${category(a.category)} · ${a.source === "derived" ? "clue" : "observed"} · cost ${a.cost} · evidence ${a.evidence_ids.join(", ")}`;
+      const key = `${a.category}|${a.value.toLowerCase()}`;
+      if (!groups.has(key)) groups.set(key, { value: a.value, category: a.category, places: [] });
+      groups.get(key).places.push(a);
+    }
+    const facts = node("ul", "remediation-facts");
+    for (const g of groups.values()) {
+      const li = node("li");
+      const where = g.places.map((p) => accountName(p.candidate_id)).join("; ");
+      li.append(
+        node("span", "", g.value),
+        node("small", "muted", ` · ${g.places.length > 1 ? `${g.places.length} places: ` : ""}${where}`),
+      );
+      li.title = g.places
+        .map((p) => `${category(p.category)} · ${p.source === "derived" ? "clue" : "observed"} · cost ${p.cost} · evidence ${p.evidence_ids.join(", ")}`)
+        .join(" | ");
       facts.append(li);
     }
     const after = Object.entries(o.scenario_support_after)
@@ -244,7 +259,7 @@ function renderRemediation() {
     row.append(
       head,
       facts,
-      node("small", "muted", `${o.actions.length} facts · cost ${score(o.cost)} · after: ${after}`),
+      node("small", "muted", `${groups.size} facts in ${o.actions.length} places · cost ${score(o.cost)} · after: ${after}`),
     );
     list.append(row);
   });

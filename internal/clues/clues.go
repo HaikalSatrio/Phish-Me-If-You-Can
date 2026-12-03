@@ -218,6 +218,19 @@ var affiliationLead = regexp.MustCompile(`(?i)\b(?:from|dari|at|di|student of|si
 
 var teamOrEvent = regexp.MustCompile(`(?i)\b(team|tim|player)\b`)
 
+// An institution right after an event and "di"/"at" in the same clause hosts
+// the event ("iFest 2025 di Universitas Atma Jaya Yogyakarta"): it says where
+// the subject competed, not where they study. Student words keep the
+// affiliation ("mahasiswa di ...").
+var (
+	venueLead   = regexp.MustCompile(`(?i)(?:\b[\w-]*(?:fest|hackathon|ctf|seminar|webinar|workshop|conference|konferensi|summit|expo|olimpiade|olympiad|competition|kompetisi|lomba|championship|bootcamp|meetup)\b|\b(?:festival|event|acara|ajang|turnamen|tournament|contest|kontes|pameran|exhibition)\b)[^.!?,;\n]{0,60}?\b(?:di|at|in|held at|hosted by|bertempat di|diselenggarakan oleh|oleh)\s+(?:the\s+)?$`)
+	studentLead = regexp.MustCompile(`(?i)\b(?:mahasiswa|mahasiswi|siswa|siswi|students?|pelajar|alumni|alumnus|lulusan|kuliah|sekolah|studying|studies)\s+(?:di|at|of|in)\s+(?:the\s+)?$`)
+)
+
+func venue(prefix string) bool {
+	return venueLead.MatchString(prefix) && !studentLead.MatchString(prefix)
+}
+
 var schoolWord = regexp.MustCompile(`(?i)\b(universit\w*|institut\w*|college|politeknik|polytechnic|academy|akademi|sekolah|school|fakultas|faculty|pesantren|sdn?|smpn?|sman?|smkn?|mtsn?|sdit|smpit|smait)\b`)
 
 // Role mailboxes describe an organization, not the person.
@@ -519,13 +532,19 @@ func (x *extractor) context(candidate, evidenceID, text, scope string) {
 	for _, sq := range segments(text) {
 		seg, q := sq[0], sq[1]
 		for _, re := range []*regexp.Regexp{orgSuffix, orgPrefix} {
-			for _, m := range re.FindAllString(seg, -1) {
-				x.addOrg(candidate, m, q, evidenceID, scope)
+			for _, loc := range re.FindAllStringIndex(seg, -1) {
+				x.addOrg(candidate, seg[loc[0]:loc[1]], q, evidenceID, scope, venue(seg[:loc[0]]))
 			}
 		}
 		for _, re := range schoolPatterns {
-			for _, m := range re.FindAllString(seg, -1) {
-				if v := trimStops(m); len(strings.Fields(v)) >= 2 {
+			for _, loc := range re.FindAllStringIndex(seg, -1) {
+				v := trimStops(seg[loc[0]:loc[1]])
+				if len(strings.Fields(v)) < 2 {
+					continue
+				}
+				if venue(seg[:loc[0]]) {
+					x.add(candidate, "location_label", v, q, "event-venue", evidenceID, scope)
+				} else {
 					x.add(candidate, "education", v, q, "school-pattern", evidenceID, scope)
 				}
 			}
@@ -572,7 +591,7 @@ func (x *extractor) personal(candidate, evidenceID, text, q, scope string, stric
 	// "I'm Mira Putri from Orbit University", "siswa di SMAN 8 Jakarta".
 	for _, re := range append([]*regexp.Regexp{orgSuffix, orgPrefix}, schoolPatterns...) {
 		for _, loc := range re.FindAllStringIndex(text, -1) {
-			if !affiliationLead.MatchString(text[:loc[0]]) {
+			if !affiliationLead.MatchString(text[:loc[0]]) || venue(text[:loc[0]]) {
 				continue
 			}
 			if v := trimStops(text[loc[0]:loc[1]]); len(strings.Fields(v)) >= 2 {
@@ -589,7 +608,7 @@ func (x *extractor) personal(candidate, evidenceID, text, q, scope string, stric
 // addOrg drops leading words that only describe the subject ("Cyber Security
 // BINUS University" keeps "BINUS University" when the shorter form was read
 // elsewhere; see dropLongerOrgs) and stop words.
-func (x *extractor) addOrg(candidate, m, seg, evidenceID, scope string) {
+func (x *extractor) addOrg(candidate, m, seg, evidenceID, scope string, atVenue bool) {
 	words := strings.Fields(m)
 	for len(words) > 0 && isStop(words[0]) {
 		words = words[1:]
@@ -598,9 +617,14 @@ func (x *extractor) addOrg(candidate, m, seg, evidenceID, scope string) {
 	if !orgSuffix.MatchString(v) {
 		v = trimStops(v)
 	}
-	if len(strings.Fields(v)) >= 2 {
-		x.add(candidate, orgKind(v), v, seg, "organization-pattern", evidenceID, scope)
+	if len(strings.Fields(v)) < 2 {
+		return
 	}
+	if atVenue {
+		x.add(candidate, "location_label", v, seg, "event-venue", evidenceID, scope)
+		return
+	}
+	x.add(candidate, orgKind(v), v, seg, "organization-pattern", evidenceID, scope)
 }
 
 // events widens an event keyword to the capitalized words and years around it:
