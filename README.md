@@ -125,6 +125,7 @@ Untuk GitHub gunakan `search -source github -username octocat`. Untuk Bluesky gu
 - [Penelusuran bertahap, bukti identitas, dan pendidikan](docs/ITERATIVE-RESEARCH.md)
 - [Arsitektur](docs/ARCHITECTURE.md)
 - [Spesifikasi PES](docs/PES_SPEC.md)
+- [Panduan PES 1.0 bergaya CVSS (draft, belum diimplementasikan)](docs/PES-1.0-DRAFT.md)
 - [Batas riset dan roadmap](docs/RESEARCH_SCOPE.md)
 
 Data proyek dan laporan dapat memuat informasi pribadi. Direktori `data/` tidak disertakan dalam Git. Penyimpanan versi awal tidak terenkripsi.
