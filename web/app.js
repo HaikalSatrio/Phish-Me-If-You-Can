@@ -157,6 +157,49 @@ function renderPES() {
     note = `Source coverage ${percent(r.coverage)} is below ${percent(r.minimum_coverage)}; search again later`;
   else if (r.pes == null) note = "Confirmed accounts have no scorable facts yet";
   $("pesNote").textContent = note;
+  renderPESBreakdown();
+}
+// Shapley values split the PES among facts and accounts; they add up to the
+// score, so each row reads as "points of PES this item accounts for".
+const PES_ROWS = 6;
+function renderPESBreakdown() {
+  const a = state.view?.report?.attributions;
+  $("pesBreakdown").hidden = !a || changed() > 0;
+  if (!a) return;
+  const points = (v) =>
+    `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}`;
+  const accountName = (id) => {
+    const card = state.view.cards.find((c) => c.candidate_id === id);
+    return card?.name || card?.title || host(card?.url || "") || id;
+  };
+  const fill = (list, items, label, detail) => {
+    clear(list);
+    const largest = Math.max(...items.map((i) => Math.abs(i.shapley)), 0.0001);
+    for (const item of items.slice(0, PES_ROWS)) {
+      const row = node("li", item.shapley < 0 ? "negative" : "");
+      const text = node("div", "pes-row-text");
+      text.append(node("strong", "", label(item)), node("small", "muted", detail(item)));
+      const bar = node("span", "pes-bar");
+      bar.style.setProperty("--share", `${(Math.abs(item.shapley) / largest) * 100}%`);
+      row.append(text, bar, node("span", "pes-points", points(item.shapley)));
+      row.title = `Shapley value ${item.shapley} PES points · evidence ${item.evidence_ids.join(", ")}`;
+      list.append(row);
+    }
+    if (items.length > PES_ROWS)
+      list.append(node("li", "pes-more muted", `+${items.length - PES_ROWS} more`));
+  };
+  fill(
+    $("pesFacts"),
+    a.facts,
+    (f) => f.value,
+    (f) =>
+      `${GRAPH_TYPES[f.category] || f.category} · ${f.source === "derived" ? "clue" : "observed"} · ${accountName(f.candidate_id)}`,
+  );
+  fill($("pesAccounts"), a.accounts, (x) => accountName(x.id), (x) => `${x.evidence_ids.length} evidence items`);
+  $("pesMethod").textContent =
+    a.method === "exact"
+      ? "Exact Shapley values; they add up to the PES"
+      : `Shapley values estimated from ${a.samples.toLocaleString("en-US")} orderings; they add up to the PES`;
 }
 function updateDraftBar() {
   renderPES();
@@ -941,6 +984,9 @@ const GRAPH_TYPES = {
   mention: "Account mention",
   post: "Post",
   hobby: "Hobby / interest",
+  workplace: "Workplace",
+  professional_relationship: "Professional relationship",
+  messaging_account: "Messaging account",
   community: "Online community",
   identifier: "ID number",
   birth_info: "Birth details",

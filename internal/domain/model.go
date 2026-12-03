@@ -299,6 +299,31 @@ type DerivedCluePolicy struct {
 	Kinds  map[string]string `json:"kinds"`
 }
 
+// Attributions splits a reported PES among the scored facts and, separately,
+// among the accounts they belong to, by Shapley value. Each list sums to
+// Total, the unrounded PES.
+type Attributions struct {
+	Method         string        `json:"method"`
+	Samples        int           `json:"samples,omitempty"`
+	AccountMethod  string        `json:"account_method"`
+	AccountSamples int           `json:"account_samples,omitempty"`
+	Total          float64       `json:"total"`
+	Facts          []Attribution `json:"facts"`
+	Accounts       []Attribution `json:"accounts"`
+}
+
+// Attribution is one player's Shapley value in PES points. Source is
+// observed or derived for a fact, account for an account.
+type Attribution struct {
+	ID          string   `json:"id"`
+	CandidateID string   `json:"candidate_id"`
+	Category    string   `json:"category,omitempty"`
+	Value       string   `json:"value,omitempty"`
+	Source      string   `json:"source"`
+	EvidenceIDs []string `json:"evidence_ids"`
+	Shapley     float64  `json:"shapley"`
+}
+
 // DerivedFact is a clue that counted toward a contact or context category.
 type DerivedFact struct {
 	CandidateID string   `json:"candidate_id"`
@@ -342,5 +367,6 @@ type Report struct {
 	ExcludedIDs     []string             `json:"excluded_ids"`
 	Scenarios       []Scenario           `json:"scenarios"`
 	DerivedFacts    []DerivedFact        `json:"derived_facts,omitempty"`
+	Attributions    *Attributions        `json:"attributions,omitempty"`
 	Limitations     []string             `json:"limitations"`
 }

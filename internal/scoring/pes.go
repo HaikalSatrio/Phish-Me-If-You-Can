@@ -126,6 +126,7 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	}
 	byType := map[string][]string{}
 	all := []string{}
+	players := []player{}
 	d, l := 0.0, 0.0
 	for _, e := range c.Evidence {
 		metadataOnly := e.Type == "search_title" || e.Type == "search_snippet" || e.Type == "indexed_url" || e.Type == "page_title" || e.Type == "page_description" || e.Type == "profile_description" || e.Type == "page_text" || e.Type == "page_links"
@@ -139,6 +140,7 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		}
 		all = append(all, e.ID)
 		byType[e.Type] = append(byType[e.Type], e.ID)
+		players = append(players, player{id: e.ID, candidate: e.CandidateID, category: e.Type, value: e.Value, source: "observed", evidence: []string{e.ID}, observed: true, disc: e.Discoverability * e.Confidence, link: confidence[e.CandidateID] * e.Confidence})
 		d += e.Discoverability * e.Confidence
 		l += confidence[e.CandidateID] * e.Confidence
 	}
@@ -150,6 +152,9 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	r.Dimensions[Names[1]] = domain.Dimension{Value: l, EvidenceIDs: all, Explanation: "Experimental linkage proxy: mean candidate confidence multiplied by evidence confidence. Not calibrated cross-platform linkage probability."}
 	if p.DerivedClues != nil {
 		addDerived(&r, c, p, byType)
+		for _, f := range r.DerivedFacts {
+			players = append(players, player{id: "clue:" + f.CandidateID + ":" + f.Kind + ":" + f.Value, candidate: f.CandidateID, category: f.Category, value: f.Value, source: "derived", evidence: f.EvidenceIDs})
+		}
 	}
 	contact := []string{}
 	contextIDs := []string{}
@@ -203,6 +208,7 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		pes := math.Round(total/weight*10000) / 100
 		r.PES = &pes
 		r.Status = "EXPERIMENTAL"
+		attribute(&r, c, p, players)
 	}
 	return r, nil
 }

@@ -1815,3 +1815,98 @@ dialog form > .muted {
     margin-top: 12px;
   }
 }
+
+/* PES attribution */
+.pes-breakdown {
+  margin-top: 18px;
+  padding: 18px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.pes-breakdown-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.pes-breakdown-head h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.pes-breakdown-head small {
+  font-size: 0.75rem;
+}
+.pes-columns {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  gap: 32px;
+}
+.pes-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.pes-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px 48px;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.pes-list li:first-child {
+  border-top: 0;
+}
+.pes-row-text {
+  min-width: 0;
+}
+.pes-row-text strong,
+.pes-row-text small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pes-row-text strong {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.pes-row-text small {
+  font-size: 0.72rem;
+}
+.pes-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--green-soft);
+  position: relative;
+  overflow: hidden;
+}
+.pes-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--share);
+  background: var(--green);
+  border-radius: 3px;
+}
+.pes-list li.negative .pes-bar::after {
+  background: var(--red);
+}
+.pes-points {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+}
+.pes-list li.negative .pes-points {
+  color: var(--red);
+}
+.pes-list li.pes-more {
+  display: block;
+  font-size: 0.75rem;
+}
+@media (max-width: 760px) {
+  .pes-columns {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
