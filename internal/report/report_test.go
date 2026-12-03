@@ -59,11 +59,13 @@ func TestReportCarriesEveryStep(t *testing.T) {
 	out := render(t, c, p, &Authorization{Basis: "Own accounts", Scope: "Mira Example"})
 	for _, want := range []string{
 		"Synthetic demo case",
-		"Experimental PES",
-		"Accounts confirmed as the subject",
+		"Exposure score (PES)",
+		"In plain words",
+		"Accounts confirmed as the subject's",
 		"What is exposed",
 		"How the score is built",
-		"Pretexts the facts support",
+		"What kinds of phishing messages your public facts support",
+		"Public hooks",
 		"Campus request",
 		"What to hide first",
 		"Most effective first step",
@@ -90,6 +92,40 @@ func TestReportExplainsMissingScore(t *testing.T) {
 	}
 	if !strings.Contains(out, "no authorization is needed") {
 		t.Fatal("the demo should say why it has no authorization record")
+	}
+}
+
+func TestPlainSummaryNamesConcreteInterests(t *testing.T) {
+	pes := 70.0
+	r := domain.Report{
+		PES:       &pes,
+		Scenarios: []domain.Scenario{{ID: "community_event", Support: 0.67}, {ID: "campus_request", Support: 0.5}},
+		Attributions: &domain.Attributions{Facts: []domain.Attribution{
+			{Category: "hobby", Value: "Pokémon", CandidateID: "a"},
+			{Category: "hobby", Value: "Pokémon", CandidateID: "b"},
+			{Category: "hobby", Value: "Trading card games", CandidateID: "a"},
+			{Category: "email", Value: "mira@example.test", CandidateID: "a"},
+		}},
+		Remediation: &domain.Remediation{Threshold: 0.5, PESBefore: 70, Options: []domain.RemediationOption{{
+			PESAfter: 55,
+			Actions:  []domain.RemediationStep{{Category: "hobby", Value: "Pokémon"}, {Category: "hobby", Value: "Pokémon"}},
+		}}},
+	}
+	p := Plain(r, 0, "")
+	if !strings.Contains(p.Lead, "3 distinct facts") {
+		t.Errorf("lead does not count distinct facts: %q", p.Lead)
+	}
+	points := strings.Join(p.Points, " ")
+	for _, want := range []string{"Pokémon", "Trading card games", "1 email"} {
+		if !strings.Contains(points, want) {
+			t.Errorf("plain points miss %q: %q", want, points)
+		}
+	}
+	if strings.Count(points, "Pokémon") != 1 {
+		t.Errorf("repeated interest was not deduplicated: %q", points)
+	}
+	if !strings.Contains(p.Action, "hide Pokémon") {
+		t.Errorf("action does not name the concrete value: %q", p.Action)
 	}
 }
 
@@ -131,7 +167,7 @@ func TestReportRendersNarrativeOnlyForOpenScenarios(t *testing.T) {
 	}
 	open := seeds[0].ID
 	in := Input{ID: "demo", Demo: true, Case: c, Report: r, Policy: p, GeneratedAt: time.Unix(0, 0), NarrativeModel: "qwen2.5:7b", Narratives: map[string]Narrative{
-		open:        {Summary: "Narasi uji.", AttackerExamples: []string{"Contoh langkah."}, Mitigations: []string{"Mitigasi."}, FactsUsed: []string{"Email (x)"}},
+		open:        {Summary: "Test narrative.", AttackerExamples: []string{"Test action."}, Mitigations: []string{"Test mitigation."}, FactsUsed: []string{"Email (x)"}},
 		"no_such_x": {Summary: "should not appear", AttackerExamples: []string{"x"}, Mitigations: []string{"y"}},
 	}}
 	var b bytes.Buffer
@@ -139,7 +175,7 @@ func TestReportRendersNarrativeOnlyForOpenScenarios(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := b.String()
-	for _, want := range []string{"Narasi uji.", "Contoh langkah penyerang", "Contoh langkah.", "Mitigasi.", "dibuat oleh model lokal", "qwen2.5:7b"} {
+	for _, want := range []string{"Test narrative.", "How an attacker could use it", "Test action.", "Test mitigation.", "written by the local model", "qwen2.5:7b"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("narrative report misses %q", want)
 		}

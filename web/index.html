@@ -200,10 +200,24 @@
             ><strong id="confirmedCount">0</strong>
           </div>
           <div class="score-metric">
-            <span>Experimental PES</span><strong id="pesValue">—</strong
+            <span>Exposure score (PES)</span><strong id="pesValue">—</strong
             ><small id="pesNote">Awaiting identity review</small>
           </div>
         </div>
+        <section
+          id="plainSummary"
+          class="pes-breakdown plain-summary"
+          aria-labelledby="plainSummaryTitle"
+          hidden
+        >
+          <div class="pes-breakdown-head">
+            <h3 id="plainSummaryTitle">In plain words</h3>
+            <small id="plainMethod" class="muted"></small>
+          </div>
+          <p id="plainLead"></p>
+          <ul id="plainPoints" class="plain-points"></ul>
+          <p id="plainAction" class="remediation-open"></p>
+        </section>
         <section
           id="pesBreakdown"
           class="pes-breakdown"
@@ -211,16 +225,18 @@
           hidden
         >
           <div class="pes-breakdown-head">
-            <h3 id="pesBreakdownTitle">What drives the PES</h3>
+            <h3 id="pesBreakdownTitle">
+              What raises or lowers the exposure score
+            </h3>
             <small id="pesMethod" class="muted"></small>
           </div>
           <div class="pes-columns">
             <div>
-              <p class="eyebrow">Facts</p>
+              <p class="eyebrow">Facts and contribution</p>
               <ol id="pesFacts" class="pes-list"></ol>
             </div>
             <div>
-              <p class="eyebrow">Accounts</p>
+              <p class="eyebrow">Accounts and contribution</p>
               <ol id="pesAccounts" class="pes-list"></ol>
             </div>
           </div>
@@ -232,7 +248,9 @@
           hidden
         >
           <div class="pes-breakdown-head">
-            <h3 id="scenariosTitle">Which pretexts the confirmed facts support</h3>
+            <h3 id="scenariosTitle">
+              What kinds of phishing messages your public facts support
+            </h3>
             <small id="scenariosNote" class="muted"></small>
           </div>
           <ol id="scenarioList" class="scenario-list"></ol>
@@ -244,7 +262,7 @@
           hidden
         >
           <div class="pes-breakdown-head">
-            <h3 id="remediationTitle">Cheapest ways to close open scenarios</h3>
+            <h3 id="remediationTitle">What to hide first</h3>
             <small id="remediationMethod" class="muted"></small>
           </div>
           <p id="remediationOpen" class="remediation-open"></p>

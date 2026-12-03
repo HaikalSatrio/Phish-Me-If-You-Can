@@ -22,7 +22,7 @@ func ollamaStub(t *testing.T, payload any) *httptest.Server {
 }
 
 func scenarios() []Scenario {
-	return []Scenario{{ID: "campus_request", Name: "Campus request", Met: []string{"Education", "Email"}, Missing: []string{"Event"}}}
+	return []Scenario{{ID: "campus_request", Name: "Campus request", Met: []string{"Education", "Email"}, Missing: []string{"Event"}, MetCategories: []string{"education", "email"}}}
 }
 
 func facts() []Fact {
@@ -33,9 +33,9 @@ func TestGenerateGroundsAndFilters(t *testing.T) {
 	srv := ollamaStub(t, map[string]any{"scenarios": []map[string]any{
 		{
 			"id":                "campus_request",
-			"summary":           "Email kampus yang publik memudahkan penyamaran sebagai pihak kampus.",
-			"attacker_examples": []string{"Penyerang menyamar sebagai IT kampus lewat email Universitas Orbit.", "Subjek: Verifikasi akun Anda sekarang"},
-			"mitigations":       []string{"Verifikasi domain pengirim sebelum membalas."},
+			"summary":           "A public campus email address makes it easier to pose as the campus.",
+			"attacker_examples": []string{"An attacker could pose as campus IT at Universitas Orbit and write to mira@mira.example.", "Subject: Verify your account now"},
+			"mitigations":       []string{"Check the sender domain before replying."},
 			"facts_used":        []string{"f1", "f99"},
 		},
 		{"id": "unknown_scenario", "summary": "x", "attacker_examples": []string{"y"}, "mitigations": []string{"z"}, "facts_used": []string{}},
@@ -50,7 +50,7 @@ func TestGenerateGroundsAndFilters(t *testing.T) {
 	if len(n.AttackerExamples) != 1 {
 		t.Fatalf("message-like example not filtered: %#v", n.AttackerExamples)
 	}
-	if len(n.FactsUsed) != 1 || n.FactsUsed[0] != "Email (mira@mira.example)" {
+	if len(n.FactsUsed) != 2 || n.FactsUsed[0] != "Email (mira@mira.example)" || n.FactsUsed[1] != "Education (Universitas Orbit)" {
 		t.Fatalf("facts_used not mapped/validated: %#v", n.FactsUsed)
 	}
 	if _, bad := out["unknown_scenario"]; bad {
@@ -58,6 +58,92 @@ func TestGenerateGroundsAndFilters(t *testing.T) {
 	}
 	if trace.Generated != 1 || trace.Dropped == 0 {
 		t.Fatalf("trace counts: %+v", trace)
+	}
+}
+
+func TestGenerateInfersNamedFact(t *testing.T) {
+	// The model cites the email id but only names the university. The
+	// narrative is still grounded, so the named fact is recorded instead of
+	// dropping otherwise useful text.
+	srv := ollamaStub(t, map[string]any{"scenarios": []map[string]any{{
+		"id": "campus_request", "summary": "A public association with Universitas Orbit makes a campus pretext believable.",
+		"attacker_examples": []string{"An attacker could pose as campus staff who already know the person's university."},
+		"mitigations":       []string{"Confirm unexpected requests through an official channel."}, "facts_used": []string{"f1"},
+	}}})
+	defer srv.Close()
+	out, trace := Generate(context.Background(), Config{URL: srv.URL, Model: "m"}, "Mira", scenarios(), facts())
+	n, ok := out["campus_request"]
+	if !ok {
+		t.Fatalf("grounded narrative was dropped; trace %+v", trace)
+	}
+	if len(n.FactsUsed) != 1 || n.FactsUsed[0] != "Education (Universitas Orbit)" {
+		t.Fatalf("named fact was not inferred: %#v", n.FactsUsed)
+	}
+}
+
+func TestGenerateRequiresScenarioHook(t *testing.T) {
+	community := []Scenario{{ID: "community_event", Name: "Community event invite", Met: []string{"Hobby", "Email"}, MetCategories: []string{"hobby", "email"}}}
+	exposed := []Fact{{Category: "hobby", Label: "Hobby / interest", Value: "Pokémon", Account: "Mira"}, {Category: "email", Label: "Email", Value: "mira@mira.example", Account: "Mira"}}
+
+	// Generic advice about hobbies never names the actual interest, so it is
+	// rejected even though it mentions the public email.
+	srv := ollamaStub(t, map[string]any{"scenarios": []map[string]any{{
+		"id": "community_event", "summary": "Public hobbies make an invitation more believable.",
+		"attacker_examples": []string{"An attacker could email mira@mira.example with a generic community invitation."},
+		"mitigations":       []string{"Check who organizes the event."}, "facts_used": []string{"f2"},
+	}}})
+	out, trace := Generate(context.Background(), Config{URL: srv.URL, Model: "m"}, "Mira", community, exposed)
+	srv.Close()
+	if len(out) != 0 || trace.Ungrounded == 0 {
+		t.Fatalf("narrative without the actual hobby was kept: %+v %+v", out, trace)
+	}
+
+	// Naming Pokémon is the required link between the collected data and the
+	// community-event pretext.
+	srv = ollamaStub(t, map[string]any{"scenarios": []map[string]any{{
+		"id": "community_event", "summary": "The public interest Pokémon makes a community-event invitation specific.",
+		"attacker_examples": []string{"An attacker could pose as a Pokémon community organizer and contact mira@mira.example."},
+		"mitigations":       []string{"Verify the organizer through an official page."}, "facts_used": []string{"f2"},
+	}}})
+	defer srv.Close()
+	out, trace = Generate(context.Background(), Config{URL: srv.URL, Model: "m"}, "Mira", community, exposed)
+	n, ok := out["community_event"]
+	if !ok {
+		t.Fatalf("grounded Pokémon narrative was dropped; trace %+v", trace)
+	}
+	if len(n.FactsUsed) != 2 || n.FactsUsed[0] != "Email (mira@mira.example)" || n.FactsUsed[1] != "Hobby / interest (Pokémon)" {
+		t.Fatalf("hook fact was not cited: %#v", n.FactsUsed)
+	}
+}
+
+func TestGenerateHookNeedsExactValue(t *testing.T) {
+	// A generic word inside a longer value must not satisfy the hook check:
+	// "security" alone is not the collected interest "Security competitions
+	// (CTF)".
+	community := []Scenario{{ID: "community_event", Name: "Community event invite", Met: []string{"Hobby", "Email"}, MetCategories: []string{"hobby", "email"}}}
+	exposed := []Fact{{Category: "hobby", Label: "Hobby / interest", Value: "Security competitions (CTF)", Account: "Mira"}, {Category: "email", Label: "Email", Value: "mira@mira.example", Account: "Mira"}}
+	srv := ollamaStub(t, map[string]any{"scenarios": []map[string]any{{
+		"id": "community_event", "summary": "The person's public interest in security makes a community invitation believable.",
+		"attacker_examples": []string{"An attacker could pose as a security community organizer and contact mira@mira.example."},
+		"mitigations":       []string{"Check the organizer's official page."}, "facts_used": []string{"f2"},
+	}}})
+	defer srv.Close()
+	out, trace := Generate(context.Background(), Config{URL: srv.URL, Model: "m"}, "Mira", community, exposed)
+	if len(out) != 0 || trace.Ungrounded == 0 {
+		t.Fatalf("generic word satisfied the hook check: %+v %+v", out, trace)
+	}
+}
+
+func TestGenerateDropsUngroundedNarrative(t *testing.T) {
+	srv := ollamaStub(t, map[string]any{"scenarios": []map[string]any{{
+		"id": "campus_request", "summary": "Public information helps attackers write convincing messages.",
+		"attacker_examples": []string{"An attacker could pretend to be someone the person trusts."},
+		"mitigations":       []string{"Be careful with unexpected messages."}, "facts_used": []string{"f1"},
+	}}})
+	defer srv.Close()
+	out, trace := Generate(context.Background(), Config{URL: srv.URL, Model: "m"}, "Mira", scenarios(), facts())
+	if len(out) != 0 || trace.Ungrounded == 0 || trace.Status != "REJECTED_ALL" {
+		t.Fatalf("generic narrative was kept: %+v %+v", out, trace)
 	}
 }
 
@@ -104,7 +190,7 @@ func TestLooksLikeMessage(t *testing.T) {
 			t.Errorf("did not flag message-like text: %q", s)
 		}
 	}
-	if looksLikeMessage("Penyerang menyamar sebagai pihak kampus lewat email publik.") {
+	if looksLikeMessage("An attacker could pose as campus staff using the public email address.") {
 		t.Error("flagged a plain assessment sentence")
 	}
 }

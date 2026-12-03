@@ -59,6 +59,13 @@ ol.steps, ul.plain { margin: 6px 0; padding-left: 18px; font-size: .85rem; }
 .narrative-label { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 6px; }
 .narrative-facts { font-size: .72rem; color: var(--muted); }
 .ai-note { margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--amber); background: var(--amber-soft); }
+section.plain { background: var(--green-soft); border: 1px solid var(--green); border-radius: 8px; padding: 16px 18px; margin: 16px 0 0; }
+section.plain h2 { color: var(--green); }
+.plain-lead { font-size: 1rem; margin: 4px 0 8px; }
+.plain-points { margin: 0 0 10px; padding-left: 18px; font-size: .9rem; }
+.plain-points li { margin-bottom: 4px; }
+.scenario-facts { display: flex; flex-wrap: wrap; gap: 5px 8px; align-items: baseline; margin: 6px 0 0; }
+.fact-chip { display: inline-block; font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); }
 footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 @media print {
   body { background: #fff; font-size: 11pt; }
@@ -88,15 +95,25 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
     {{if .InputHash}}<span>Input {{.InputHash}}…</span>{{end}}
   </div>
   <div class="summary">
-    <div class="tile score"><span>Experimental PES</span><strong>{{if .PES}}{{.PES}}{{else}}—{{end}}</strong></div>
+    <div class="tile score"><span>Exposure score (PES)</span><strong>{{if .PES}}{{.PES}}{{else}}—{{end}}</strong></div>
     <div class="tile"><span>Confirmed accounts</span><strong>{{len .Accounts}}</strong></div>
-    <div class="tile"><span>Exposed facts scored</span><strong>{{.FactCount}}</strong></div>
-    <div class="tile"><span>Open pretext scenarios</span><strong>{{.OpenCount}}{{if .Scenarios}}<small class="muted"> / {{len .Scenarios}}</small>{{end}}</strong></div>
+    <div class="tile"><span>Distinct facts scored</span><strong>{{.FactCount}}</strong></div>
+    <div class="tile"><span>Open phishing themes</span><strong>{{.OpenCount}}{{if .Scenarios}}<small class="muted"> / {{len .Scenarios}}</small>{{end}}</strong></div>
     <div class="tile"><span>Source coverage</span><strong>{{.Coverage}}</strong></div>
   </div>
   <p class="small muted" style="margin-top:8px">{{.PESNote}}</p>
   {{with .Options}}{{with index . 0}}<div class="callout"><strong>Most effective first step:</strong> {{.Title}}, which takes the PES from {{$.Before}} to {{.After}} and closes every open scenario.</div>{{end}}{{end}}
 </header>
+
+{{if .Plain.Lead}}
+<section class="plain">
+  <p class="eyebrow">Plain language</p>
+  <h2>In plain words</h2>
+  <p class="plain-lead">{{.Plain.Lead}}</p>
+  {{if .Plain.Points}}<ul class="plain-points">{{range .Plain.Points}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{if .Plain.Action}}<div class="callout"><strong>What to do first:</strong> {{.Plain.Action}}</div>{{end}}
+</section>
+{{end}}
 
 <section>
   <h2>Scope and authorization</h2>
@@ -120,11 +137,11 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   <p class="small muted">A reviewer marked these accounts as belonging to the person. Only they are scored.{{if .LeftOut}} Left out: {{.LeftOut}}.{{end}}</p>
   {{if .Accounts}}
   <table>
-    <tr><th>Account</th><th class="hide-narrow">Address</th><th class="num">PES share</th></tr>
+    <tr><th>Account</th><th class="hide-narrow">Address</th><th class="num">Score contribution</th></tr>
     {{range .Accounts}}<tr><td>{{.Name}}{{if .Host}}<br><small class="muted">{{.Host}}</small>{{end}}</td><td class="url hide-narrow">{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.URL}}</a>{{end}}</td><td class="num">{{.Points}}</td></tr>
     {{end}}
   </table>
-  <p class="small muted" style="margin-top:6px">PES share is each account's Shapley value: the PES points it adds on average, so the shares add up to the total.</p>
+  <p class="small muted" style="margin-top:6px">Score contribution is the number of exposure-score points each account adds on average. The contributions add up to the total score.</p>
   {{else}}
   <p>No account has been confirmed yet.</p>
   {{end}}
@@ -133,11 +150,11 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 {{if .Facts}}
 <section>
   <h2>What is exposed</h2>
-  <p class="small muted">Facts from the confirmed accounts that count toward the score, grouped by kind. Points are each fact's Shapley value in PES points.</p>
+  <p class="small muted">Facts from the confirmed accounts that count toward the score, grouped by kind. Each value is listed once; the points show how much it adds on average to the exposure score.</p>
   {{range .Facts}}
   <h3>{{.Label}}</h3>
   <table>
-    {{range .Facts}}<tr><td>{{.Value}}<br><small class="muted">{{.Account}} · {{.Kind}}{{if .URL}} · <a href="{{.URL}}" rel="noreferrer">{{.Host}}</a>{{end}}</small></td><td class="num{{if eq (printf "%.1s" .Points) "−"}} neg{{end}}">{{.Points}}</td></tr>
+    {{range .Facts}}<tr><td>{{.Value}}<br><small class="muted">{{if gt .Places 1}}{{.Places}} accounts{{else}}{{.Account}}{{end}} · {{.Kind}}{{if .URL}} · <a href="{{.URL}}" rel="noreferrer">{{.Host}}</a>{{end}}</small></td><td class="num{{if eq (printf "%.1s" .Points) "−"}} neg{{end}}">{{.Points}}</td></tr>
     {{end}}
   </table>
   {{end}}
@@ -158,34 +175,35 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 
 {{if .Scenarios}}
 <section>
-  <h2>Pretexts the facts support</h2>
-  <p class="small muted">Each scenario is a kind of phishing message that needs certain facts. It counts as open when {{.Threshold}}% or more of them are public. Filled chips are public; outlined chips were not found.</p>
+  <h2>What kinds of phishing messages your public facts support</h2>
+  <p class="small muted">Each theme is a type of phishing message that needs certain facts. It counts as open when {{.Threshold}}% or more of those facts are public. Filled chips are public; outlined chips were not found. The public hooks below name the exact values that make the theme specific.</p>
   <div class="cards">
     {{range .Scenarios}}<div class="card{{if .Open}} open{{end}}">
       <div class="card-head"><strong>{{.Name}}</strong><span class="state">{{if .Open}}Open{{else}}Closed{{end}} · {{.Support}}%</span></div>
       {{if .Hint}}<p class="small muted">{{.Hint}}</p>{{end}}
       <ul class="chips">{{range .Met}}<li class="met">✓ {{.}}</li>{{end}}{{range .Missing}}<li>{{.}}</li>{{end}}</ul>
+      {{if .KeyFacts}}<p class="scenario-facts"><span class="small muted">Public hooks:</span>{{range .KeyFacts}}<span class="fact-chip">{{.}}</span>{{end}}</p>{{end}}
       {{with .Narrative}}
       <div class="narrative">
         <p>{{.Summary}}</p>
-        <p class="narrative-label">Contoh langkah penyerang</p>
+        <p class="narrative-label">How an attacker could use it</p>
         <ul class="plain">{{range .AttackerExamples}}<li>{{.}}</li>{{end}}</ul>
-        <p class="narrative-label">Mitigasi</p>
+        <p class="narrative-label">What to do</p>
         <ul class="plain">{{range .Mitigations}}<li>{{.}}</li>{{end}}</ul>
-        {{if .FactsUsed}}<p class="narrative-facts">Fakta yang dipakai: {{range $i, $f := .FactsUsed}}{{if $i}}, {{end}}{{$f}}{{end}}</p>{{end}}
+        {{if .FactsUsed}}<p class="narrative-facts">Facts used: {{range $i, $f := .FactsUsed}}{{if $i}}, {{end}}{{$f}}{{end}}</p>{{end}}
       </div>
       {{end}}
     </div>
     {{end}}
   </div>
-  {{if .HasNarrative}}<p class="small muted ai-note">Narasi, contoh, dan mitigasi di atas dibuat oleh model lokal <strong>{{.NarrativeModel}}</strong> dari fakta pada laporan ini. Perlakukan sebagai bahan tinjauan, bukan fakta terverifikasi, dan periksa sebelum dipakai.</p>{{end}}
+  {{if .HasNarrative}}<p class="small muted ai-note">The narrative, examples, and mitigations above were written by the local model <strong>{{.NarrativeModel}}</strong> using only the facts in this report. Treat them as review material, not verified facts, and check them before acting.</p>{{end}}
 </section>
 {{end}}
 
 {{if .Options}}
 <section>
   <h2>What to hide first</h2>
-  <p class="small muted">Each option is a smallest set of fact kinds whose removal leaves every scenario below {{.Threshold}}%. The cost uses policy weights (an email or username is harder to change than a hobby). The PES after assumes the same accounts and coverage.</p>
+  <p class="small muted">Each option is the smallest set of fact kinds whose removal leaves every theme below {{.Threshold}}%. Cost follows the policy (an email or username is treated as harder to change than a hobby). The score after assumes the same accounts and source coverage.</p>
   <div class="cards">
     {{range .Options}}<div class="card{{if .Best}} best{{end}}">
       <div class="card-head"><strong>{{.Title}}</strong><span class="state">PES {{$.Before}} → {{.After}}</span></div>

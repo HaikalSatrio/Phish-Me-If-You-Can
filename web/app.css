@@ -1914,6 +1914,27 @@ dialog form > .muted {
   display: block;
   font-size: 0.75rem;
 }
+/* Plain-language summary */
+.plain-summary {
+  background: var(--green-soft);
+  border: 1px solid var(--green);
+  border-radius: 10px;
+  padding: 18px;
+}
+.plain-summary .pes-breakdown-head {
+  margin-bottom: 8px;
+}
+.plain-summary p {
+  font-size: 0.9rem;
+}
+.plain-points {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 0.84rem;
+}
+.plain-points li {
+  margin-bottom: 4px;
+}
 /* Scenario mapping */
 .scenario-list {
   list-style: none;
@@ -1975,6 +1996,20 @@ dialog form > .muted {
   border-color: var(--green);
   background: var(--green-soft);
   color: var(--ink);
+}
+.scenario-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: baseline;
+  margin: 6px 0 0 !important;
+}
+.scenario-facts .fact-chip {
+  font-size: 0.72rem;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--white);
 }
 /* Remediation min-cut */
 .remediation-open {

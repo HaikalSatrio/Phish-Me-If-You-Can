@@ -14,7 +14,7 @@ func Narrate(ctx context.Context, cfg Config, in report.Input) (map[string]repor
 	subject, seeds, factSeeds := report.NarrationSeeds(in)
 	scenarios := make([]Scenario, 0, len(seeds))
 	for _, s := range seeds {
-		scenarios = append(scenarios, Scenario{ID: s.ID, Name: s.Name, Met: s.Met, Missing: s.Missing})
+		scenarios = append(scenarios, Scenario{ID: s.ID, Name: s.Name, Met: s.Met, Missing: s.Missing, MetCategories: s.MetCategories})
 	}
 	facts := make([]Fact, 0, len(factSeeds))
 	for _, f := range factSeeds {

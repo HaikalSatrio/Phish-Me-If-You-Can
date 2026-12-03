@@ -167,9 +167,24 @@ function renderPES() {
   const report = $("openReport");
   report.setAttribute("aria-disabled", String(changed() > 0));
   report.title = changed() ? "Save the review first; the report reads the saved snapshot" : "Printable report of the saved snapshot";
+  renderPlainSummary();
   renderPESBreakdown();
   renderScenarios();
   renderRemediation();
+}
+// The plain summary is built by the server from the saved snapshot, so the
+// page does not have to explain Shapley values or scenario thresholds itself.
+function renderPlainSummary() {
+  const p = state.view?.plain;
+  $("plainSummary").hidden = !p?.lead || changed() > 0;
+  if (!p?.lead) return;
+  $("plainLead").textContent = p.lead;
+  const points = clear($("plainPoints"));
+  for (const point of p.points || []) points.append(node("li", "", point));
+  points.hidden = !points.children.length;
+  $("plainAction").textContent = p.action || "";
+  $("plainAction").hidden = !p.action;
+  $("plainMethod").textContent = "Plain-language summary of the saved snapshot";
 }
 // Shapley values split the PES among facts and accounts; they add up to the
 // score, so each row reads as "points of PES this item accounts for".
@@ -194,7 +209,7 @@ function renderPESBreakdown() {
       const bar = node("span", "pes-bar");
       bar.style.setProperty("--share", `${(Math.abs(item.shapley) / largest) * 100}%`);
       row.append(text, bar, node("span", "pes-points", points(item.shapley)));
-      row.title = `Shapley value ${item.shapley} PES points · evidence ${item.evidence_ids.join(", ")}`;
+      row.title = `Contribution ${item.shapley} score points · evidence ${item.evidence_ids.join(", ")}`;
       list.append(row);
     }
     if (items.length > PES_ROWS)
@@ -208,11 +223,11 @@ function renderPESBreakdown() {
       `${GRAPH_TYPES[f.category] || f.category} · ${f.source === "derived" ? "clue" : "observed"} · ${accountName(f.candidate_id)}`,
   );
   fill($("pesAccounts"), a.accounts, (x) => accountName(x.id), (x) => `${x.evidence_ids.length} evidence items`);
-  const total = `Total PES ${Number(state.view.report.pes).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  const total = `Total exposure score ${Number(state.view.report.pes).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   $("pesMethod").textContent =
     a.method === "exact"
-      ? `${total} · exact Shapley values add up to it`
-      : `${total} · Shapley values from ${a.samples.toLocaleString("en-US")} orderings add up to it`;
+      ? `${total} · the rows add up to it`
+      : `${total} · estimated from ${a.samples.toLocaleString("en-US")} orderings; the rows add up to it`;
 }
 // Remediation options are minimal cuts: hiding every fact in the listed
 // categories leaves each scenario below the policy threshold.
@@ -261,6 +276,27 @@ function renderScenarios() {
       needs.append(chip);
     }
     li.append(head, node("p", "muted", SCENARIO_HINTS[s.id] || ""), needs);
+    // Name the exact public values behind a theme, so the reader can see why
+    // the pretext is specific even when no model narrative is available.
+    const facts = r.attributions?.facts || [];
+    const met = new Set(s.met || []);
+    const seen = new Set();
+    const hooks = [];
+    for (const f of facts) {
+      const value = (f.value || "").trim();
+      if (!met.has(f.category) || !value) continue;
+      const key = `${f.category}|${value.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      hooks.push(`${value} (${GRAPH_TYPES[f.category] || f.category.replaceAll("_", " ")})`);
+      if (hooks.length === 6) break;
+    }
+    if (hooks.length) {
+      const row = node("p", "scenario-facts");
+      row.append(node("span", "small muted", "Public hooks: "));
+      for (const hook of hooks) row.append(node("span", "fact-chip", hook));
+      li.append(row);
+    }
     li.title = s.evidence_ids.length ? `Evidence: ${s.evidence_ids.join(", ")}` : "No supporting evidence";
     target.append(li);
   }
@@ -274,7 +310,7 @@ function renderRemediation() {
   const score = (v) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
   const threshold = `${Math.round(m.scenario_threshold * 100)}%`;
   $("remediationMethod").textContent =
-    m.method === "exact" ? "Exact minimum-cost cuts" : "Not computed for this many categories";
+    m.method === "exact" ? "Cheapest combinations found" : "Too many categories to calculate exactly";
   $("remediationOpen").textContent = m.open_scenarios.length
     ? `Open at ${threshold} or more of their prerequisites: ${m.open_scenarios.map(scenario).join(", ")}.`
     : `No scenario reaches ${threshold} of its prerequisites; nothing needs hiding under this policy.`;

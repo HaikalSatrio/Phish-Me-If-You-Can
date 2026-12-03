@@ -280,20 +280,45 @@ func addDerived(r *domain.Report, c domain.Case, p domain.Policy, byType map[str
 		scopes[s] = true
 	}
 	seen := map[[2]string]bool{}
+	// The same value is often read from several pages or several snippets of
+	// one page. Count it once per identity and keep every source that showed
+	// it, so facts, attributions and remediation actions are not duplicated.
+	index := map[[3]string]int{}
 	for _, cl := range clues.Extract(c) {
 		category, ok := p.DerivedClues.Kinds[cl.Kind]
 		if !ok || !scopes[cl.Scope] || r.IdentityStates[cl.CandidateID] != "ACCEPTED" || !evidence.Informative(cl.Value) {
 			continue
 		}
-		r.DerivedFacts = append(r.DerivedFacts, domain.DerivedFact{CandidateID: cl.CandidateID, Kind: cl.Kind, Category: category, Value: cl.Value, Quote: cl.Quote, Rule: cl.Rule, Scope: cl.Scope, EvidenceIDs: cl.EvidenceIDs})
 		for _, id := range cl.EvidenceIDs {
 			if !seen[[2]string{category, id}] {
 				seen[[2]string{category, id}] = true
 				byType[category] = append(byType[category], id)
 			}
 		}
+		key := [3]string{cl.CandidateID, cl.Kind, strings.ToLower(strings.TrimSpace(cl.Value))}
+		if i, ok := index[key]; ok {
+			r.DerivedFacts[i].EvidenceIDs = mergeIDs(r.DerivedFacts[i].EvidenceIDs, cl.EvidenceIDs)
+			continue
+		}
+		index[key] = len(r.DerivedFacts)
+		r.DerivedFacts = append(r.DerivedFacts, domain.DerivedFact{CandidateID: cl.CandidateID, Kind: cl.Kind, Category: category, Value: cl.Value, Quote: cl.Quote, Rule: cl.Rule, Scope: cl.Scope, EvidenceIDs: cl.EvidenceIDs})
 	}
 	if len(r.DerivedFacts) > 0 {
 		r.Limitations = append(r.Limitations, fmt.Sprintf("%d rule-derived clues from accepted identities count toward contact, context and scenario categories; they are readings of profile text, not verified facts, and do not change discoverability or linkability.", len(r.DerivedFacts)))
 	}
+}
+
+// mergeIDs appends only evidence IDs that are not already present.
+func mergeIDs(base, extra []string) []string {
+	seen := make(map[string]bool, len(base)+len(extra))
+	for _, id := range base {
+		seen[id] = true
+	}
+	for _, id := range extra {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			base = append(base, id)
+		}
+	}
+	return base
 }

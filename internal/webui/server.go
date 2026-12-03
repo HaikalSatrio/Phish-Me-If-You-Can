@@ -75,6 +75,7 @@ type View struct {
 	Cards          []identity.ReviewCard `json:"cards"`
 	Questions      []identity.Question   `json:"questions"`
 	Report         domain.Report         `json:"report"`
+	Plain          report.PlainSummary   `json:"plain"`
 	Graph          graph.Graph           `json:"graph"`
 	ConfirmedGraph graph.Graph           `json:"confirmed_graph"`
 	Profile        dossier.Report        `json:"profile"`
@@ -275,7 +276,7 @@ func (s *Server) view(id string, c domain.Case) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c)}, nil
+	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Plain: report.Plain(r, 0, ""), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c)}, nil
 }
 
 func isDemo(id string, c domain.Case) bool {
