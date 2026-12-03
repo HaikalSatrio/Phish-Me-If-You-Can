@@ -51,7 +51,13 @@ type Input struct {
 // Narrative is an assessment-level description of one open scenario, produced
 // by an optional local model. It is grounded in the report's own facts.
 type Narrative struct {
-	Summary          string
+	Summary string
+	// PersonalizedExample is one coherent, third-person attack story built
+	// from the subject's real facts. It is an illustration for awareness, not
+	// a message that can be sent.
+	PersonalizedExample string
+	// WhyBelievable explains which exact facts make the story coherent.
+	WhyBelievable    string
 	AttackerExamples []string
 	Mitigations      []string
 	FactsUsed        []string

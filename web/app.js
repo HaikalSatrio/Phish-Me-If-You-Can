@@ -253,7 +253,7 @@ function renderScenarios() {
   const threshold = r.remediation?.scenario_threshold ?? 0.5;
   const ordered = [...list].sort((a, b) => b.support - a.support || a.id.localeCompare(b.id));
   const open = ordered.filter((s) => s.support >= threshold).length;
-  $("scenariosNote").textContent = `${open} of ${list.length} open · open means ${Math.round(threshold * 100)}% or more of the prerequisites are public`;
+  $("scenariosNote").textContent = `${open} of ${list.length} open · attack stories are generated only for open themes · open means ${Math.round(threshold * 100)}% or more of the prerequisites are public`;
   const target = $("scenarioList");
   clear(target);
   for (const s of ordered) {
@@ -296,6 +296,18 @@ function renderScenarios() {
       row.append(node("span", "small muted", "Public hooks: "));
       for (const hook of hooks) row.append(node("span", "fact-chip", hook));
       li.append(row);
+    }
+    if (!isOpen && (s.missing || []).length) {
+      const missing = s.missing
+        .map((c) => GRAPH_TYPES[c] || c.replaceAll("_", " "))
+        .join(", ");
+      li.append(
+        node(
+          "p",
+          "small muted",
+          `No attack story is generated for a closed theme. It still needs ${missing}.`,
+        ),
+      );
     }
     li.title = s.evidence_ids.length ? `Evidence: ${s.evidence_ids.join(", ")}` : "No supporting evidence";
     target.append(li);

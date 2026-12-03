@@ -167,15 +167,15 @@ func TestReportRendersNarrativeOnlyForOpenScenarios(t *testing.T) {
 	}
 	open := seeds[0].ID
 	in := Input{ID: "demo", Demo: true, Case: c, Report: r, Policy: p, GeneratedAt: time.Unix(0, 0), NarrativeModel: "qwen2.5:7b", Narratives: map[string]Narrative{
-		open:        {Summary: "Test narrative.", AttackerExamples: []string{"Test action."}, Mitigations: []string{"Test mitigation."}, FactsUsed: []string{"Email (x)"}},
-		"no_such_x": {Summary: "should not appear", AttackerExamples: []string{"x"}, Mitigations: []string{"y"}},
+		open:        {Summary: "Test narrative.", PersonalizedExample: "Test example about the person and two facts.", WhyBelievable: "These facts line up.", AttackerExamples: []string{"Test action."}, Mitigations: []string{"Test mitigation."}, FactsUsed: []string{"Email (x)"}},
+		"no_such_x": {Summary: "should not appear", PersonalizedExample: "x", WhyBelievable: "x", AttackerExamples: []string{"x"}, Mitigations: []string{"y"}},
 	}}
 	var b bytes.Buffer
 	if err := Render(&b, in); err != nil {
 		t.Fatal(err)
 	}
 	out := b.String()
-	for _, want := range []string{"Test narrative.", "How an attacker could use it", "Test action.", "Test mitigation.", "written by the local model", "qwen2.5:7b"} {
+	for _, want := range []string{"Test narrative.", "A believable version (illustration, not a message)", "Test example about the person and two facts.", "Why it could work", "These facts line up.", "How an attacker could use it", "Test action.", "Test mitigation.", "written by the local model", "qwen2.5:7b"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("narrative report misses %q", want)
 		}

@@ -176,16 +176,19 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 {{if .Scenarios}}
 <section>
   <h2>What kinds of phishing messages your public facts support</h2>
-  <p class="small muted">Each theme is a type of phishing message that needs certain facts. It counts as open when {{.Threshold}}% or more of those facts are public. Filled chips are public; outlined chips were not found. The public hooks below name the exact values that make the theme specific.</p>
+  <p class="small muted">Each theme is a type of phishing message that needs certain facts. It counts as open when {{.Threshold}}% or more of those facts are public. Filled chips are public; outlined chips were not found. The public hooks below name the exact values that make the theme specific. Attack stories are generated only for open themes; a closed theme cannot support a believable pretext yet.</p>
   <div class="cards">
     {{range .Scenarios}}<div class="card{{if .Open}} open{{end}}">
       <div class="card-head"><strong>{{.Name}}</strong><span class="state">{{if .Open}}Open{{else}}Closed{{end}} · {{.Support}}%</span></div>
       {{if .Hint}}<p class="small muted">{{.Hint}}</p>{{end}}
       <ul class="chips">{{range .Met}}<li class="met">✓ {{.}}</li>{{end}}{{range .Missing}}<li>{{.}}</li>{{end}}</ul>
       {{if .KeyFacts}}<p class="scenario-facts"><span class="small muted">Public hooks:</span>{{range .KeyFacts}}<span class="fact-chip">{{.}}</span>{{end}}</p>{{end}}
+      {{if not .Open}}<p class="small muted">No attack story is generated for a closed theme. It still needs {{range $i, $m := .Missing}}{{if $i}}, {{end}}{{$m}}{{end}}.</p>{{end}}
       {{with .Narrative}}
       <div class="narrative">
         <p>{{.Summary}}</p>
+        {{if .PersonalizedExample}}<p class="narrative-label">A believable version (illustration, not a message)</p><p>{{.PersonalizedExample}}</p>{{end}}
+        {{if .WhyBelievable}}<p class="narrative-label">Why it could work</p><p>{{.WhyBelievable}}</p>{{end}}
         <p class="narrative-label">How an attacker could use it</p>
         <ul class="plain">{{range .AttackerExamples}}<li>{{.}}</li>{{end}}</ul>
         <p class="narrative-label">What to do</p>
@@ -196,7 +199,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
     </div>
     {{end}}
   </div>
-  {{if .HasNarrative}}<p class="small muted ai-note">The narrative, examples, and mitigations above were written by the local model <strong>{{.NarrativeModel}}</strong> using only the facts in this report. Treat them as review material, not verified facts, and check them before acting.</p>{{end}}
+  {{if .HasNarrative}}<p class="small muted ai-note">The narrative, story, examples, and mitigations above were written by the local model <strong>{{.NarrativeModel}}</strong> using only the facts in this report. The stories are illustrations for awareness, not message text. Treat them as review material, not verified facts, and check them before acting.</p>{{end}}
 </section>
 {{end}}
 

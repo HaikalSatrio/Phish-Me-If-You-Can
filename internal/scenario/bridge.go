@@ -23,7 +23,7 @@ func Narrate(ctx context.Context, cfg Config, in report.Input) (map[string]repor
 	raw, trace := Generate(ctx, cfg, subject, scenarios, facts)
 	out := make(map[string]report.Narrative, len(raw))
 	for id, n := range raw {
-		out[id] = report.Narrative{Summary: n.Summary, AttackerExamples: n.AttackerExamples, Mitigations: n.Mitigations, FactsUsed: n.FactsUsed}
+		out[id] = report.Narrative{Summary: n.Summary, PersonalizedExample: n.PersonalizedExample, WhyBelievable: n.WhyBelievable, AttackerExamples: n.AttackerExamples, Mitigations: n.Mitigations, FactsUsed: n.FactsUsed}
 	}
 	return out, trace
 }
