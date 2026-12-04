@@ -560,7 +560,7 @@ func build(in Input) view {
 		case r.IdentityStates[id] == "ACCEPTED":
 			accepted++
 			kind, profile := sourceKind(cards[id].URL)
-			a := account{Name: scrub(name(id)), URL: cards[id].URL, Host: host(cards[id].URL), Kind: kind, Profile: profile}
+			a := account{Name: name(id), URL: cards[id].URL, Host: host(cards[id].URL), Kind: kind, Profile: profile}
 			if profile {
 				v.ProfileCount++
 			} else {

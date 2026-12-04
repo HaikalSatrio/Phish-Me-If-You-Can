@@ -2,7 +2,6 @@ package report
 
 import (
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 	"unicode"
@@ -88,13 +87,13 @@ type bucket struct {
 	key, title, why string
 	// plural is the title when several values are shown; empty keeps title.
 	plural  string
-	mask    func(string) string
+	same    func(string) string
 	contact bool
 }
 
 var buckets = []bucket{
-	{key: "phone", title: "Your phone number", plural: "Your phone numbers", why: "Anyone can call, text, or WhatsApp you directly, so a scam message can reach you.", mask: maskPhone, contact: true},
-	{key: "email", title: "Your email address", plural: "Your email addresses", why: "Anyone can email you directly, including fake login, invoice, or prize messages.", mask: maskEmail, contact: true},
+	{key: "phone", title: "Your phone number", plural: "Your phone numbers", why: "Anyone can call, text, or WhatsApp you directly, so a scam message can reach you.", same: phoneKey, contact: true},
+	{key: "email", title: "Your email address", plural: "Your email addresses", why: "Anyone can email you directly, including fake login, invoice, or prize messages.", same: strings.ToLower, contact: true},
 	{key: "messaging", title: "Your messaging account", why: "Anyone can message you directly on this app.", contact: true},
 	{key: "username", title: "Your username", why: "It leads straight to your account, where a scammer can learn more about you and message you."},
 	{key: "name", title: "Your name", why: "Your name ties these pages together, so anyone who searches for you finds them."},
@@ -105,7 +104,7 @@ var buckets = []bucket{
 	{key: "groups", title: "Groups and teams you belong to", why: "A scammer can pretend to be a teammate or the group's organizer."},
 	{key: "events", title: "Events you took part in", why: "A scammer can pretend to be the organizers and send a believable event update or prize notice."},
 	{key: "location", title: "Where you are", why: "Mentioning your area makes a fake message sound local and familiar."},
-	{key: "identifier", title: "An ID number", why: "An ID number can make a fake official message look genuine.", mask: maskIdentifier},
+	{key: "identifier", title: "An ID number", why: "An ID number can make a fake official message look genuine."},
 	{key: "birth", title: "Your birth details", why: "Birth details are often used to answer security questions."},
 	{key: "other", title: "Other details about you", why: "Each detail helps a scammer make a message sound personal."},
 }
@@ -175,55 +174,25 @@ func digits(s string) string {
 	}, s)
 }
 
-// maskPhone keeps enough of a number for its owner to recognize it, so a
-// shared report does not hand the full number to every reader.
-func maskPhone(s string) string {
+// phoneKey reduces a number to its digits, with a +62 country code written
+// as a leading 0, so one number written two ways is listed once.
+func phoneKey(s string) string {
 	d := digits(s)
-	if len(d) < 8 {
-		return "••••"
+	if strings.HasPrefix(d, "62") {
+		d = "0" + d[2:]
 	}
-	return d[:4] + "-••••-" + d[len(d)-4:]
+	return d
 }
 
-func maskEmail(s string) string {
-	at := strings.LastIndex(s, "@")
-	if at < 1 {
-		return "•••"
-	}
-	return s[:1] + "•••" + s[at:]
-}
-
-func maskIdentifier(s string) string {
-	d := []rune(strings.TrimSpace(s))
-	if len(d) <= 3 {
-		return "•••"
-	}
-	return "•••" + string(d[len(d)-3:])
-}
-
-var (
-	phoneLike = regexp.MustCompile(`\+?\d[\d\s().-]{6,}\d`)
-	emailLike = regexp.MustCompile(`[^\s@:]+@[^\s@]+\.[A-Za-z]{2,}`)
-)
-
-// scrub masks phone numbers and email addresses inside free text such as a
-// page title, which often repeats the contact details the briefing hides.
-func scrub(s string) string {
-	s = emailLike.ReplaceAllStringFunc(s, maskEmail)
-	return phoneLike.ReplaceAllStringFunc(s, func(m string) string {
-		if len(digits(m)) < 8 {
-			return m
+// dedupe is what two values of a bucket must share to be listed once. Values
+// are shown in full: the person needs them to tell whether a page is theirs.
+func (b bucket) dedupe(value string) string {
+	if b.same != nil {
+		if k := b.same(value); k != "" {
+			return k
 		}
-		return maskPhone(m)
-	})
-}
-
-// shown applies a bucket's mask to a value.
-func (b bucket) shown(value string) string {
-	if b.mask != nil {
-		return b.mask(value)
 	}
-	return value
+	return strings.ToLower(value)
 }
 
 // pluralKind writes "an Instagram profile" or "2 Facebook group posts".
@@ -368,11 +337,9 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 				order = append(order, bk.key)
 			}
 			t.score += f.Shapley
-			// Dedupe on what is shown, so one number written two ways
-			// appears once.
-			if shown := bk.shown(value); !t.seen[strings.ToLower(shown)] {
-				t.seen[strings.ToLower(shown)] = true
-				t.values = append(t.values, shown)
+			if k := bk.dedupe(value); !t.seen[k] {
+				t.seen[k] = true
+				t.values = append(t.values, value)
 			}
 			if !t.idSeen[f.CandidateID] {
 				t.idSeen[f.CandidateID] = true
@@ -433,12 +400,12 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			if a := r.Attributions; a != nil {
 				for _, f := range a.Facts {
 					value := clean(f.Value)
-					shown := bucketFor(f.Category).shown(value)
-					if !met[f.Category] || value == "" || seen[strings.ToLower(shown)] || len(hooks) == 3 {
+					k := f.Category + "|" + bucketFor(f.Category).dedupe(value)
+					if !met[f.Category] || value == "" || seen[k] || len(hooks) == 3 {
 						continue
 					}
-					seen[strings.ToLower(shown)] = true
-					hooks = append(hooks, shown)
+					seen[k] = true
+					hooks = append(hooks, value)
 				}
 			}
 			m.Why = "The details it needs are public."
@@ -486,7 +453,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			}
 			seen[id] = true
 			kind, _ := sourceKind(cards[id].URL)
-			out = append(out, Place{Name: scrub(name(id)), Kind: kind, URL: cards[id].URL})
+			out = append(out, Place{Name: name(id), Kind: kind, URL: cards[id].URL})
 		}
 		return out
 	}
@@ -521,10 +488,10 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 				bucketOrder = append(bucketOrder, bk.key)
 				byBucket[bk.key] = nil
 			}
-			shown := bk.shown(clean(a.Value))
-			if key := bk.key + "|" + strings.ToLower(shown); clean(a.Value) != "" && !valueSeen[key] {
+			value := clean(a.Value)
+			if key := bk.key + "|" + bk.dedupe(value); value != "" && !valueSeen[key] {
 				valueSeen[key] = true
-				byBucket[bk.key] = append(byBucket[bk.key], shown)
+				byBucket[bk.key] = append(byBucket[bk.key], value)
 			}
 			ids[bk.key] = append(ids[bk.key], a.CandidateID)
 		}

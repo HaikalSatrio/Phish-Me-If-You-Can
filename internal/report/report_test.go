@@ -204,7 +204,7 @@ func TestReportLabelsGroupPostsAsSourcesNotAccounts(t *testing.T) {
 	}
 }
 
-func TestReportMasksContactsInPageTitles(t *testing.T) {
+func TestReportShowsPageTitlesInFull(t *testing.T) {
 	c, p := demo(t, "CONFIRM")
 	for i := range c.Candidates {
 		if c.Candidates[i].ID == "demo-instagram" {
@@ -213,7 +213,8 @@ func TestReportMasksContactsInPageTitles(t *testing.T) {
 	}
 	out := render(t, c, p, nil)
 	plain, _, _ := strings.Cut(out, "Technical details for researchers")
-	if strings.Contains(plain, "2988") || !strings.Contains(plain, "0822-••••-3567") {
-		t.Error("a phone number in a page title is shown in full")
+	// The person needs the full number to tell whether the page is theirs.
+	if !strings.Contains(plain, "Minat Wa:0822 2988 3567 - Facebook") {
+		t.Error("a page title was altered in the plain report")
 	}
 }

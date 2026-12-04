@@ -42,7 +42,7 @@ func briefingCase() (domain.Case, domain.Report) {
 	return c, r
 }
 
-func TestBriefingSpeaksPlainlyAndMasksContacts(t *testing.T) {
+func TestBriefingSpeaksPlainly(t *testing.T) {
 	c, r := briefingCase()
 	b := Brief(c, r, 0)
 	if !b.Scored || b.Level != "High" || b.LevelKey != "high" || b.Score != 71 {
@@ -58,15 +58,8 @@ func TestBriefingSpeaksPlainlyAndMasksContacts(t *testing.T) {
 		t.Fatalf("findings order: %+v", b.Findings)
 	}
 	phone := b.Findings[1]
-	if phone.Values != "0822-••••-3567" || phone.Impact != "Major" || phone.Where != "Found on 2 Facebook group posts." {
+	if phone.Values != "0822-2988-3567" || phone.Impact != "Major" || phone.Where != "Found on 2 Facebook group posts." {
 		t.Errorf("phone finding: %+v", phone)
-	}
-	all := ""
-	for _, f := range b.Findings {
-		all += f.Values + f.Why + f.Where
-	}
-	if strings.Contains(all, "2988") || strings.Contains(all, "082229883567") {
-		t.Error("full phone number shown in the briefing")
 	}
 	for _, f := range b.Findings {
 		if f.Kind == "interests" && f.Values != "Pokémon, Trading card games, Music and 1 more" {
@@ -99,8 +92,8 @@ func TestBriefingSpeaksPlainlyAndMasksContacts(t *testing.T) {
 	if len(b.Steps) != 2 || !strings.HasPrefix(b.Steps[0].Text, "Remove your phone number from 2 pages") || len(b.Steps[0].Places) != 2 || b.Steps[0].Places[0].URL == "" {
 		t.Fatalf("contact step first, with links: %+v", b.Steps)
 	}
-	if name := b.Steps[0].Places[0].Name; name != "Minat Wa:0822-••••-3567 - Facebook" {
-		t.Errorf("page title leaks the number: %q", name)
+	if name := b.Steps[0].Places[0].Name; name != "Minat Wa:0822 2988 3567 - Facebook" {
+		t.Errorf("page title changed: %q", name)
 	}
 	if b.Findings[0].Where != "Found on your Instagram profile." {
 		t.Errorf("confirmed profile not called yours: %q", b.Findings[0].Where)
@@ -132,25 +125,18 @@ func TestBriefingPluralizesSeveralContacts(t *testing.T) {
 	c, r := briefingCase()
 	r.Attributions.Facts[2].Value = "082110000234"
 	b := Brief(c, r, 0)
-	if b.Findings[1].Title != "Your phone numbers" || b.Findings[1].Values != "0822-••••-3567, 0821-••••-0234" || !strings.HasPrefix(b.Steps[0].Text, "Remove your phone numbers from 2 pages") {
+	if b.Findings[1].Title != "Your phone numbers" || b.Findings[1].Values != "0822-2988-3567, 082110000234" || !strings.HasPrefix(b.Steps[0].Text, "Remove your phone numbers from 2 pages") {
 		t.Errorf("several numbers: %+v / %q", b.Findings[1], b.Steps[0].Text)
-	}
-	if got := scrub("Call 0812 3456 7890 or mail mira@example.test, room 12"); got != "Call 0812-••••-7890 or mail m•••@example.test, room 12" {
-		t.Errorf("scrub = %q", got)
 	}
 }
 
-func TestMasksKeepValuesRecognizable(t *testing.T) {
-	for in, want := range map[string]string{"+62 822-2988-3567": "6282-••••-3567", "12345": "••••"} {
-		if got := maskPhone(in); got != want {
-			t.Errorf("maskPhone(%q) = %q, want %q", in, got, want)
-		}
+func TestSameContactWrittenTwoWaysIsListedOnce(t *testing.T) {
+	phone, email := bucketFor("phone"), bucketFor("email")
+	if phone.dedupe("+62 822-2988-3567") != phone.dedupe("0822 2988 3567") {
+		t.Error("a +62 number and its local form are listed separately")
 	}
-	if got := maskEmail("mira@example.test"); got != "m•••@example.test" {
-		t.Errorf("maskEmail = %q", got)
-	}
-	if got := maskIdentifier("2401234567"); got != "•••567" {
-		t.Errorf("maskIdentifier = %q", got)
+	if email.dedupe("Mira@Example.test") != email.dedupe("mira@example.test") {
+		t.Error("an email differing only in case is listed twice")
 	}
 	for score, want := range map[float64]string{10: "Low", 25: "Moderate", 49.9: "Moderate", 50: "High", 75: "Very high"} {
 		if got, _ := level(score); got != want {
