@@ -348,15 +348,6 @@ type factGroup struct {
 	Facts []fact
 }
 
-// PlainSummary is the short, non-technical explanation shown before the
-// detailed score sections. It uses everyday words and never requires the
-// reader to know what Shapley values or scenario prerequisites are.
-type PlainSummary struct {
-	Lead   string   `json:"lead"`
-	Points []string `json:"points,omitempty"`
-	Action string   `json:"action,omitempty"`
-}
-
 type dimension struct {
 	Label, Hint, Value, Weight string
 	Percent                    int
@@ -407,7 +398,7 @@ type view struct {
 	Limitations                                       []string
 	NarrativeModel                                    string
 	HasNarrative                                      bool
-	Plain                                             PlainSummary
+	Brief                                             Briefing
 }
 
 // accountNamer resolves a candidate id to a readable account name.
@@ -569,7 +560,7 @@ func build(in Input) view {
 		case r.IdentityStates[id] == "ACCEPTED":
 			accepted++
 			kind, profile := sourceKind(cards[id].URL)
-			a := account{Name: name(id), URL: cards[id].URL, Host: host(cards[id].URL), Kind: kind, Profile: profile}
+			a := account{Name: scrub(name(id)), URL: cards[id].URL, Host: host(cards[id].URL), Kind: kind, Profile: profile}
 			if profile {
 				v.ProfileCount++
 			} else {
@@ -745,164 +736,12 @@ func build(in Input) view {
 			v.Options = append(v.Options, x)
 		}
 	}
-	v.Plain = Plain(r, scenarioThreshold(in), v.PESNote)
+	v.Brief = Brief(in.Case, r, scenarioThreshold(in))
+	for i, m := range v.Brief.Messages {
+		if n, ok := in.Narratives[m.ID]; ok && m.Possible {
+			copy := n
+			v.Brief.Messages[i].Narrative = &copy
+		}
+	}
 	return v
-}
-
-// Plain builds the non-technical summary shared by the HTML report and the
-// web UI. The threshold is optional: when it is zero, the report's own
-// remediation threshold is used. The note explains an empty score and may be
-// omitted by callers that already show their own explanation.
-func Plain(r domain.Report, threshold float64, note string) PlainSummary {
-	p := PlainSummary{}
-	if threshold <= 0 {
-		threshold = 0.5
-		if r.Remediation != nil && r.Remediation.Threshold > 0 {
-			threshold = r.Remediation.Threshold
-		}
-	}
-	if r.PES == nil {
-		p.Lead = "There is not enough confirmed public evidence to calculate an exposure score yet."
-		if note != "" {
-			p.Points = append(p.Points, note)
-		}
-		p.Action = "Confirm the accounts that really belong to you, then save the review. If source coverage is low, run the search again later."
-		return p
-	}
-
-	open := 0
-	for _, s := range r.Scenarios {
-		if s.Support >= threshold {
-			open++
-		}
-	}
-	facts := factValueCount(r.Attributions)
-	factWord := "facts"
-	if facts == 1 {
-		factWord = "fact"
-	}
-	themeWord := "themes"
-	if len(r.Scenarios) == 1 {
-		themeWord = "theme"
-	}
-	p.Lead = fmt.Sprintf("Your confirmed profiles and public sources expose %d distinct %s. You have enough public facts for %d of %d common phishing %s.", facts, factWord, open, len(r.Scenarios), themeWord)
-
-	interests := uniqueValues(r.Attributions, "hobby")
-	if len(interests) > 4 {
-		interests = interests[:4]
-	}
-	if len(interests) > 0 {
-		p.Points = append(p.Points, "Interests an attacker can use as a hook: "+joinHuman(interests)+".")
-	}
-	contacts := countValues(r.Attributions, "email", "phone", "messaging_account", "username")
-	if len(contacts) > 0 {
-		p.Points = append(p.Points, "Public ways to reach you: "+joinHuman(contacts)+".")
-	}
-	if top, ok := strongestScenario(r.Scenarios); ok {
-		name, _ := scenarioName(top.ID)
-		p.Points = append(p.Points, fmt.Sprintf("The strongest theme is %s, with %d%% of its required facts public.", name, percent(top.Support)))
-	}
-	p.Points = append(p.Points, "This score is an experimental comparison of public information, not a probability that you will be phished.")
-
-	if m := r.Remediation; m != nil && len(m.Options) > 0 {
-		top := m.Options[0]
-		seen := map[string]bool{}
-		values := []string{}
-		for _, a := range top.Actions {
-			value := clean(a.Value)
-			key := a.Category + "|" + strings.ToLower(value)
-			if value == "" || seen[key] {
-				continue
-			}
-			seen[key] = true
-			values = append(values, value)
-		}
-		more := ""
-		if len(values) > 3 {
-			more = fmt.Sprintf(" (and %d more facts)", len(values)-3)
-			values = values[:3]
-		}
-		p.Action = fmt.Sprintf("The lowest-cost change is to hide %s%s. The model estimates this lowers the exposure score from %s to %s and leaves every open theme below its threshold.", joinHuman(values), more, number(m.PESBefore, 1), number(top.PESAfter, 1))
-	} else if open > 0 {
-		p.Action = "No combination of facts under this policy leaves every open theme below its threshold. Start with the facts you can remove or make private, then re-run the assessment."
-	} else {
-		p.Action = "No phishing theme is open under this policy, so no fact needs hiding right now. Re-run the assessment if your public profile changes."
-	}
-	return p
-}
-
-// factValueCount counts facts the way the report table does: one row per
-// category and value, however many accounts repeat it.
-func factValueCount(a *domain.Attributions) int {
-	if a == nil {
-		return 0
-	}
-	seen := map[string]bool{}
-	n := 0
-	for _, f := range a.Facts {
-		value := clean(f.Value)
-		if value == "" {
-			continue
-		}
-		key := f.Category + "|" + strings.ToLower(value)
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		n++
-	}
-	return n
-}
-
-func strongestScenario(list []domain.Scenario) (domain.Scenario, bool) {
-	if len(list) == 0 {
-		return domain.Scenario{}, false
-	}
-	top := list[0]
-	for _, s := range list[1:] {
-		if s.Support > top.Support {
-			top = s
-		}
-	}
-	return top, true
-}
-
-func uniqueValues(a *domain.Attributions, categories ...string) []string {
-	if a == nil {
-		return nil
-	}
-	want := map[string]bool{}
-	for _, c := range categories {
-		want[c] = true
-	}
-	seen := map[string]bool{}
-	out := []string{}
-	for _, f := range a.Facts {
-		value := clean(f.Value)
-		key := strings.ToLower(value)
-		if !want[f.Category] || value == "" || seen[key] {
-			continue
-		}
-		seen[key] = true
-		out = append(out, value)
-	}
-	return out
-}
-
-func countValues(a *domain.Attributions, categories ...string) []string {
-	if a == nil {
-		return nil
-	}
-	out := []string{}
-	labels := map[string]string{"email": "email", "phone": "phone number", "messaging_account": "messaging account", "username": "username"}
-	for _, c := range categories {
-		if n := len(uniqueValues(a, c)); n > 0 {
-			word := labels[c]
-			if word == "" {
-				word = strings.ReplaceAll(c, "_", " ")
-			}
-			out = append(out, plural(n, word))
-		}
-	}
-	return out
 }

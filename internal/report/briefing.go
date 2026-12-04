@@ -1,0 +1,583 @@
+package report
+
+import (
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode"
+
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
+)
+
+// Briefing is the plain-language reading of a report for the person whose
+// exposure was checked. It answers three questions in everyday words: how
+// exposed am I, what gives me away, and what should I do first. The web UI
+// and the HTML report both render it, so the wording lives in one place.
+// Scores, Shapley values, thresholds and costs stay in the technical
+// sections; nothing here requires knowing what they are.
+type Briefing struct {
+	// Scored is false when no score could be calculated; Headline and Next
+	// then say why and what to do.
+	Scored bool `json:"scored"`
+	// Level is Low, Moderate, High or Very high; LevelKey is its CSS-safe
+	// form. Both are empty when Scored is false.
+	Level    string `json:"level,omitempty"`
+	LevelKey string `json:"level_key,omitempty"`
+	// Score is the rounded experimental score out of 100.
+	Score    int    `json:"score"`
+	Headline string `json:"headline"`
+	Context  string `json:"context"`
+	Caveat   string `json:"caveat"`
+	Next     string `json:"next,omitempty"`
+	// Findings are the kinds of information that raise exposure most.
+	Findings []Finding `json:"findings,omitempty"`
+	// Messages are the kinds of scam message the public facts support.
+	Messages []Message `json:"messages,omitempty"`
+	Steps    []Step    `json:"steps,omitempty"`
+	// Outcome says what the steps change, in words.
+	Outcome string `json:"outcome,omitempty"`
+}
+
+// Finding is one kind of exposed information, such as a phone number or the
+// events a person took part in.
+type Finding struct {
+	Kind   string `json:"kind"`
+	Title  string `json:"title"`
+	Values string `json:"values"`
+	Why    string `json:"why"`
+	Where  string `json:"where"`
+	// Impact is Major, Moderate or Minor: how much of the score this kind of
+	// information accounts for.
+	Impact    string `json:"impact"`
+	ImpactKey string `json:"impact_key"`
+}
+
+// Message is one kind of scam message and whether the public facts are
+// enough to write a convincing one.
+type Message struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Possible    bool   `json:"possible"`
+	Status      string `json:"status"`
+	Why         string `json:"why"`
+	// Narrative is the optional local-model story for a possible message;
+	// only the HTML report carries it.
+	Narrative *Narrative `json:"-"`
+}
+
+// Step is one concrete action, with the pages where it applies.
+type Step struct {
+	Text   string  `json:"text"`
+	Reason string  `json:"reason,omitempty"`
+	Places []Place `json:"places,omitempty"`
+}
+
+// Place is a page where a step applies.
+type Place struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	URL  string `json:"url,omitempty"`
+}
+
+// bucket groups fact categories into one kind of information a person
+// recognizes, and says why that kind matters to a scammer.
+type bucket struct {
+	key, title, why string
+	// plural is the title when several values are shown; empty keeps title.
+	plural  string
+	mask    func(string) string
+	contact bool
+}
+
+var buckets = []bucket{
+	{key: "phone", title: "Your phone number", plural: "Your phone numbers", why: "Anyone can call, text, or WhatsApp you directly, so a scam message can reach you.", mask: maskPhone, contact: true},
+	{key: "email", title: "Your email address", plural: "Your email addresses", why: "Anyone can email you directly, including fake login, invoice, or prize messages.", mask: maskEmail, contact: true},
+	{key: "messaging", title: "Your messaging account", why: "Anyone can message you directly on this app.", contact: true},
+	{key: "username", title: "Your username", why: "It leads straight to your account, where a scammer can learn more about you and message you."},
+	{key: "name", title: "Your name", why: "Your name ties these pages together, so anyone who searches for you finds them."},
+	{key: "study", title: "Where you study", why: "A scammer can pretend to be your school, a lecturer, or classmates."},
+	{key: "work", title: "Your work", why: "A scammer can pretend to be your employer, a colleague, or a client."},
+	{key: "colleagues", title: "People you work with", why: "A scammer can pretend to be someone you already know."},
+	{key: "interests", title: "Your interests and communities", why: "People trust messages about things they care about, so a scammer can pose as a fellow fan or group member."},
+	{key: "groups", title: "Groups and teams you belong to", why: "A scammer can pretend to be a teammate or the group's organizer."},
+	{key: "events", title: "Events you took part in", why: "A scammer can pretend to be the organizers and send a believable event update or prize notice."},
+	{key: "location", title: "Where you are", why: "Mentioning your area makes a fake message sound local and familiar."},
+	{key: "identifier", title: "An ID number", why: "An ID number can make a fake official message look genuine.", mask: maskIdentifier},
+	{key: "birth", title: "Your birth details", why: "Birth details are often used to answer security questions."},
+	{key: "other", title: "Other details about you", why: "Each detail helps a scammer make a message sound personal."},
+}
+
+var bucketOf = map[string]string{
+	"phone": "phone", "email": "email", "page_email": "email", "messaging_account": "messaging",
+	"username": "username", "name": "name", "profile_display_name": "name", "alias": "name",
+	"education": "study", "employment": "work", "workplace": "work", "occupation": "work",
+	"role": "work", "public_office": "work", "organization_label": "work",
+	"professional_relationship": "colleagues", "hobby": "interests", "community": "interests",
+	"membership": "groups", "event_label": "events", "public_event": "events",
+	"location": "location", "location_label": "location", "identifier": "identifier",
+	"birth_info": "birth",
+}
+
+// missingNoun names, for a closed scam type, what the scammer does not know.
+var missingNoun = map[string]string{
+	"email": "your email address", "phone": "your phone number", "messaging_account": "a way to message you",
+	"workplace": "where you work", "employment": "where you work", "role": "your job title",
+	"professional_relationship": "who you work with", "education": "where you study",
+	"hobby": "your interests", "community": "your communities", "public_event": "events you attend",
+	"event_label": "events you attend", "location": "where you are", "username": "your username",
+}
+
+var messageNames = map[string][2]string{
+	"campus_request":       {"A message pretending to be your campus", "It seems to come from your university, a lecturer, or classmates."},
+	"community_event":      {"An invite from a group or event you care about", "It seems to come from a hobby community or an event's organizers."},
+	"work_related_request": {"A message pretending to be your workplace", "It seems to come from your employer, a colleague, or a client."},
+}
+
+func bucketByKey(key string) bucket {
+	for _, b := range buckets {
+		if b.key == key {
+			return b
+		}
+	}
+	return buckets[len(buckets)-1]
+}
+
+func bucketFor(category string) bucket {
+	if key, ok := bucketOf[category]; ok {
+		return bucketByKey(key)
+	}
+	return bucketByKey("other")
+}
+
+// level turns the experimental 0-100 score into a word. The bands are a
+// reading aid, as uncalibrated as the score itself.
+func level(score float64) (string, string) {
+	switch {
+	case score >= 75:
+		return "Very high", "very-high"
+	case score >= 50:
+		return "High", "high"
+	case score >= 25:
+		return "Moderate", "moderate"
+	}
+	return "Low", "low"
+}
+
+func digits(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsDigit(r) {
+			return r
+		}
+		return -1
+	}, s)
+}
+
+// maskPhone keeps enough of a number for its owner to recognize it, so a
+// shared report does not hand the full number to every reader.
+func maskPhone(s string) string {
+	d := digits(s)
+	if len(d) < 8 {
+		return "••••"
+	}
+	return d[:4] + "-••••-" + d[len(d)-4:]
+}
+
+func maskEmail(s string) string {
+	at := strings.LastIndex(s, "@")
+	if at < 1 {
+		return "•••"
+	}
+	return s[:1] + "•••" + s[at:]
+}
+
+func maskIdentifier(s string) string {
+	d := []rune(strings.TrimSpace(s))
+	if len(d) <= 3 {
+		return "•••"
+	}
+	return "•••" + string(d[len(d)-3:])
+}
+
+var (
+	phoneLike = regexp.MustCompile(`\+?\d[\d\s().-]{6,}\d`)
+	emailLike = regexp.MustCompile(`[^\s@:]+@[^\s@]+\.[A-Za-z]{2,}`)
+)
+
+// scrub masks phone numbers and email addresses inside free text such as a
+// page title, which often repeats the contact details the briefing hides.
+func scrub(s string) string {
+	s = emailLike.ReplaceAllStringFunc(s, maskEmail)
+	return phoneLike.ReplaceAllStringFunc(s, func(m string) string {
+		if len(digits(m)) < 8 {
+			return m
+		}
+		return maskPhone(m)
+	})
+}
+
+// shown applies a bucket's mask to a value.
+func (b bucket) shown(value string) string {
+	if b.mask != nil {
+		return b.mask(value)
+	}
+	return value
+}
+
+// pluralKind writes "an Instagram profile" or "2 Facebook group posts".
+func pluralKind(kind string, n int) string {
+	lower := kind
+	if strings.HasPrefix(kind, "Web page") || strings.HasPrefix(kind, "Document") {
+		lower = strings.ToLower(kind[:1]) + kind[1:]
+	}
+	if n == 1 {
+		article := "a "
+		if strings.ContainsRune("AEIOUaeiou", rune(lower[0])) {
+			article = "an "
+		}
+		return article + lower
+	}
+	return fmt.Sprintf("%d %ss", n, lower)
+}
+
+// whereFound describes the pages behind a set of accounts in words, such as
+// "your Instagram profile and 2 Facebook group posts". Profiles were
+// confirmed as the person's own; posts and documents only mention them.
+func whereFound(ids []string, cards map[string]identity.ReviewCard) string {
+	counts := map[string]int{}
+	profile := map[string]bool{}
+	order := []string{}
+	for _, id := range ids {
+		kind, own := sourceKind(cards[id].URL)
+		if counts[kind] == 0 {
+			order = append(order, kind)
+		}
+		counts[kind]++
+		profile[kind] = own
+	}
+	parts := []string{}
+	for _, kind := range order {
+		switch {
+		case profile[kind] && counts[kind] == 1:
+			parts = append(parts, "your "+kind)
+		case profile[kind]:
+			parts = append(parts, fmt.Sprintf("%d of your %ss", counts[kind], kind))
+		default:
+			parts = append(parts, pluralKind(kind, counts[kind]))
+		}
+	}
+	return joinHuman(parts)
+}
+
+// joinOr lists items for a negative sentence: "a, b, or c".
+func joinOr(items []string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	case 2:
+		return items[0] + " or " + items[1]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + ", or " + items[len(items)-1]
+}
+
+type findingTotals struct {
+	bucket bucket
+	score  float64
+	values []string
+	seen   map[string]bool
+	ids    []string
+	idSeen map[string]bool
+}
+
+// Brief builds the plain-language briefing for a scored or unscored report.
+// The threshold is the scenario threshold; zero means the report's own.
+func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
+	if threshold <= 0 {
+		threshold = 0.5
+		if r.Remediation != nil && r.Remediation.Threshold > 0 {
+			threshold = r.Remediation.Threshold
+		}
+	}
+	cards := cardMap(c)
+	found, profiles, sources := 0, 0, 0
+	for _, card := range identity.Cards(c) {
+		found++
+		if r.IdentityStates[card.CandidateID] != "ACCEPTED" {
+			continue
+		}
+		if _, profile := sourceKind(card.URL); profile {
+			profiles++
+		} else {
+			sources++
+		}
+	}
+	b := Briefing{
+		Caveat: "This is an experimental estimate of how much a scammer could learn about you from public pages. It is not the chance that you will be scammed.",
+	}
+	confirmed := profiles + sources
+	b.Context = fmt.Sprintf("We found %s that may be about you.", plural(found, "public page"))
+	if confirmed > 0 {
+		parts := []string{}
+		if profiles > 0 {
+			parts = append(parts, plural(profiles, "profile"))
+		}
+		if sources > 0 {
+			word := "post, photo, or document"
+			if sources > 1 {
+				word = "posts, photos, or documents"
+			}
+			parts = append(parts, fmt.Sprintf("%d %s that mention you", sources, word))
+		}
+		b.Context += fmt.Sprintf(" You confirmed %d as yours: %s.", confirmed, joinHuman(parts))
+	}
+
+	if r.PES == nil {
+		b.Headline = "We can't estimate your exposure yet."
+		switch {
+		case confirmed == 0:
+			b.Next = "Go through the pages we found and mark the ones that are really yours, then save your review."
+		case r.Coverage < r.MinimumCoverage:
+			b.Next = fmt.Sprintf("Only %d%% of the searches finished, which is too few to judge. Run the search again later.", percent(r.Coverage))
+		default:
+			b.Next = "The pages you confirmed don't show any personal details we can assess. Confirm more of your pages if you have them."
+		}
+		return b
+	}
+
+	b.Scored = true
+	b.Score = int(*r.PES + 0.5)
+	b.Level, b.LevelKey = level(*r.PES)
+
+	totals := map[string]*findingTotals{}
+	order := []string{}
+	if a := r.Attributions; a != nil {
+		for _, f := range a.Facts {
+			value := clean(f.Value)
+			if value == "" {
+				continue
+			}
+			bk := bucketFor(f.Category)
+			t := totals[bk.key]
+			if t == nil {
+				t = &findingTotals{bucket: bk, seen: map[string]bool{}, idSeen: map[string]bool{}}
+				totals[bk.key] = t
+				order = append(order, bk.key)
+			}
+			t.score += f.Shapley
+			// Dedupe on what is shown, so one number written two ways
+			// appears once.
+			if shown := bk.shown(value); !t.seen[strings.ToLower(shown)] {
+				t.seen[strings.ToLower(shown)] = true
+				t.values = append(t.values, shown)
+			}
+			if !t.idSeen[f.CandidateID] {
+				t.idSeen[f.CandidateID] = true
+				t.ids = append(t.ids, f.CandidateID)
+			}
+		}
+	}
+	sort.SliceStable(order, func(i, j int) bool { return totals[order[i]].score > totals[order[j]].score })
+	contact := ""
+	for _, key := range order {
+		t := totals[key]
+		if t.bucket.contact && contact == "" {
+			contact = key
+		}
+		if t.score <= 0 || len(b.Findings) == 4 {
+			continue
+		}
+		values := t.values
+		more := ""
+		if len(values) > 3 {
+			more = fmt.Sprintf(" and %d more", len(values)-3)
+			values = values[:3]
+		}
+		title := t.bucket.title
+		if len(t.values) > 1 && t.bucket.plural != "" {
+			title = t.bucket.plural
+		}
+		why := t.bucket.why
+		if key == "username" && len(t.ids) > 1 {
+			why = "You use it on more than one site, so your accounts are easy to connect into one picture of you."
+		}
+		impact, impactKey := "Minor", "minor"
+		if share := t.score / *r.PES; share >= 0.2 {
+			impact, impactKey = "Major", "major"
+		} else if share >= 0.07 {
+			impact, impactKey = "Moderate", "moderate"
+		}
+		b.Findings = append(b.Findings, Finding{Kind: key, Title: title, Values: strings.Join(values, ", ") + more, Why: why, Where: "Found on " + whereFound(t.ids, cards) + ".", Impact: impact, ImpactKey: impactKey})
+	}
+
+	open := []string{}
+	for _, s := range r.Scenarios {
+		names, ok := messageNames[s.ID]
+		if !ok {
+			title, hint := scenarioName(s.ID)
+			names = [2]string{title, hint}
+		}
+		m := Message{ID: s.ID, Title: names[0], Description: names[1], Possible: s.Support >= threshold}
+		if m.Possible {
+			open = append(open, s.ID)
+			m.Status = "Could be written now"
+			hooks := []string{}
+			met := map[string]bool{}
+			for _, cat := range s.Met {
+				met[cat] = true
+			}
+			seen := map[string]bool{}
+			if a := r.Attributions; a != nil {
+				for _, f := range a.Facts {
+					value := clean(f.Value)
+					shown := bucketFor(f.Category).shown(value)
+					if !met[f.Category] || value == "" || seen[strings.ToLower(shown)] || len(hooks) == 3 {
+						continue
+					}
+					seen[strings.ToLower(shown)] = true
+					hooks = append(hooks, shown)
+				}
+			}
+			m.Why = "The details it needs are public."
+			if len(hooks) > 0 {
+				m.Why = "A scammer could mention " + joinHuman(hooks) + "."
+			}
+		} else {
+			m.Status = "Hard to write yet"
+			nouns := []string{}
+			seen := map[string]bool{}
+			for _, cat := range s.Missing {
+				noun := missingNoun[cat]
+				if noun == "" {
+					noun = "your " + strings.ReplaceAll(cat, "_", " ")
+				}
+				if !seen[noun] {
+					seen[noun] = true
+					nouns = append(nouns, noun)
+				}
+			}
+			m.Why = "A scammer doesn't know " + joinOr(nouns) + "."
+		}
+		b.Messages = append(b.Messages, m)
+	}
+	sort.SliceStable(b.Messages, func(i, j int) bool { return b.Messages[i].Possible && !b.Messages[j].Possible })
+
+	switch {
+	case len(open) > 0 && contact != "":
+		b.Headline = "A stranger could write a scam message that feels personal to you, and they know how to reach you directly."
+	case len(open) > 0:
+		b.Headline = "A stranger could write a scam message that feels personal to you, though they would have to reach you through social media."
+	case contact != "":
+		b.Headline = "Strangers can reach you directly, but there isn't enough public detail yet for a convincing personal scam."
+	default:
+		b.Headline = "Not much about you is public enough to build a convincing personal scam."
+	}
+
+	name := accountNamer(cards)
+	places := func(ids []string) []Place {
+		out := []Place{}
+		seen := map[string]bool{}
+		for _, id := range ids {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			kind, _ := sourceKind(cards[id].URL)
+			out = append(out, Place{Name: scrub(name(id)), Kind: kind, URL: cards[id].URL})
+		}
+		return out
+	}
+	covered := map[string]bool{}
+	var cut *domain.RemediationOption
+	if m := r.Remediation; m != nil && len(m.Options) > 0 {
+		cut = &m.Options[0]
+		for _, a := range cut.Actions {
+			covered[bucketFor(a.Category).key] = true
+		}
+	}
+	if contact != "" && !covered[contact] {
+		t := totals[contact]
+		title := t.bucket.title
+		if len(t.values) > 1 && t.bucket.plural != "" {
+			title = t.bucket.plural
+		}
+		b.Steps = append(b.Steps, Step{
+			Text:   fmt.Sprintf("Remove %s from %s, or make %s private.", strings.ToLower(title[:1])+title[1:], pages(len(t.ids)), them(len(t.ids))),
+			Reason: "Strangers then can't contact you directly with a scam.",
+			Places: places(t.ids),
+		})
+	}
+	if cut != nil {
+		byBucket := map[string][]string{}
+		valueSeen := map[string]bool{}
+		bucketOrder := []string{}
+		ids := map[string][]string{}
+		for _, a := range cut.Actions {
+			bk := bucketFor(a.Category)
+			if _, ok := byBucket[bk.key]; !ok {
+				bucketOrder = append(bucketOrder, bk.key)
+				byBucket[bk.key] = nil
+			}
+			shown := bk.shown(clean(a.Value))
+			if key := bk.key + "|" + strings.ToLower(shown); clean(a.Value) != "" && !valueSeen[key] {
+				valueSeen[key] = true
+				byBucket[bk.key] = append(byBucket[bk.key], shown)
+			}
+			ids[bk.key] = append(ids[bk.key], a.CandidateID)
+		}
+		for _, key := range bucketOrder {
+			values := byBucket[key]
+			more := ""
+			if len(values) > 3 {
+				more = fmt.Sprintf(" and %d more", len(values)-3)
+				values = values[:3]
+			}
+			n := len(places(ids[key]))
+			b.Steps = append(b.Steps, Step{
+				Text:   fmt.Sprintf("Hide or remove %s (%s%s) on %s.", strings.ToLower(bucketByKey(key).title[:1])+bucketByKey(key).title[1:], strings.Join(values, ", "), more, pages(n)),
+				Places: places(ids[key]),
+			})
+		}
+		before, _ := level(r.Remediation.PESBefore)
+		after, _ := level(cut.PESAfter)
+		change := fmt.Sprintf("lowers your score from %d to %d", int(r.Remediation.PESBefore+0.5), int(cut.PESAfter+0.5))
+		if before != after {
+			change = fmt.Sprintf("lowers your exposure from %s to %s (score %d to %d)", strings.ToLower(before), strings.ToLower(after), int(r.Remediation.PESBefore+0.5), int(cut.PESAfter+0.5))
+		}
+		closes := []string{}
+		for _, id := range open {
+			if cut.Support[id] < threshold {
+				title := messageNames[id][0]
+				if title == "" {
+					title, _ = scenarioName(id)
+				}
+				closes = append(closes, strings.ToLower(title[:1])+title[1:])
+			}
+		}
+		b.Outcome = "Hiding these details " + change
+		if len(closes) > 0 {
+			b.Outcome += ", and makes " + joinHuman(closes) + " hard to write"
+		}
+		b.Outcome += "."
+	} else if len(open) == 0 && len(b.Steps) == 0 {
+		b.Outcome = "Nothing urgent to hide right now. Check again if you post new personal details."
+	}
+	return b
+}
+
+func pages(n int) string {
+	if n == 1 {
+		return "1 page"
+	}
+	return fmt.Sprintf("%d pages", n)
+}
+
+func them(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
+}

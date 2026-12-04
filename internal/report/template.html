@@ -66,6 +66,27 @@ section.plain h2 { color: var(--green); }
 .plain-points li { margin-bottom: 4px; }
 .scenario-facts { display: flex; flex-wrap: wrap; gap: 5px 8px; align-items: baseline; margin: 6px 0 0; }
 .fact-chip { display: inline-block; font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); }
+.verdict { border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-top: 16px; }
+.verdict.level-high, .verdict.level-very-high { border-color: var(--red); background: #fbf1f1; }
+.verdict.level-moderate { border-color: var(--amber); background: var(--amber-soft); }
+.verdict.level-low { border-color: var(--green); background: var(--green-soft); }
+.verdict-level { margin-bottom: 6px; }
+.verdict-headline { font-size: 1.15rem; font-weight: 600; line-height: 1.4; margin-bottom: 8px; }
+.badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); white-space: nowrap; }
+.badge.level-high, .badge.level-very-high, .badge.impact-major { color: var(--red); border-color: var(--red); }
+.badge.level-moderate, .badge.impact-moderate { color: var(--amber); border-color: var(--amber); }
+.badge.level-low, .badge.impact-minor { color: var(--green); border-color: var(--green); }
+ul.findings { list-style: none; margin: 8px 0 0; padding: 0; }
+ul.findings > li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.finding-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.finding-values { font-weight: 500; margin: 2px 0 4px; word-break: break-word; }
+ol.todo { padding-left: 20px; margin: 8px 0; }
+ol.todo > li { margin-bottom: 12px; }
+ul.places { margin: 4px 0 0; padding-left: 16px; font-size: .85rem; }
+details.technical { border-top: 1px solid var(--line); padding: 18px 0 0; margin-top: 8px; }
+details.technical > summary { cursor: pointer; font-weight: 600; font-size: 1rem; }
+details.technical h3 { margin-top: 22px; }
+h4 { font-size: .85rem; margin: 12px 0 4px; }
 footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 @media print {
   body { background: #fff; font-size: 11pt; }
@@ -85,154 +106,189 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 <header>
   <p class="eyebrow">Phish-Me-If-You-Can · Exposure report</p>
   <h1>{{.Subject}}</h1>
-  <p class="lead">What a social engineer could learn about this person from public sources, how much it helps them, and the cheapest way to take it back.</p>
-  <div class="meta">
-    <span>Generated {{.Generated}}</span>
-    {{if .ID}}<span>Snapshot {{.ID}}</span>{{end}}
-    {{if .Updated}}<span>Searched {{.Updated}}</span>{{end}}
-    <span>Policy {{.Policy}}</span>
-    {{if .Engine}}<span>Engine {{.Engine}}</span>{{end}}
-    {{if .InputHash}}<span>Input {{.InputHash}}…</span>{{end}}
-  </div>
-  <div class="summary">
-    <div class="tile score"><span>Exposure score (PES)</span><strong>{{if .PES}}{{.PES}}{{else}}—{{end}}</strong></div>
-    <div class="tile"><span>Confirmed profiles</span><strong>{{.ProfileCount}}</strong></div>
-    {{if .SourceCount}}<div class="tile"><span>Other public sources</span><strong>{{.SourceCount}}</strong></div>{{end}}
-    <div class="tile"><span>Distinct facts scored</span><strong>{{.FactCount}}</strong></div>
-    <div class="tile"><span>Open phishing themes</span><strong>{{.OpenCount}}{{if .Scenarios}}<small class="muted"> / {{len .Scenarios}}</small>{{end}}</strong></div>
-    <div class="tile"><span>Source coverage</span><strong>{{.Coverage}}</strong></div>
-  </div>
-  <p class="small muted" style="margin-top:8px">{{.PESNote}}</p>
-  {{with .Options}}{{with index . 0}}<div class="callout"><strong>Most effective first step:</strong> {{.Title}}, which takes the PES from {{$.Before}} to {{.After}} and closes every open scenario.</div>{{end}}{{end}}
+  <p class="lead">What a scammer could learn about you from public pages, and what to do about it.</p>
+  <p class="small muted" style="margin-top:6px">Checked {{if .Updated}}{{.Updated}}{{else}}{{.Generated}}{{end}} · report generated {{.Generated}}</p>
 </header>
 
-{{if .Plain.Lead}}
-<section class="plain">
-  <p class="eyebrow">Plain language</p>
-  <h2>In plain words</h2>
-  <p class="plain-lead">{{.Plain.Lead}}</p>
-  {{if .Plain.Points}}<ul class="plain-points">{{range .Plain.Points}}<li>{{.}}</li>{{end}}</ul>{{end}}
-  {{if .Plain.Action}}<div class="callout"><strong>What to do first:</strong> {{.Plain.Action}}</div>{{end}}
+{{with .Brief}}
+<section class="verdict{{if .Scored}} level-{{.LevelKey}}{{end}}">
+  {{if .Scored}}<p class="verdict-level"><span class="badge level-{{.LevelKey}}">{{.Level}} exposure</span> <span class="muted small">score {{.Score}} out of 100</span></p>{{end}}
+  <p class="verdict-headline">{{.Headline}}</p>
+  <p>{{.Context}}</p>
+  {{if .Next}}<p class="callout"><strong>What to do next:</strong> {{.Next}}</p>{{end}}
+  <p class="small muted">{{.Caveat}}</p>
+</section>
+
+{{if .Findings}}
+<section>
+  <h2>What gives you away</h2>
+  <p class="small muted">The kinds of information that make you easiest to target, most important first.</p>
+  <ul class="findings">
+    {{range .Findings}}<li>
+      <div class="finding-head"><strong>{{.Title}}</strong><span class="badge impact-{{.ImpactKey}}">{{.Impact}} effect</span></div>
+      <p class="finding-values">{{.Values}}</p>
+      <p>{{.Why}}</p>
+      <p class="small muted">{{.Where}}</p>
+    </li>{{end}}
+  </ul>
 </section>
 {{end}}
 
+{{if .Messages}}
 <section>
-  <h2>Scope and authorization</h2>
-  {{with .Authorization}}
-  <table>
-    {{if .Basis}}<tr><th>Basis</th><td>{{.Basis}}</td></tr>{{end}}
-    {{if .Scope}}<tr><th>Searched for</th><td>{{.Scope}}</td></tr>{{end}}
-    {{if .Rules}}<tr><th>Collection rules</th><td>{{.Rules}}</td></tr>{{end}}
-    {{if .At}}<tr><th>Recorded</th><td>{{.At}}</td></tr>{{end}}
-  </table>
-  {{else}}{{if .Demo}}
-  <p class="muted small">Synthetic demo: no search was run and no real person is described, so no authorization is needed.</p>
-  {{else}}
-  <p class="muted small">No authorization record is stored with this snapshot. Run assessments only on your own accounts or with written permission from the person assessed.</p>
-  {{end}}{{end}}
-  <p class="small muted" style="margin-top:8px">Only public pages were read. Nothing in this report was verified with the person; every fact links to where it was seen.</p>
-</section>
-
-<section>
-  <h2>Confirmed profiles and public sources</h2>
-  <p class="small muted">A reviewer marked these pages as connected to the person. A profile is an account that represents them. A post, video, or document is a public source where they or their details appeared; it is not another account and does not prove that they posted it. All listed items are scored.{{if .LeftOut}} Left out: {{.LeftOut}}.{{end}}</p>
-  {{if .Accounts}}
-  <table>
-    <tr><th>Profile or source</th><th>Type</th><th class="hide-narrow">Address</th><th class="num">Score contribution</th></tr>
-    {{range .Accounts}}<tr><td>{{.Name}}{{if .Host}}<br><small class="muted">{{.Host}}</small>{{end}}</td><td>{{.Kind}}</td><td class="url hide-narrow">{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.URL}}</a>{{end}}</td><td class="num">{{.Points}}</td></tr>
-    {{end}}
-  </table>
-  <p class="small muted" style="margin-top:6px">Score contribution is the number of exposure-score points each profile or source adds on average. The contributions add up to the total score.</p>
-  {{else}}
-  <p>No profile or source has been confirmed yet.</p>
-  {{end}}
-</section>
-
-{{if .Facts}}
-<section>
-  <h2>What is exposed</h2>
-  <p class="small muted">Facts from the confirmed accounts that count toward the score, grouped by kind. Each value is listed once; the points show how much it adds on average to the exposure score.</p>
-  {{range .Facts}}
-  <h3>{{.Label}}</h3>
-  <table>
-    {{range .Facts}}<tr><td>{{.Value}}<br><small class="muted">{{if gt .Places 1}}{{.Places}} accounts{{else}}{{.Account}}{{end}} · {{.Kind}}{{if .URL}} · <a href="{{.URL}}" rel="noreferrer">{{.Host}}</a>{{end}}</small></td><td class="num{{if eq (printf "%.1s" .Points) "−"}} neg{{end}}">{{.Points}}</td></tr>
-    {{end}}
-  </table>
-  {{end}}
-</section>
-{{end}}
-
-{{if .PES}}
-<section>
-  <h2>How the score is built</h2>
-  <p class="small muted">PES is the weighted mean of five measures between 0 and 1, scaled to 100.</p>
-  <table>
-    <tr><th>Measure</th><th class="num">Value</th><th class="hide-narrow"></th><th class="num">Weight</th></tr>
-    {{range .Dimensions}}<tr><td>{{.Label}}<br><small class="muted">{{.Hint}}</small></td><td class="num">{{.Value}}</td><td class="hide-narrow"><div class="bar"><i style="width:{{.Percent}}%"></i></div></td><td class="num">{{.Weight}}</td></tr>
-    {{end}}
-  </table>
-</section>
-{{end}}
-
-{{if .Scenarios}}
-<section>
-  <h2>What kinds of phishing messages your public facts support</h2>
-  <p class="small muted">Each theme is a type of phishing message that needs certain facts. It counts as open when {{.Threshold}}% or more of those facts are public. Filled chips are public; outlined chips were not found. The public hooks below name the exact values that make the theme specific. Attack stories are generated only for open themes; a closed theme cannot support a believable pretext yet.</p>
+  <h2>Scam messages someone could write about you</h2>
+  <p class="small muted">Common kinds of personal scam message, and whether your public details are enough to make one convincing.</p>
   <div class="cards">
-    {{range .Scenarios}}<div class="card{{if .Open}} open{{end}}">
-      <div class="card-head"><strong>{{.Name}}</strong><span class="state">{{if .Open}}Open{{else}}Closed{{end}} · {{.Support}}%</span></div>
-      {{if .Hint}}<p class="small muted">{{.Hint}}</p>{{end}}
-      <ul class="chips">{{range .Met}}<li class="met">✓ {{.}}</li>{{end}}{{range .Missing}}<li>{{.}}</li>{{end}}</ul>
-      {{if .KeyFacts}}<p class="scenario-facts"><span class="small muted">Public hooks:</span>{{range .KeyFacts}}<span class="fact-chip">{{.}}</span>{{end}}</p>{{end}}
-      {{if not .Open}}<p class="small muted">No attack story is generated for a closed theme. It still needs {{range $i, $m := .Missing}}{{if $i}}, {{end}}{{$m}}{{end}}.</p>{{end}}
+    {{range .Messages}}<div class="card{{if .Possible}} open{{end}}">
+      <div class="card-head"><strong>{{.Title}}</strong><span class="state">{{.Status}}</span></div>
+      <p class="small muted">{{.Description}}</p>
+      <p>{{.Why}}</p>
       {{with .Narrative}}
       <div class="narrative">
-        <p>{{.Summary}}</p>
-        {{if .PersonalizedExample}}<p class="narrative-label">A believable version (illustration, not a message)</p><p>{{.PersonalizedExample}}</p>{{end}}
-        {{if .WhyBelievable}}<p class="narrative-label">Why it could work</p><p>{{.WhyBelievable}}</p>{{end}}
-        <p class="narrative-label">How an attacker could use it</p>
-        <ul class="plain">{{range .AttackerExamples}}<li>{{.}}</li>{{end}}</ul>
-        <p class="narrative-label">What to do</p>
-        <ul class="plain">{{range .Mitigations}}<li>{{.}}</li>{{end}}</ul>
-        {{if .FactsUsed}}<p class="narrative-facts">Facts used: {{range $i, $f := .FactsUsed}}{{if $i}}, {{end}}{{$f}}{{end}}</p>{{end}}
+        {{if .Summary}}<p>{{.Summary}}</p>{{end}}
+        {{if .PersonalizedExample}}<p class="narrative-label">How it could look (an illustration, not a real message)</p><p>{{.PersonalizedExample}}</p>{{end}}
+        {{if .WhyBelievable}}<p class="narrative-label">Why it could fool you</p><p>{{.WhyBelievable}}</p>{{end}}
+        {{if .Mitigations}}<p class="narrative-label">How to spot it</p><ul class="plain">{{range .Mitigations}}<li>{{.}}</li>{{end}}</ul>{{end}}
       </div>
       {{end}}
     </div>
     {{end}}
   </div>
-  {{if .HasNarrative}}<p class="small muted ai-note">The narrative, story, examples, and mitigations above were written by the local model <strong>{{.NarrativeModel}}</strong> using only the facts in this report. The stories are illustrations for awareness, not message text. Treat them as review material, not verified facts, and check them before acting.</p>{{end}}
+  {{if $.HasNarrative}}<p class="small muted ai-note">The examples were written by a local AI model ({{$.NarrativeModel}}) using only the details in this report. They show what a scam could look like; they are not real messages and may contain mistakes.</p>{{end}}
 </section>
 {{end}}
 
-{{if .Options}}
+{{if or .Steps .Outcome}}
 <section>
-  <h2>What to hide first</h2>
-  <p class="small muted">Each option is the smallest set of fact kinds whose removal leaves every theme below {{.Threshold}}%. Cost follows the policy (an email or username is treated as harder to change than a hobby). The score after assumes the same accounts and source coverage.</p>
-  <div class="cards">
-    {{range .Options}}<div class="card{{if .Best}} best{{end}}">
-      <div class="card-head"><strong>{{.Title}}</strong><span class="state">PES {{$.Before}} → {{.After}}</span></div>
-      <ol class="steps">{{range .Steps}}<li>{{.Value}} <small class="muted">· {{.Label}} · {{range $i, $w := .Where}}{{if $i}}; {{end}}{{$w}}{{end}}</small></li>{{end}}</ol>
-      <small class="muted">{{.Summary}} · cost {{.Cost}}{{if .SupportAfter}} · after: {{range $i, $s := .SupportAfter}}{{if $i}}, {{end}}{{$s}}{{end}}{{end}}</small>
-    </div>
-    {{end}}
-  </div>
+  <h2>What to do first</h2>
+  {{if .Steps}}<ol class="todo">
+    {{range .Steps}}<li>
+      <p><strong>{{.Text}}</strong>{{if .Reason}} {{.Reason}}{{end}}</p>
+      {{if .Places}}<ul class="places">{{range .Places}}<li>{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.Name}}</a>{{else}}{{.Name}}{{end}} <span class="muted small">· {{.Kind}}</span></li>{{end}}</ul>{{end}}
+    </li>{{end}}
+  </ol>{{end}}
+  {{if .Outcome}}<p class="callout">{{.Outcome}}</p>{{end}}
 </section>
-{{else if .Scenarios}}{{if not .OpenCount}}
-<section>
-  <h2>What to hide first</h2>
-  <p>No scenario reaches {{.Threshold}}% of its prerequisites, so nothing needs hiding under this policy.</p>
-</section>
-{{end}}{{end}}
+{{end}}
+{{end}}
 
 <section>
-  <h2>Limitations</h2>
-  <ul class="plain limits">
-    {{range .Limitations}}<li>{{.}}</li>{{end}}
-  </ul>
+  <h2>Pages you confirmed as yours</h2>
+  <p class="small muted">A profile is an account that represents you. A post, photo, or document is a public page that mentions you; it isn't another account and doesn't prove you posted it.{{if .LeftOut}} Not counted: {{.LeftOut}}.{{end}}</p>
+  {{if .Accounts}}
+  <table>
+    <tr><th>Page</th><th>Type</th><th class="hide-narrow">Address</th></tr>
+    {{range .Accounts}}<tr><td>{{.Name}}{{if .Host}}<br><small class="muted">{{.Host}}</small>{{end}}</td><td>{{.Kind}}</td><td class="url hide-narrow">{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.URL}}</a>{{end}}</td></tr>
+    {{end}}
+  </table>
+  {{else}}
+  <p>No page has been confirmed yet.</p>
+  {{end}}
 </section>
+
+<section>
+  <h2>About this check</h2>
+  {{with .Authorization}}
+  <table>
+    {{if .Basis}}<tr><th>Permission</th><td>{{.Basis}}</td></tr>{{end}}
+    {{if .Scope}}<tr><th>Searched for</th><td>{{.Scope}}</td></tr>{{end}}
+    {{if .Rules}}<tr><th>Search limits</th><td>{{.Rules}}</td></tr>{{end}}
+    {{if .At}}<tr><th>Recorded</th><td>{{.At}}</td></tr>{{end}}
+  </table>
+  {{else}}{{if .Demo}}
+  <p class="muted small">This is a made-up example. No search was run and no real person is described, so no permission was needed.</p>
+  {{else}}
+  <p class="muted small">No permission record is stored with this check. Only check your own accounts, or someone else's with their written permission.</p>
+  {{end}}{{end}}
+  <p class="small muted" style="margin-top:8px">Only public pages were read. Nothing here was confirmed with the person, and every detail links to where it was seen.</p>
+</section>
+
+<details class="technical">
+<summary>Technical details for researchers</summary>
+<p class="small muted">How the experimental score was calculated. Open this section before printing if you want it in the PDF.</p>
+<div class="meta">
+  {{if .ID}}<span>Snapshot {{.ID}}</span>{{end}}
+  {{if .Started}}<span>Search started {{.Started}}</span>{{end}}
+  <span>Policy {{.Policy}}</span>
+  {{if .Engine}}<span>Engine {{.Engine}}</span>{{end}}
+  {{if .InputHash}}<span>Input {{.InputHash}}…</span>{{end}}
+</div>
+<div class="summary">
+  <div class="tile score"><span>Exposure score (PES)</span><strong>{{if .PES}}{{.PES}}{{else}}—{{end}}</strong></div>
+  <div class="tile"><span>Confirmed profiles</span><strong>{{.ProfileCount}}</strong></div>
+  {{if .SourceCount}}<div class="tile"><span>Other public sources</span><strong>{{.SourceCount}}</strong></div>{{end}}
+  <div class="tile"><span>Distinct facts scored</span><strong>{{.FactCount}}</strong></div>
+  <div class="tile"><span>Open phishing themes</span><strong>{{.OpenCount}}{{if .Scenarios}}<small class="muted"> / {{len .Scenarios}}</small>{{end}}</strong></div>
+  <div class="tile"><span>Source coverage</span><strong>{{.Coverage}}</strong></div>
+</div>
+<p class="small muted" style="margin-top:8px">{{.PESNote}}</p>
+
+{{if .Accounts}}
+<h3>Score contribution per page</h3>
+<p class="small muted">Shapley value: the PES points each confirmed page adds on average. The contributions add up to the total score.</p>
+<table>
+  {{range .Accounts}}<tr><td>{{.Name}} <small class="muted">· {{.Kind}}</small></td><td class="num{{if eq (printf "%.1s" .Points) "−"}} neg{{end}}">{{.Points}}</td></tr>
+  {{end}}
+</table>
+{{end}}
+
+{{if .Facts}}
+<h3>Scored facts</h3>
+<p class="small muted">Every fact that counts toward the score, unmasked, with its Shapley value in PES points.</p>
+{{range .Facts}}
+<h4>{{.Label}}</h4>
+<table>
+  {{range .Facts}}<tr><td>{{.Value}}<br><small class="muted">{{if gt .Places 1}}{{.Places}} accounts{{else}}{{.Account}}{{end}} · {{.Kind}}{{if .URL}} · <a href="{{.URL}}" rel="noreferrer">{{.Host}}</a>{{end}}</small></td><td class="num{{if eq (printf "%.1s" .Points) "−"}} neg{{end}}">{{.Points}}</td></tr>
+  {{end}}
+</table>
+{{end}}
+{{end}}
+
+{{if .PES}}
+<h3>How the score is built</h3>
+<p class="small muted">PES is the weighted mean of five measures between 0 and 1, scaled to 100.</p>
+<table>
+  <tr><th>Measure</th><th class="num">Value</th><th class="hide-narrow"></th><th class="num">Weight</th></tr>
+  {{range .Dimensions}}<tr><td>{{.Label}}<br><small class="muted">{{.Hint}}</small></td><td class="num">{{.Value}}</td><td class="hide-narrow"><div class="bar"><i style="width:{{.Percent}}%"></i></div></td><td class="num">{{.Weight}}</td></tr>
+  {{end}}
+</table>
+{{end}}
+
+{{if .Scenarios}}
+<h3>Scenario prerequisites</h3>
+<p class="small muted">A scenario is open when {{.Threshold}}% or more of its prerequisite categories are public. Filled chips are public; outlined chips were not found.</p>
+<div class="cards">
+  {{range .Scenarios}}<div class="card{{if .Open}} open{{end}}">
+    <div class="card-head"><strong>{{.Name}}</strong><span class="state">{{if .Open}}Open{{else}}Closed{{end}} · {{.Support}}%</span></div>
+    <ul class="chips">{{range .Met}}<li class="met">✓ {{.}}</li>{{end}}{{range .Missing}}<li>{{.}}</li>{{end}}</ul>
+    {{if .KeyFacts}}<p class="scenario-facts"><span class="small muted">Public hooks:</span>{{range .KeyFacts}}<span class="fact-chip">{{.}}</span>{{end}}</p>{{end}}
+    {{with .Narrative}}{{if .AttackerExamples}}<p class="narrative-label">Model attacker examples</p><ul class="plain">{{range .AttackerExamples}}<li>{{.}}</li>{{end}}</ul>{{end}}{{if .FactsUsed}}<p class="narrative-facts">Facts used: {{range $i, $f := .FactsUsed}}{{if $i}}, {{end}}{{$f}}{{end}}</p>{{end}}{{end}}
+  </div>
+  {{end}}
+</div>
+{{end}}
+
+{{if .Options}}
+<h3>Remediation cuts</h3>
+<p class="small muted">Each option is a minimum-cost set of fact categories whose removal leaves every scenario below {{.Threshold}}%. Costs are policy assumptions, not measured effort; the score after holds accounts and coverage fixed.</p>
+<div class="cards">
+  {{range .Options}}<div class="card{{if .Best}} best{{end}}">
+    <div class="card-head"><strong>{{.Title}}</strong><span class="state">PES {{$.Before}} → {{.After}}</span></div>
+    <ol class="steps">{{range .Steps}}<li>{{.Value}} <small class="muted">· {{.Label}} · {{range $i, $w := .Where}}{{if $i}}; {{end}}{{$w}}{{end}}</small></li>{{end}}</ol>
+    <small class="muted">{{.Summary}} · cost {{.Cost}}{{if .SupportAfter}} · after: {{range $i, $s := .SupportAfter}}{{if $i}}, {{end}}{{$s}}{{end}}{{end}}</small>
+  </div>
+  {{end}}
+</div>
+{{end}}
+
+<h3>Limitations</h3>
+<ul class="plain limits">
+  {{range .Limitations}}<li>{{.}}</li>{{end}}
+</ul>
+</details>
 
 <footer>
-  PES is an experimental exposure index for this research tool. It ranks how much public information supports a tailored phishing message; it is not a probability that the person will be phished and has not been calibrated against human judgement.
+  The exposure level is an experimental reading aid. It estimates how much public information could support a personal scam message; it is not the chance that you will be scammed and has not been checked against expert judgement.
 </footer>
 </main>
 </body>

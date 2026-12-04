@@ -152,46 +152,93 @@ function renderPES() {
   const accepted = Object.values(r.identity_states || {}).filter(
     (s) => s === "ACCEPTED",
   ).length;
-  $("pesValue").textContent =
-    r.pes == null
-      ? "—"
-      : Number(r.pes).toLocaleString("en-US", { maximumFractionDigits: 2 });
-  let note = "Experimental index, not a probability";
+  const b = state.view.briefing || {};
+  $("pesValue").textContent = b.scored ? b.level : "—";
+  $("pesValue").className = b.scored ? `level-${b.level_key}` : "";
+  let note = b.scored ? `Score ${b.score} out of 100 · experimental` : "";
   const unread = r.excluded_coverage
     ? r.excluded_coverage.total - r.excluded_coverage.completed
     : 0;
-  if (unread)
-    note = `Experimental index · ${unread} of ${r.excluded_coverage.total} result pages unread, so it may be low`;
-  if (changed()) note = "Save the review to recompute PES";
-  else if (r.pes == null && !accepted)
-    note = "Confirm at least one account, then save the review";
+  if (b.scored && unread)
+    note = `Score ${b.score} out of 100 · ${unread} of ${r.excluded_coverage.total} pages couldn't be read, so it may be low`;
+  if (changed()) note = "Save your review to update this";
+  else if (r.pes == null && !accepted) note = "Confirm your pages first";
   else if (r.pes == null && r.coverage < r.minimum_coverage)
-    note = `Source coverage ${percent(r.coverage)} is below ${percent(r.minimum_coverage)}; search again later`;
-  else if (r.pes == null) note = "Confirmed accounts have no scorable facts yet";
+    note = `Only ${percent(r.coverage)} of searches finished; search again later`;
+  else if (r.pes == null) note = "No personal details found yet";
   $("pesNote").textContent = note;
   // The report reads the saved snapshot, so unsaved decisions would not
   // appear in it.
   const report = $("openReport");
   report.setAttribute("aria-disabled", String(changed() > 0));
   report.title = changed() ? "Save the review first; the report reads the saved snapshot" : "Printable report of the saved snapshot";
-  renderPlainSummary();
+  renderBriefing();
   renderPESBreakdown();
   renderScenarios();
   renderRemediation();
 }
-// The plain summary is built by the server from the saved snapshot, so the
-// page does not have to explain Shapley values or scenario thresholds itself.
-function renderPlainSummary() {
-  const p = state.view?.plain;
-  $("plainSummary").hidden = !p?.lead || changed() > 0;
-  if (!p?.lead) return;
-  $("plainLead").textContent = p.lead;
-  const points = clear($("plainPoints"));
-  for (const point of p.points || []) points.append(node("li", "", point));
-  points.hidden = !points.children.length;
-  $("plainAction").textContent = p.action || "";
-  $("plainAction").hidden = !p.action;
-  $("plainMethod").textContent = "Plain-language summary of the saved snapshot";
+// The briefing is written by the server from the saved snapshot in plain
+// words; the technical panels below it keep the score's internals.
+function renderBriefing() {
+  const b = state.view?.briefing;
+  const hide = !b?.headline || changed() > 0;
+  $("briefing").hidden = hide;
+  $("technicalDetails").hidden = !state.view?.report?.attributions || changed() > 0;
+  if (hide) return;
+  $("briefVerdict").className = `brief-verdict${b.scored ? ` level-${b.level_key}` : ""}`;
+  const level = clear($("briefLevel"));
+  if (b.scored)
+    level.append(
+      node("span", `badge level-${b.level_key}`, `${b.level} exposure`),
+      node("span", "muted", ` score ${b.score} out of 100`),
+    );
+  level.hidden = !b.scored;
+  $("briefHeadline").textContent = b.headline;
+  $("briefContext").textContent = b.context;
+  $("briefNext").textContent = b.next ? `What to do next: ${b.next}` : "";
+  $("briefNext").hidden = !b.next;
+  $("briefCaveat").textContent = b.caveat;
+
+  const findings = clear($("briefFindings"));
+  for (const f of b.findings || []) {
+    const li = node("li");
+    const head = node("div", "brief-row-head");
+    head.append(node("strong", "", f.title), node("span", `badge impact-${f.impact_key}`, `${f.impact} effect`));
+    li.append(head, node("p", "brief-values", f.values), node("p", "", f.why), node("small", "muted", f.where));
+    findings.append(li);
+  }
+  $("briefFindingsBlock").hidden = !findings.children.length;
+
+  const messages = clear($("briefMessages"));
+  for (const m of b.messages || []) {
+    const li = node("li", m.possible ? "possible" : "");
+    const head = node("div", "brief-row-head");
+    head.append(node("strong", "", m.title), node("span", "brief-status", m.status));
+    li.append(head, node("small", "muted", m.description), node("p", "", m.why));
+    messages.append(li);
+  }
+  $("briefMessagesBlock").hidden = !messages.children.length;
+
+  const steps = clear($("briefSteps"));
+  for (const s of b.steps || []) {
+    const li = node("li");
+    const text = node("p");
+    text.append(node("strong", "", s.text), s.reason ? ` ${s.reason}` : "");
+    li.append(text);
+    if (s.places?.length) {
+      const places = node("ul", "brief-places");
+      for (const p of s.places) {
+        const item = node("li");
+        item.append(p.url ? safeLink(p.url, p.name) : node("span", "", p.name), node("small", "muted", ` · ${p.kind}`));
+        places.append(item);
+      }
+      li.append(places);
+    }
+    steps.append(li);
+  }
+  $("briefOutcome").textContent = b.outcome || "";
+  $("briefOutcome").hidden = !b.outcome;
+  $("briefStepsBlock").hidden = !steps.children.length && !b.outcome;
 }
 // Shapley values split the PES among facts and accounts; they add up to the
 // score, so each row reads as "points of PES this item accounts for".

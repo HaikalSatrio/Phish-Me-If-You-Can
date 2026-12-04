@@ -190,34 +190,49 @@
         </div>
         <div class="metrics">
           <div>
-            <span>Candidates</span><strong id="candidateCount">0</strong>
+            <span>Pages found</span><strong id="candidateCount">0</strong>
           </div>
           <div>
-            <span>Unique sources</span><strong id="sourceCount">0</strong>
+            <span>Websites</span><strong id="sourceCount">0</strong>
           </div>
           <div>
-            <span>Confirmed identities</span
+            <span>Confirmed as yours</span
             ><strong id="confirmedCount">0</strong>
           </div>
           <div class="score-metric">
-            <span>Exposure score (PES)</span><strong id="pesValue">—</strong
-            ><small id="pesNote">Awaiting identity review</small>
+            <span>Exposure</span><strong id="pesValue">—</strong
+            ><small id="pesNote">Confirm your pages first</small>
           </div>
         </div>
         <section
-          id="plainSummary"
-          class="pes-breakdown plain-summary"
-          aria-labelledby="plainSummaryTitle"
+          id="briefing"
+          class="briefing"
+          aria-labelledby="briefHeadline"
           hidden
         >
-          <div class="pes-breakdown-head">
-            <h3 id="plainSummaryTitle">In plain words</h3>
-            <small id="plainMethod" class="muted"></small>
+          <div id="briefVerdict" class="brief-verdict">
+            <p id="briefLevel" class="brief-level"></p>
+            <h3 id="briefHeadline" class="brief-headline"></h3>
+            <p id="briefContext"></p>
+            <p id="briefNext" class="brief-next" hidden></p>
+            <small id="briefCaveat" class="muted"></small>
           </div>
-          <p id="plainLead"></p>
-          <ul id="plainPoints" class="plain-points"></ul>
-          <p id="plainAction" class="remediation-open"></p>
+          <div id="briefFindingsBlock" class="brief-block">
+            <h3>What gives you away</h3>
+            <ul id="briefFindings" class="brief-findings"></ul>
+          </div>
+          <div id="briefMessagesBlock" class="brief-block">
+            <h3>Scam messages someone could write about you</h3>
+            <ul id="briefMessages" class="brief-messages"></ul>
+          </div>
+          <div id="briefStepsBlock" class="brief-block">
+            <h3>What to do first</h3>
+            <ol id="briefSteps" class="brief-steps"></ol>
+            <p id="briefOutcome" class="brief-outcome"></p>
+          </div>
         </section>
+        <details id="technicalDetails" class="technical-details" hidden>
+          <summary>Technical details for researchers</summary>
         <section
           id="pesBreakdown"
           class="pes-breakdown"
@@ -268,6 +283,7 @@
           <p id="remediationOpen" class="remediation-open"></p>
           <ol id="remediationOptions" class="remediation-list"></ol>
         </section>
+        </details>
         <div class="workspace-toolbar">
           <div class="tabs" role="tablist" aria-label="Case view">
             <button

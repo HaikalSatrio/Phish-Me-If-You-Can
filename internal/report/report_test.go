@@ -59,17 +59,20 @@ func TestReportCarriesEveryStep(t *testing.T) {
 	out := render(t, c, p, &Authorization{Basis: "Own accounts", Scope: "Mira Example"})
 	for _, want := range []string{
 		"Synthetic demo case",
-		"Exposure score (PES)",
-		"In plain words",
-		"Confirmed profiles and public sources",
-		"What is exposed",
-		"How the score is built",
-		"What kinds of phishing messages your public facts support",
-		"Public hooks",
-		"Campus request",
-		"What to hide first",
-		"Most effective first step",
+		"exposure</span>",
+		"out of 100",
+		"What gives you away",
+		"Scam messages someone could write about you",
+		"What to do first",
+		"Pages you confirmed as yours",
+		"About this check",
 		"Own accounts",
+		"Technical details for researchers",
+		"Exposure score (PES)",
+		"How the score is built",
+		"Scenario prerequisites",
+		"Public hooks",
+		"Remediation cuts",
 		"Limitations",
 	} {
 		if !strings.Contains(out, want) {
@@ -87,45 +90,11 @@ func TestReportCarriesEveryStep(t *testing.T) {
 func TestReportExplainsMissingScore(t *testing.T) {
 	c, p := demo(t, "")
 	out := render(t, c, p, nil)
-	if !strings.Contains(out, "No confirmed profile") || strings.Contains(out, "What to hide first") {
+	if !strings.Contains(out, "We can&#39;t estimate your exposure yet") || !strings.Contains(out, "mark the ones that are really yours") || strings.Contains(out, "Remediation cuts") {
 		t.Fatal("an unreviewed case should explain why it has no score and offer no cuts")
 	}
-	if !strings.Contains(out, "no authorization is needed") {
+	if !strings.Contains(out, "no permission was needed") {
 		t.Fatal("the demo should say why it has no authorization record")
-	}
-}
-
-func TestPlainSummaryNamesConcreteInterests(t *testing.T) {
-	pes := 70.0
-	r := domain.Report{
-		PES:       &pes,
-		Scenarios: []domain.Scenario{{ID: "community_event", Support: 0.67}, {ID: "campus_request", Support: 0.5}},
-		Attributions: &domain.Attributions{Facts: []domain.Attribution{
-			{Category: "hobby", Value: "Pokémon", CandidateID: "a"},
-			{Category: "hobby", Value: "Pokémon", CandidateID: "b"},
-			{Category: "hobby", Value: "Trading card games", CandidateID: "a"},
-			{Category: "email", Value: "mira@example.test", CandidateID: "a"},
-		}},
-		Remediation: &domain.Remediation{Threshold: 0.5, PESBefore: 70, Options: []domain.RemediationOption{{
-			PESAfter: 55,
-			Actions:  []domain.RemediationStep{{Category: "hobby", Value: "Pokémon"}, {Category: "hobby", Value: "Pokémon"}},
-		}}},
-	}
-	p := Plain(r, 0, "")
-	if !strings.Contains(p.Lead, "3 distinct facts") {
-		t.Errorf("lead does not count distinct facts: %q", p.Lead)
-	}
-	points := strings.Join(p.Points, " ")
-	for _, want := range []string{"Pokémon", "Trading card games", "1 email"} {
-		if !strings.Contains(points, want) {
-			t.Errorf("plain points miss %q: %q", want, points)
-		}
-	}
-	if strings.Count(points, "Pokémon") != 1 {
-		t.Errorf("repeated interest was not deduplicated: %q", points)
-	}
-	if !strings.Contains(p.Action, "hide Pokémon") {
-		t.Errorf("action does not name the concrete value: %q", p.Action)
 	}
 }
 
@@ -175,7 +144,7 @@ func TestReportRendersNarrativeOnlyForOpenScenarios(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := b.String()
-	for _, want := range []string{"Test narrative.", "A believable version (illustration, not a message)", "Test example about the person and two facts.", "Why it could work", "These facts line up.", "How an attacker could use it", "Test action.", "Test mitigation.", "written by the local model", "qwen2.5:7b"} {
+	for _, want := range []string{"Test narrative.", "How it could look (an illustration, not a real message)", "Test example about the person and two facts.", "Why it could fool you", "These facts line up.", "How to spot it", "Model attacker examples", "Test action.", "Test mitigation.", "written by a local AI model", "qwen2.5:7b"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("narrative report misses %q", want)
 		}
@@ -221,9 +190,10 @@ func TestReportLabelsGroupPostsAsSourcesNotAccounts(t *testing.T) {
 	for _, want := range []string{
 		"Confirmed profiles",
 		"Other public sources",
-		"Confirmed profiles and public sources",
+		"Pages you confirmed as yours",
 		"Facebook group post",
-		"not another account and does not prove that they posted it",
+		"isn't another account and doesn't prove you posted it",
+		"that mention you",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report misses %q", want)
@@ -231,5 +201,19 @@ func TestReportLabelsGroupPostsAsSourcesNotAccounts(t *testing.T) {
 	}
 	if strings.Contains(out, "Accounts confirmed as the subject's") {
 		t.Error("group posts are still framed as confirmed accounts")
+	}
+}
+
+func TestReportMasksContactsInPageTitles(t *testing.T) {
+	c, p := demo(t, "CONFIRM")
+	for i := range c.Candidates {
+		if c.Candidates[i].ID == "demo-instagram" {
+			c.Candidates[i].DisplayName = "Minat Wa:0822 2988 3567 - Facebook"
+		}
+	}
+	out := render(t, c, p, nil)
+	plain, _, _ := strings.Cut(out, "Technical details for researchers")
+	if strings.Contains(plain, "2988") || !strings.Contains(plain, "0822-••••-3567") {
+		t.Error("a phone number in a page title is shown in full")
 	}
 }
