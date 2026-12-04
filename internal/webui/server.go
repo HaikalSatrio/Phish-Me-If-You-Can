@@ -26,6 +26,7 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/dossier"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/enrich"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/evidence"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/facts"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/graph"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/profile"
@@ -77,6 +78,7 @@ type View struct {
 	Questions      []identity.Question   `json:"questions"`
 	Report         domain.Report         `json:"report"`
 	Briefing       report.Briefing       `json:"briefing"`
+	Facts          []report.FactRow      `json:"facts"`
 	Graph          graph.Graph           `json:"graph"`
 	ConfirmedGraph graph.Graph           `json:"confirmed_graph"`
 	Profile        dossier.Report        `json:"profile"`
@@ -170,6 +172,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/cases/{id}/report", s.exportReport)
 	mux.HandleFunc("POST /api/cases/{id}/review", s.review)
 	mux.HandleFunc("POST /api/cases/{id}/relations", s.reviewRelations)
+	mux.HandleFunc("POST /api/cases/{id}/facts", s.reviewFacts)
 	mux.HandleFunc("POST /api/cases/{id}/deepen", s.deepen)
 	mux.HandleFunc("POST /api/import", s.importCase)
 	mux.HandleFunc("POST /api/search", s.startSearch)
@@ -282,7 +285,7 @@ func (s *Server) view(id string, c domain.Case) (View, error) {
 	if s.policy.Remediation != nil {
 		threshold = s.policy.Remediation.ScenarioThreshold
 	}
-	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c)}, nil
+	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Facts: report.ReviewFacts(c, r), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c)}, nil
 }
 
 func isDemo(id string, c domain.Case) bool {
@@ -501,6 +504,44 @@ func (s *Server) reviewRelations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err = s.save(id, c, Audit{Action: "review-relations", At: time.Now().UTC().Format(time.RFC3339), Parent: r.PathValue("id"), Rules: fmt.Sprintf("%d claim decisions changed", changed)}); err != nil {
+		problem(w, 500, err.Error())
+		return
+	}
+	v, err := s.view(id, c)
+	if err != nil {
+		problem(w, 422, err.Error())
+		return
+	}
+	reply(w, 201, v)
+}
+
+// reviewFacts saves the subject's answers about individual details (is this
+// number theirs?) as a new snapshot; the parent snapshot is never modified.
+func (s *Server) reviewFacts(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Decisions []facts.Choice `json:"decisions"`
+		Reason    string         `json:"reason"`
+	}
+	if err := decode(w, r, &input, 1<<20); err != nil {
+		problem(w, 400, err.Error())
+		return
+	}
+	c, err := s.read(r.PathValue("id"))
+	if err != nil {
+		problem(w, 404, "Snapshot not found.")
+		return
+	}
+	c, changed, err := facts.Review(c, input.Decisions, input.Reason, time.Now())
+	if err != nil {
+		problem(w, 422, err.Error())
+		return
+	}
+	id, err := randomID(12)
+	if err != nil {
+		problem(w, 500, "Could not create a snapshot ID.")
+		return
+	}
+	if err = s.save(id, c, Audit{Action: "review-facts", At: time.Now().UTC().Format(time.RFC3339), Parent: r.PathValue("id"), Rules: fmt.Sprintf("%d fact answers changed", changed)}); err != nil {
 		problem(w, 500, err.Error())
 		return
 	}

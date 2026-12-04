@@ -431,6 +431,19 @@ func Normalize(c domain.Case) (domain.Case, error) {
 		relationIDs[r.ID] = true
 		relationsByID[r.ID] = *r
 	}
+	previousFactReview := time.Time{}
+	for _, review := range c.FactReviews {
+		at, err := recordedTime(review.At)
+		if err != nil || at.Before(previousFactReview) || strings.TrimSpace(review.Category) == "" || strings.TrimSpace(review.Value) == "" || len(review.Value) > 500 || strings.TrimSpace(review.Reason) == "" || len(review.Reason) > 2000 {
+			return c, fmt.Errorf("invalid fact review")
+		}
+		switch review.Decision {
+		case "MINE", "NOT_MINE", "PENDING":
+		default:
+			return c, fmt.Errorf("invalid fact review decision")
+		}
+		previousFactReview = at
+	}
 	for _, candidate := range c.Candidates {
 		for field, claims := range map[string][]domain.SummaryClaim{"role": candidate.RoleClaims, "company": candidate.CompanyClaims, "education": candidate.EducationClaims} {
 			for _, claim := range claims {

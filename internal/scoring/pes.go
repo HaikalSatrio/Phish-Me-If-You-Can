@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/clues"
@@ -172,6 +174,7 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	byType := map[string][]string{}
 	all := []string{}
 	players := []player{}
+	answers := domain.FactDecisions(c)
 	d, l := 0.0, 0.0
 	for _, e := range c.Evidence {
 		metadataOnly := e.Type == "search_title" || e.Type == "search_snippet" || e.Type == "indexed_url" || e.Type == "page_title" || e.Type == "page_description" || e.Type == "profile_description" || e.Type == "page_text" || e.Type == "page_links"
@@ -179,7 +182,11 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		metadataOnly = metadataOnly || e.Type == "instagram_post" || e.Type == "instagram_collection"
 		// Contacts seen near the name on a page are review clues, not scored facts.
 		metadataOnly = metadataOnly || e.Type == "page_email" || e.Type == "page_account"
-		if metadataOnly || e.Type == "person_jsonld" || e.SupersededBy != "" || !evidence.Informative(e.Value) || e.Status != "OBSERVED" || e.Confidence == 0 || r.IdentityStates[e.CandidateID] != "ACCEPTED" || len(conflicts[e.CandidateID+":"+e.Type]) > 1 {
+		notMine := answers[domain.FactKey(e.Type, e.Value)] == "NOT_MINE"
+		if notMine && !metadataOnly && e.Status == "OBSERVED" && r.IdentityStates[e.CandidateID] == "ACCEPTED" {
+			r.HeldFacts = append(r.HeldFacts, domain.HeldFact{CandidateID: e.CandidateID, Category: e.Type, Value: e.Value, EvidenceIDs: []string{e.ID}, Reason: "not_mine"})
+		}
+		if notMine || metadataOnly || e.Type == "person_jsonld" || e.SupersededBy != "" || !evidence.Informative(e.Value) || e.Status != "OBSERVED" || e.Confidence == 0 || r.IdentityStates[e.CandidateID] != "ACCEPTED" || len(conflicts[e.CandidateID+":"+e.Type]) > 1 {
 			r.ExcludedIDs = append(r.ExcludedIDs, e.ID)
 			continue
 		}
@@ -284,9 +291,38 @@ func addDerived(r *domain.Report, c domain.Case, p domain.Policy, byType map[str
 	// one page. Count it once per identity and keep every source that showed
 	// it, so facts, attributions and remediation actions are not duplicated.
 	index := map[[3]string]int{}
+	held := map[[3]string]int{}
+	answers := domain.FactDecisions(c)
+	contact := map[string]bool{}
+	for _, t := range p.ContactTypes {
+		contact[t] = true
+	}
+	year := collectionYear(c)
 	for _, cl := range clues.Extract(c) {
 		category, ok := p.DerivedClues.Kinds[cl.Kind]
 		if !ok || !scopes[cl.Scope] || r.IdentityStates[cl.CandidateID] != "ACCEPTED" || !evidence.Informative(cl.Value) {
+			continue
+		}
+		answer := answers[domain.FactKey(category, cl.Value)]
+		reason := ""
+		switch {
+		case answer == "NOT_MINE":
+			reason = "not_mine"
+		case contact[category] && cl.Scope != clues.ScopeProfile && answer != "MINE":
+			// A number or address seen next to the name on someone else's
+			// page may be theirs; only the subject can say.
+			reason = "needs_confirmation"
+		case stale(cl.Value, year, p.DerivedClues.StaleAfterYears[category]):
+			reason = "stale"
+		}
+		if reason != "" {
+			key := [3]string{cl.CandidateID, category, domain.FactKey(category, cl.Value)}
+			if i, ok := held[key]; ok {
+				r.HeldFacts[i].EvidenceIDs = mergeIDs(r.HeldFacts[i].EvidenceIDs, cl.EvidenceIDs)
+				continue
+			}
+			held[key] = len(r.HeldFacts)
+			r.HeldFacts = append(r.HeldFacts, domain.HeldFact{CandidateID: cl.CandidateID, Category: category, Value: cl.Value, Quote: cl.Quote, Scope: cl.Scope, EvidenceIDs: cl.EvidenceIDs, Reason: reason})
 			continue
 		}
 		for _, id := range cl.EvidenceIDs {
@@ -306,6 +342,50 @@ func addDerived(r *domain.Report, c domain.Case, p domain.Policy, byType map[str
 	if len(r.DerivedFacts) > 0 {
 		r.Limitations = append(r.Limitations, fmt.Sprintf("%d rule-derived clues from accepted identities count toward contact, context and scenario categories; they are readings of profile text, not verified facts, and do not change discoverability or linkability.", len(r.DerivedFacts)))
 	}
+}
+
+var yearPattern = regexp.MustCompile(`\b(?:19|20)\d{2}\b`)
+
+// stale reports whether a dated value, such as "TECHCOMFEST 2015", is older
+// than after years at the collection year. Undated values never go stale.
+func stale(value string, collected, after int) bool {
+	if after <= 0 || collected == 0 {
+		return false
+	}
+	latest := 0
+	for _, m := range yearPattern.FindAllString(value, -1) {
+		if y, err := strconv.Atoi(m); err == nil && y > latest && y <= collected {
+			latest = y
+		}
+	}
+	return latest > 0 && collected-latest > after
+}
+
+// collectionYear is the year of the latest source observation, so that age
+// is measured from when the pages were read, and the same snapshot scores the
+// same way in any later year.
+func collectionYear(c domain.Case) int {
+	latest := ""
+	for _, e := range c.Evidence {
+		for _, s := range e.Sources {
+			if s.ObservedAt > latest {
+				latest = s.ObservedAt
+			}
+		}
+	}
+	for _, rc := range c.Receipts {
+		if rc.ObservedAt > latest {
+			latest = rc.ObservedAt
+		}
+	}
+	if len(latest) < 4 {
+		return 0
+	}
+	y, err := strconv.Atoi(latest[:4])
+	if err != nil {
+		return 0
+	}
+	return y
 }
 
 // mergeIDs appends only evidence IDs that are not already present.

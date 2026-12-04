@@ -38,6 +38,9 @@
       "event_label": "public_event",
       "email": "email",
       "phone": "phone"
+    },
+    "stale_after_years": {
+      "public_event": 2
     }
   }
 }

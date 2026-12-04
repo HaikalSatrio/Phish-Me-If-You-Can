@@ -2104,6 +2104,61 @@ dialog form > .muted {
   background: var(--green-soft);
   font-size: 0.86rem;
 }
+.brief-confirm {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid #b7791f;
+  background: #fdf6e7;
+  font-size: 0.86rem;
+}
+.brief-confirm .button {
+  margin-left: 4px;
+  padding: 3px 10px;
+}
+.fact-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fact-row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.fact-row strong {
+  overflow-wrap: anywhere;
+}
+.fact-row p {
+  font-size: 0.86rem;
+  margin: 2px 0;
+}
+.fact-row .claim-decisions {
+  margin-top: 8px;
+  align-items: center;
+}
+.fact-row.status-needs_confirmation {
+  padding-left: 10px;
+  border-left: 3px solid #b7791f;
+}
+.fact-row.rejected > .brief-row-head,
+.fact-row.status-stale > .brief-row-head {
+  opacity: 0.6;
+}
+.fact-row.rejected > .brief-row-head strong {
+  text-decoration: line-through;
+}
+.fact-quote {
+  display: block;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.fact-more {
+  margin-top: 10px;
+}
+.fact-more > summary {
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 500;
+}
 .technical-details {
   margin-top: 26px;
   border-top: 1px solid var(--line);

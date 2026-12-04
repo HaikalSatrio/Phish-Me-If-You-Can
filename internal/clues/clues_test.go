@@ -288,3 +288,37 @@ func TestEventNameKeepsLeadingCapitalizedWords(t *testing.T) {
 	want(t, cl, "event_label", "Red Campus Futurist Informatics Competition", "")
 	none(t, cl, "event_label", "Campus Futurist Informatics Competition")
 }
+
+// A confirmed group post is a page that mentions the subject, not their
+// profile: numbers other members left there, and the group's topic, are not
+// the subject's. Details next to the subject's name still count.
+func TestConfirmedPostsAreNotTheSubjectsProfile(t *testing.T) {
+	c := caseFor("Mira Example Putri", []domain.Candidate{
+		{ID: "post", Decision: "CONFIRM", ProfileURL: "https://www.facebook.com/groups/1/posts/2/"},
+		{ID: "sale", Decision: "CONFIRM", ProfileURL: "https://www.facebook.com/groups/1/posts/3/"},
+		{ID: "doc", Decision: "CONFIRM", ProfileURL: "https://anyflip.com/abc/class-list/basic"},
+		{ID: "ig", Decision: "CONFIRM", ProfileURL: "https://www.instagram.com/mira.putri/"},
+	},
+		ev("p1", "post", "search_title", "Minat Wa:0822 1111 2222 - Facebook"),
+		ev("p2", "post", "search_snippet", "Mira Example Putri ikut grup ini. Hobi: memancing"),
+		ev("s1", "sale", "search_snippet", "wts 3 pcs sprigatito, marill wa 0821 3333 4444"),
+		ev("s2", "sale", "page_text", "Info lebih lanjut hubungi Mira Example Putri di 0813 5555 6666 ya"),
+		ev("d1", "doc", "search_snippet", "Daftar siswa kelas 9: Budi Lain 0812 7777 8888, Mira Example Putri"),
+		ev("i1", "ig", "page_links", "https://wa.me/6281299990000"),
+	)
+	cl := Extract(c)
+	for _, other := range []string{"082211112222", "082133334444", "081277778888"} {
+		for _, x := range cl {
+			if x.Kind == "phone" && strings.Contains(strings.NewReplacer(" ", "", "-", "", "+62", "0").Replace(x.Value), other[1:]) {
+				t.Errorf("another person's number read as the subject's: %+v", x)
+			}
+		}
+	}
+	want(t, cl, "phone", "081355556666", ScopeNearName)
+	want(t, cl, "phone", "+6281299990000", ScopeProfile)
+	for _, x := range cl {
+		if x.CandidateID != "ig" && x.Scope == ScopeProfile {
+			t.Errorf("content page read as the subject's profile: %+v", x)
+		}
+	}
+}

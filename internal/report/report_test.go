@@ -250,3 +250,28 @@ func TestPartialSearchStillShowsScamMessages(t *testing.T) {
 		t.Error("nothing confirmed, yet the narrator was asked")
 	}
 }
+
+func TestReportListsDetailsTheSubjectRejected(t *testing.T) {
+	c, p := demo(t, "CONFIRM")
+	r, err := scoring.Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := ReviewFacts(c, r)
+	if len(rows) == 0 || rows[0].Status != "counted" {
+		t.Fatalf("demo should have counted details: %+v", rows)
+	}
+	pick := rows[0]
+	c.FactReviews = []domain.FactReview{{Category: pick.Category, Value: pick.Value, Decision: "NOT_MINE", At: "2026-12-01T00:00:00Z", Reason: "not mine"}}
+	out := render(t, c, p, nil)
+	plain, _, _ := strings.Cut(out, "Technical details for researchers")
+	if !strings.Contains(plain, "Details we didn't count") || !strings.Contains(plain, "You said this isn&#39;t yours") {
+		t.Error("a detail the subject rejected is not explained in the report")
+	}
+	r, _ = scoring.Calculate(c, p)
+	for _, f := range ReviewFacts(c, r) {
+		if domain.FactKey(f.Category, f.Value) == domain.FactKey(pick.Category, pick.Value) && f.Status != "not_mine" {
+			t.Errorf("rejected detail still %s", f.Status)
+		}
+	}
+}

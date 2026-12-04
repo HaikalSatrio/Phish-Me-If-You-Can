@@ -32,6 +32,7 @@ small, .small { font-size: .8rem; }
 .tile strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .tile.score { border-color: var(--green); background: var(--green-soft); }
 .callout { margin-top: 12px; padding: 10px 12px; border-left: 3px solid var(--green); background: var(--green-soft); font-size: .9rem; }
+.callout.warn { border-left-color: #b7791f; background: #fdf6e7; }
 table { width: 100%; border-collapse: collapse; font-size: .85rem; }
 th, td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: .72rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
@@ -116,6 +117,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   <p class="verdict-headline">{{.Headline}}</p>
   <p>{{.Context}}</p>
   {{if .Next}}<p class="callout"><strong>What to do next:</strong> {{.Next}}</p>{{end}}
+  {{if .Confirm}}<p class="callout warn"><strong>Please check:</strong> {{.Confirm}} Answer in the local app under “Check these details”.</p>{{end}}
   <p class="small muted">{{.Caveat}}</p>
 </section>
 
@@ -185,6 +187,18 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   <p>No page has been confirmed yet.</p>
   {{end}}
 </section>
+
+{{if .Held}}
+<section>
+  <h2>Details we didn't count</h2>
+  <p class="small muted">These were found but left out of the score and the steps above.</p>
+  <table>
+    <tr><th>Detail</th><th>Why it isn't counted</th><th class="hide-narrow">Found on</th></tr>
+    {{range .Held}}<tr><td>{{.Value}}<br><small class="muted">{{.Label}}</small></td><td>{{.Note}}</td><td class="hide-narrow">{{range $i, $p := .Places}}{{if $i}}; {{end}}{{$p.Name}}{{end}}</td></tr>
+    {{end}}
+  </table>
+</section>
+{{end}}
 
 <section>
   <h2>About this check</h2>

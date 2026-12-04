@@ -215,6 +215,7 @@
             <h3 id="briefHeadline" class="brief-headline"></h3>
             <p id="briefContext"></p>
             <p id="briefNext" class="brief-next" hidden></p>
+            <p id="briefConfirm" class="brief-confirm" hidden></p>
             <small id="briefCaveat" class="muted"></small>
           </div>
           <div id="briefFindingsBlock" class="brief-block">
@@ -229,6 +230,25 @@
             <h3>What to do first</h3>
             <ol id="briefSteps" class="brief-steps"></ol>
             <p id="briefOutcome" class="brief-outcome"></p>
+          </div>
+          <div id="factsBlock" class="brief-block" hidden>
+            <h3>Check these details</h3>
+            <p class="muted">
+              Every detail the score uses, and the ones it leaves out. Mark
+              anything that isn't yours; your answer applies on every page
+              where the detail appears.
+            </p>
+            <ul id="factAsk" class="fact-list"></ul>
+            <details id="factMore" class="fact-more">
+              <summary id="factMoreTitle"></summary>
+              <ul id="factRest" class="fact-list"></ul>
+            </details>
+            <div id="factDraftBar" class="claim-draft-bar" hidden>
+              <span id="factDraftCount"></span
+              ><button id="saveFacts" class="button primary" type="button">
+                Save answers
+              </button>
+            </div>
           </div>
         </section>
         <details id="technicalDetails" class="technical-details" hidden>
@@ -676,6 +696,42 @@
         </label>
         <div class="dialog-actions">
           <button class="button quiet" type="button" data-close="claimDialog">
+            Back</button
+          ><button class="button primary" type="submit">
+            Save new snapshot
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="factDialog">
+      <form id="factForm">
+        <div class="dialog-top">
+          <span class="eyebrow">YOUR DETAILS</span
+          ><button
+            class="icon-button"
+            type="button"
+            data-close="factDialog"
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <h2>Save your answers</h2>
+        <p class="muted">
+          A new snapshot will be created. Details you mark as not yours stop
+          counting everywhere; contacts you confirm start counting. The pages
+          themselves are not changed.
+        </p>
+        <label
+          >Note<textarea
+            id="factReason"
+            rows="2"
+            maxlength="2000"
+            required
+          >Checked by the person assessed.</textarea>
+        </label>
+        <div class="dialog-actions">
+          <button class="button quiet" type="button" data-close="factDialog">
             Back</button
           ><button class="button primary" type="submit">
             Save new snapshot

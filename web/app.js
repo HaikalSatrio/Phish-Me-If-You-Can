@@ -10,6 +10,8 @@ const state = {
   original: new Map(),
   // Unsaved claim decisions: relation ID -> ACCEPT, REJECT or PENDING.
   claimDraft: new Map(),
+  // Unsaved answers about details: "category|value" -> {category, value, decision}.
+  factDraft: new Map(),
   job: null,
   timer: null,
   pending: null,
@@ -198,6 +200,16 @@ function renderBriefing() {
   $("briefNext").textContent = b.next ? `What to do next: ${b.next}` : "";
   $("briefNext").hidden = !b.next;
   $("briefCaveat").textContent = b.caveat;
+  const confirm = clear($("briefConfirm"));
+  if (b.confirm) {
+    const go = node("button", "button quiet", "Check them");
+    go.type = "button";
+    go.addEventListener("click", () =>
+      $("factsBlock").scrollIntoView({ behavior: "smooth", block: "start" }),
+    );
+    confirm.append(node("span", "", `${b.confirm} `), go);
+  }
+  confirm.hidden = !b.confirm;
 
   const findings = clear($("briefFindings"));
   for (const f of b.findings || []) {
@@ -239,6 +251,93 @@ function renderBriefing() {
   $("briefOutcome").textContent = b.outcome || "";
   $("briefOutcome").hidden = !b.outcome;
   $("briefStepsBlock").hidden = !steps.children.length && !b.outcome;
+  renderFacts();
+}
+
+// A detail's saved answer, from its status in the view.
+const factAnswer = { mine: "MINE", not_mine: "NOT_MINE" };
+const factKey = (f) => `${f.category}|${f.value}`;
+function placeList(places, limit = 3) {
+  const list = node("ul", "brief-places");
+  for (const p of places.slice(0, limit)) {
+    const item = node("li");
+    item.append(
+      p.url ? safeLink(p.url, p.name) : node("span", "", p.name),
+      node("small", "muted", ` · ${p.kind}`),
+    );
+    list.append(item);
+  }
+  if (places.length > limit) {
+    const more = node("li", "muted", `and ${plural(places.length - limit, "more page")}`);
+    more.title = places.slice(limit).map((p) => p.name).join("\n");
+    list.append(more);
+  }
+  return list;
+}
+function factRow(f) {
+  const key = factKey(f);
+  const saved = factAnswer[f.status] || "";
+  const draft = state.factDraft.get(key)?.decision;
+  const current = draft === "PENDING" ? "" : draft || saved;
+  const li = node(
+    "li",
+    `fact-row status-${f.status}${current === "NOT_MINE" ? " rejected" : ""}`,
+  );
+  const head = node("div", "brief-row-head");
+  head.append(node("strong", "", f.value), node("span", "muted", f.label));
+  li.append(head);
+  if (f.note) li.append(node("p", "", f.note));
+  if (f.quote && f.quote !== f.value)
+    li.append(node("small", "muted fact-quote", `“${f.quote}”`));
+  if (f.places?.length) li.append(placeList(f.places));
+  const choices = node("div", "claim-decisions");
+  choices.setAttribute("aria-label", `Is ${f.value} yours?`);
+  const options =
+    f.status === "needs_confirmation"
+      ? [
+          ["MINE", "Yes, it's mine"],
+          ["NOT_MINE", "Not mine"],
+        ]
+      : [["NOT_MINE", "Not mine"]];
+  if (saved) options.push(["PENDING", "Undo my answer"]);
+  for (const [value, label] of options) {
+    const chosen = value === "PENDING" ? draft === "PENDING" : current === value;
+    const button = node("button", `decision-button${chosen ? " chosen" : ""}`, label);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(chosen));
+    button.addEventListener("click", () => {
+      const back = value === saved || (value === "PENDING" && !saved) || chosen;
+      if (back) state.factDraft.delete(key);
+      else state.factDraft.set(key, { category: f.category, value: f.value, decision: value });
+      renderBriefing();
+    });
+    choices.append(button);
+  }
+  if (draft) choices.append(node("small", "muted", "draft"));
+  li.append(choices);
+  return li;
+}
+function renderFacts() {
+  const facts = state.view?.facts || [];
+  const ask = clear($("factAsk"));
+  const rest = clear($("factRest"));
+  for (const f of facts)
+    (f.status === "needs_confirmation" ? ask : rest).append(factRow(f));
+  const others = rest.children.length;
+  $("factMoreTitle").textContent = ask.children.length
+    ? `All other details (${others})`
+    : `All details (${others})`;
+  $("factMore").hidden = !others;
+  if (
+    [...state.factDraft.keys()].some((k) =>
+      facts.some((f) => factKey(f) === k && f.status !== "needs_confirmation"),
+    )
+  )
+    $("factMore").open = true;
+  $("factsBlock").hidden = !facts.length;
+  const n = state.factDraft.size;
+  $("factDraftBar").hidden = !n;
+  $("factDraftCount").textContent = n ? `${plural(n, "answer")} not saved yet` : "";
 }
 // Shapley values split the PES among facts and accounts; they add up to the
 // score, so each row reads as "points of PES this item accounts for".
@@ -465,11 +564,12 @@ function collectInput() {
 
 async function openCase(id) {
   if (
-    (changed() || state.claimDraft.size) &&
+    (changed() || state.claimDraft.size || state.factDraft.size) &&
     !window.confirm("You have unsaved decisions. Discard this draft?")
   )
     return;
   state.claimDraft = new Map();
+  state.factDraft = new Map();
   const view = await api(`/api/cases/${encodeURIComponent(id)}`);
   state.view = view;
   state.freshFacts = new Set();
@@ -2150,6 +2250,30 @@ $("reviewForm").addEventListener("submit", async (event) => {
         ? `Review saved. The map shows ${plural(after.accounts, "confirmed account")} and ${plural(after.facts.length, "fact")}${state.freshFacts.size ? `, ${state.freshFacts.size} new` : ""}.`
         : "Review saved. No account is confirmed yet, so the map shows all candidates.",
     );
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+$("saveFacts").addEventListener("click", () => $("factDialog").showModal());
+$("factForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    const count = state.factDraft.size;
+    const view = await api(`/api/cases/${state.view.id}/facts`, {
+      method: "POST",
+      body: JSON.stringify({
+        decisions: [...state.factDraft.values()],
+        reason: $("factReason").value.trim(),
+      }),
+    });
+    $("factDialog").close();
+    state.factDraft.clear();
+    await openCase(view.id);
+    toast(`Answers saved as a new snapshot (${plural(count, "detail")} updated).`);
   } catch (e) {
     toast(e.message, true);
   } finally {

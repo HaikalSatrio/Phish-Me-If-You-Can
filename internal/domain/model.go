@@ -96,6 +96,7 @@ type Case struct {
 	NameClaims      []NameClaim         `json:"name_claims,omitempty"`
 	IdentityReviews []IdentityReview    `json:"identity_reviews,omitempty"`
 	Relations       []Relation          `json:"relations,omitempty"`
+	FactReviews     []FactReview        `json:"fact_reviews,omitempty"`
 	Extraction      []ExtractionRun     `json:"extraction,omitempty"`
 	Receipts        []CollectionReceipt `json:"receipts,omitempty"`
 	Search          *SearchSession      `json:"search,omitempty"`
@@ -316,6 +317,12 @@ type RemediationPolicy struct {
 type DerivedCluePolicy struct {
 	Scopes []string          `json:"scopes"`
 	Kinds  map[string]string `json:"kinds"`
+	// StaleAfterYears sets aside a category's dated clues, such as a 2015
+	// competition, once they are older than this many years at collection
+	// time: nobody would believably write as its organizers now. Categories
+	// left out never go stale, because a school or a workplace keeps
+	// classmates and colleagues who can still be impersonated.
+	StaleAfterYears map[string]int `json:"stale_after_years,omitempty"`
 }
 
 // Attributions splits a reported PES among the scored facts and, separately,
@@ -341,6 +348,20 @@ type Attribution struct {
 	Source      string   `json:"source"`
 	EvidenceIDs []string `json:"evidence_ids"`
 	Shapley     float64  `json:"shapley"`
+}
+
+// HeldFact is a detail that was found but not scored, and why: not_mine, the
+// subject said it is someone else's; needs_confirmation, a contact found away
+// from the subject's own profile that they have not confirmed; stale, a dated
+// detail too old to build a believable message on.
+type HeldFact struct {
+	CandidateID string   `json:"candidate_id"`
+	Category    string   `json:"category"`
+	Value       string   `json:"value"`
+	Quote       string   `json:"quote,omitempty"`
+	Scope       string   `json:"scope,omitempty"`
+	EvidenceIDs []string `json:"evidence_ids"`
+	Reason      string   `json:"reason"`
 }
 
 // DerivedFact is a clue that counted toward a contact or context category.
@@ -391,6 +412,7 @@ type Report struct {
 	ExcludedIDs      []string             `json:"excluded_ids"`
 	Scenarios        []Scenario           `json:"scenarios"`
 	DerivedFacts     []DerivedFact        `json:"derived_facts,omitempty"`
+	HeldFacts        []HeldFact           `json:"held_facts,omitempty"`
 	Attributions     *Attributions        `json:"attributions,omitempty"`
 	Remediation      *Remediation         `json:"remediation,omitempty"`
 	Limitations      []string             `json:"limitations"`

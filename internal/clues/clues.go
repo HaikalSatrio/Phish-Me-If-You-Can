@@ -38,6 +38,7 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/instagram"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/pagekind"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -381,8 +382,18 @@ func (x *extractor) mentions(text string) bool {
 // operator confirmation, or a display name or title that is essentially the
 // subject's name ("Mira Putri - Data Analyst - LinkedIn").
 func (x *extractor) ownProfile(cand domain.Candidate, ev []domain.Evidence) bool {
-	if cand.Decision == "CONFIRM" {
+	// A post, photo, video or document only mentions the subject. Confirming
+	// one says the page is about them, not that they wrote all of it: a group
+	// post carries other members' numbers and the group's topic. Its personal
+	// details count only when they sit next to the subject's name.
+	// A confirmed candidate without an address, from a fixture or a manual
+	// import, gives no sign of being a post and stays the subject's own.
+	kind, profile := pagekind.Classify(cand.ProfileURL)
+	switch {
+	case cand.Decision == "CONFIRM" && (profile || strings.TrimSpace(cand.ProfileURL) == ""):
 		return true
+	case !profile && kind != pagekind.WebPage:
+		return false
 	}
 	// Usernames such as "mira_putri" count as the name written as a handle.
 	titles := []string{cand.DisplayName, cand.Label, cand.Username}
@@ -701,7 +712,7 @@ func (x *extractor) contacts(candidate, evidenceID, text, scope string, strict b
 		x.add(candidate, "email", addr, window(text, loc[0], loc[1]), "email-pattern", evidenceID, scope)
 	}
 	for _, loc := range phone.FindAllStringIndex(text, -1) {
-		if strict && !x.mentions(sentence(text, loc[0], loc[1])) {
+		if strict && (!x.mentions(sentence(text, loc[0], loc[1])) || !x.numberFollowsName(text[:loc[0]])) {
 			continue
 		}
 		digits := strings.Map(func(r rune) rune {
@@ -712,6 +723,23 @@ func (x *extractor) contacts(candidate, evidenceID, text, scope string, strict b
 		}, text[loc[0]:loc[1]])
 		x.add(candidate, "phone", digits, window(text, loc[0], loc[1]), "phone-pattern", evidenceID, scope)
 	}
+}
+
+// anotherPerson is a list separator followed by a capitalized name, as in
+// "Mira Putri, Budi Lain 0812...".
+var anotherPerson = regexp.MustCompile(`[,;:]\s*\p{Lu}\p{Ll}+\s+\p{Lu}\p{Ll}+`)
+
+// numberFollowsName reports whether a number that starts right after before
+// belongs to the subject. In lists such as "Budi 0812..., Mira 0813..." each
+// number follows its owner's name, so the subject's name must come before the
+// number, close to it, with no other number or person in between.
+func (x *extractor) numberFollowsName(before string) bool {
+	spans := x.nameSpans(before)
+	if len(spans) == 0 {
+		return false
+	}
+	between := before[spans[len(spans)-1].end:]
+	return len(between) <= 80 && !phone.MatchString(between) && !anotherPerson.MatchString(between)
 }
 
 func (x *extractor) dropLeadingName(s string) string {

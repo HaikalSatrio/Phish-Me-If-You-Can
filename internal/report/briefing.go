@@ -34,7 +34,10 @@ type Briefing struct {
 	Findings []Finding `json:"findings,omitempty"`
 	// Messages are the kinds of scam message the public facts support.
 	Messages []Message `json:"messages,omitempty"`
-	Steps    []Step    `json:"steps,omitempty"`
+	// Confirm asks the subject about contacts that may be someone else's;
+	// they are left out of everything above until answered.
+	Confirm string `json:"confirm,omitempty"`
+	Steps   []Step `json:"steps,omitempty"`
 	// Outcome says what the steps change, in words.
 	Outcome string `json:"outcome,omitempty"`
 }
@@ -302,6 +305,19 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			parts = append(parts, fmt.Sprintf("%d %s that mention you", sources, word))
 		}
 		b.Context += fmt.Sprintf(" You confirmed %d as yours: %s.", confirmed, joinHuman(parts))
+	}
+
+	waiting := map[string]bool{}
+	for _, h := range r.HeldFacts {
+		if h.Reason == "needs_confirmation" {
+			waiting[domain.FactKey(h.Category, h.Value)] = true
+		}
+	}
+	switch n := len(waiting); {
+	case n == 1:
+		b.Confirm = "We found a phone number or email next to your name on a page that isn't your profile. It may be someone else's, so it isn't counted until you say it's yours."
+	case n > 1:
+		b.Confirm = fmt.Sprintf("We found %d phone numbers or emails next to your name on pages that aren't your profile. They may be someone else's, so they aren't counted until you say which are yours.", n)
 	}
 
 	if r.PES == nil {
