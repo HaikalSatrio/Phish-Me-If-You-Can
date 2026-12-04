@@ -216,9 +216,125 @@ func host(raw string) string {
 	return strings.TrimPrefix(u.Hostname(), "www.")
 }
 
+var instagramReserved = map[string]bool{
+	"about": true, "accounts": true, "developer": true, "directory": true,
+	"explore": true, "legal": true, "p": true, "reel": true, "reels": true,
+	"stories": true, "tv": true,
+}
+
+// sourceKind names what a confirmed URL actually is. A profile represents the
+// person; a post, video or document is a public source where the person or
+// their details appeared. The distinction matters because a group post is not
+// a second account and does not prove that the subject posted it.
+func sourceKind(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return "Web page", false
+	}
+	hostname := strings.ToLower(host(raw))
+	segments := []string{}
+	for _, part := range strings.Split(strings.Trim(u.Path, "/"), "/") {
+		if part != "" {
+			segments = append(segments, part)
+		}
+	}
+	first := ""
+	if len(segments) > 0 {
+		first = strings.ToLower(segments[0])
+	}
+	contains := func(want string) bool {
+		for _, part := range segments {
+			if strings.EqualFold(part, want) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case hostname == "instagram.com" || strings.HasSuffix(hostname, ".instagram.com"):
+		if len(segments) == 1 && !instagramReserved[first] {
+			return "Instagram profile", true
+		}
+		return "Instagram post", false
+	case hostname == "facebook.com" || strings.HasSuffix(hostname, ".facebook.com"):
+		switch {
+		case first == "groups" && (contains("posts") || contains("permalink")):
+			return "Facebook group post", false
+		case first == "groups":
+			return "Facebook group", false
+		case first == "photo.php" || contains("photos"):
+			return "Facebook photo", false
+		case first == "watch" || first == "reel" || first == "videos":
+			return "Facebook video", false
+		case first == "events":
+			return "Facebook event", false
+		case first == "marketplace":
+			return "Facebook marketplace post", false
+		case first == "story.php" || first == "permalink.php":
+			return "Facebook post", false
+		case first == "profile.php" || first == "people" || len(segments) == 1:
+			return "Facebook profile", true
+		default:
+			return "Facebook page or post", false
+		}
+	case hostname == "linkedin.com" || strings.HasSuffix(hostname, ".linkedin.com"):
+		switch {
+		case first == "in":
+			return "LinkedIn profile", true
+		case first == "company" || first == "school":
+			return "LinkedIn page", false
+		case first == "posts" || first == "pulse":
+			return "LinkedIn post", false
+		default:
+			return "LinkedIn page", false
+		}
+	case hostname == "youtu.be":
+		return "YouTube video", false
+	case hostname == "youtube.com" || strings.HasSuffix(hostname, ".youtube.com"):
+		switch first {
+		case "watch", "shorts", "embed", "live":
+			return "YouTube video", false
+		case "channel", "c", "user":
+			return "YouTube channel", true
+		default:
+			if strings.HasPrefix(first, "@") {
+				return "YouTube channel", true
+			}
+			return "YouTube page", false
+		}
+	case hostname == "anyflip.com" || strings.HasSuffix(hostname, ".anyflip.com"),
+		hostname == "slideshare.net" || strings.HasSuffix(hostname, ".slideshare.net"),
+		hostname == "scribd.com" || strings.HasSuffix(hostname, ".scribd.com"):
+		return "Document", false
+	case hostname == "docs.google.com" && first == "document":
+		return "Document", false
+	case hostname == "tiktok.com" || strings.HasSuffix(hostname, ".tiktok.com"):
+		if contains("video") {
+			return "TikTok video", false
+		}
+		if strings.HasPrefix(first, "@") {
+			return "TikTok profile", true
+		}
+		return "TikTok page", false
+	case hostname == "x.com" || hostname == "twitter.com" || strings.HasSuffix(hostname, ".twitter.com"):
+		if contains("status") {
+			return "X post", false
+		}
+		return "X profile", len(segments) == 1
+	case hostname == "github.com" || strings.HasSuffix(hostname, ".github.com"):
+		if len(segments) == 1 {
+			return "GitHub profile", true
+		}
+		return "GitHub page", false
+	default:
+		return "Web page", false
+	}
+}
+
 type account struct {
-	Name, URL, Host, Points string
-	score                   float64
+	Name, URL, Host, Kind, Points string
+	Profile                       bool
+	score                         float64
 }
 
 type fact struct {
@@ -278,6 +394,8 @@ type view struct {
 	Started, Updated                                  string
 	Authorization                                     *Authorization
 	Accounts                                          []account
+	ProfileCount                                      int
+	SourceCount                                       int
 	LeftOut                                           string
 	FactCount                                         int
 	Facts                                             []factGroup
@@ -450,7 +568,13 @@ func build(in Input) view {
 		switch {
 		case r.IdentityStates[id] == "ACCEPTED":
 			accepted++
-			a := account{Name: name(id), URL: cards[id].URL, Host: host(cards[id].URL)}
+			kind, profile := sourceKind(cards[id].URL)
+			a := account{Name: name(id), URL: cards[id].URL, Host: host(cards[id].URL), Kind: kind, Profile: profile}
+			if profile {
+				v.ProfileCount++
+			} else {
+				v.SourceCount++
+			}
 			if p, ok := accountPoints[id]; ok {
 				a.Points, a.score = points(p), p
 			}
@@ -481,7 +605,7 @@ func build(in Input) view {
 	} else {
 		switch {
 		case accepted == 0:
-			v.PESNote = "No account is confirmed as the subject's, so nothing is scored."
+			v.PESNote = "No confirmed profile belongs to the subject, so nothing is scored."
 		case r.Coverage < r.MinimumCoverage:
 			v.PESNote = fmt.Sprintf("Only %s of the sources completed (the policy needs %s); search again before scoring.", v.Coverage, v.MinimumCoverage)
 		default:
@@ -661,7 +785,7 @@ func Plain(r domain.Report, threshold float64, note string) PlainSummary {
 	if len(r.Scenarios) == 1 {
 		themeWord = "theme"
 	}
-	p.Lead = fmt.Sprintf("Your confirmed public accounts expose %d distinct %s. You have enough public facts for %d of %d common phishing %s.", facts, factWord, open, len(r.Scenarios), themeWord)
+	p.Lead = fmt.Sprintf("Your confirmed profiles and public sources expose %d distinct %s. You have enough public facts for %d of %d common phishing %s.", facts, factWord, open, len(r.Scenarios), themeWord)
 
 	interests := uniqueValues(r.Attributions, "hobby")
 	if len(interests) > 4 {

@@ -650,7 +650,7 @@ func (x *extractor) events(candidate, evidenceID, seg, q, scope string) {
 		start, end := i, i+1
 		// A comma or full stop ends the name: "TECHCOMFEST 2026, kompetisi ...".
 		closes := func(w string) bool { return strings.HasSuffix(w, ",") || strings.HasSuffix(w, ".") }
-		for start > 0 && i-start < 3 && eventLike(words[start-1]) && !isStop(words[start-1]) && !closes(words[start-1]) {
+		for start > 0 && i-start < 5 && eventLike(words[start-1]) && !isStop(words[start-1]) && !closes(words[start-1]) {
 			start--
 		}
 		// A rank before the name is not part of it: "Juara 2 Orbit Hackfest".

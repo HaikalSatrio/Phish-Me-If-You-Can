@@ -128,7 +128,7 @@ var contextCategories = map[string][]string{
 // university, workplace or hobby is an affiliation, not an event.
 var roleHints = map[string]string{
 	"work_related_request": "a colleague, client, or employer at the named workplace",
-	"community_event":      "an organizer or active member of the named hobby community",
+	"community_event":      "an organizer for a community around the named hobby",
 	"campus_request":       "a teaching assistant, lecturer, or student committee member at the named university",
 }
 
@@ -183,13 +183,15 @@ Each object has:
 
 Field checks are strict. "personalized_example" itself must contain the subject's name, one required_hook value, and the required_second value from the same scenario. Values placed only in summary, why_believable or attacker_examples do not count.
 
-Write the story as an attacker action: "An attacker posing as [routine role] could approach [subject] about [required_hook value], using [required_second value] to sound familiar. The [real context] makes it look routine." The claimed role must include its affiliation, for example "a teaching assistant at [university]" or "an organizer for [hobby community]". Do not write "X might receive ..."; that is too vague. Use "role_hint" for the claimed role. The named university, workplace, hobby or event is never a type of event: a university is the affiliation, and an event is what the request is about. Do not concatenate two fact values into one name; keep each exact value in its own phrase.
+Write the story as an attacker action: "An attacker posing as [routine role] could approach [subject] about [required_hook value], using [required_second value] to sound familiar. The [real context] makes it look routine." The claimed role must include its affiliation, for example "a teaching assistant at [university]" or "an organizer for [hobby community]". Do not write "X might receive ..."; that is too vague. Use "role_hint" for the claimed role. The named university, workplace, hobby or event is never a type of event: a university is the affiliation, and an event is what the request is about. Do not concatenate two fact values into one name; keep each exact value in its own phrase. Copy an event name in full and keep it separate: write "at Binus University about the Red Campus Futurist Informatics Competition", never "Binus University Red Campus Futurist Informatics Competition".
 
 Example shape with fictional facts: subject "Alex", required_hook ["chess"], required_second ["Riverdale Open"]. personalized_example: "An attacker posing as a Riverdale Open organiser could contact Alex about a chess side event, mentioning the public tournament listing to sound familiar. The real event and Alex's chess interest make the approach look routine." That example contains the subject, the hook and a second exact fact, and is not a message.
 
 Each scenario has its own "facts" list, "required_hook", "required_second" and facts_missing. Use only that scenario's facts. Never reuse a value from another scenario, even when it sounds relevant. If a hobby or interest is supplied, name it exactly in the personalized example (for example, the exact name of the game, team or activity), instead of saying only "hobbies" or "interests". If a fact is listed under facts_missing, do not invent it or claim the attacker already has it.
 
-Hard rules. Use only the supplied facts; invent no email, phone, name, employer, event, social network or website. Do NOT write any phishing message, email, chat or subject line; do not quote message text; do not give step-by-step sending or evasion instructions. Describe the attack story and the defence, nothing operational. Keep every sentence under 240 characters, single line. Set id to a provided scenario id. Return {"scenarios":[]} only if you truly cannot comply.`
+A collected post, video, group thread, or document is a source, not proof that the subject posted it, joined the group, or took part in an activity. Do not name any social network or messaging platform unless its exact name appears in a supplied fact value. Describe what an attacker could claim, not what the subject actually did. If a fact is a hobby or interest, call it an interest: do not describe the subject as involved, engaged, a member, an attendee, or a participant unless a supplied fact explicitly says so.
+
+Hard rules. Use only the supplied facts; invent no email, phone, name, employer, event, social network or website. Never claim the subject competed in, attended, organized, registered for, or joined an event unless a supplied fact says so. Use words such as competition, tournament, or festival only when a supplied event or interest value supports them. Do NOT write any phishing message, email, chat or subject line; do not quote message text; do not give step-by-step sending or evasion instructions. Describe the attack story and the defence, nothing operational. Keep every sentence under 240 characters, single line. Set id to a provided scenario id. Return {"scenarios":[]} only if you truly cannot comply.`
 
 func narrativeSchema(ids, factIDs []string, count int) map[string]any {
 	str := map[string]any{"type": "string", "maxLength": 400}
@@ -325,6 +327,107 @@ func mentionsSubject(text, subject string) bool {
 	return mentionsValue(stripEmails(text), subject)
 }
 
+// socialPlatforms are common services a model may name even though the
+// collected facts only say "username" or "public profile". Naming one turns a
+// generic profile into a claim about where the person is active.
+var socialPlatforms = []string{
+	"facebook", "instagram", "whatsapp", "telegram", "linkedin", "tiktok",
+	"twitter", "youtube", "discord", "reddit", "github", "snapchat",
+	"pinterest", "mastodon", "wechat",
+}
+
+func hasToken(text, token string) bool {
+	for _, word := range strings.FieldsFunc(text, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
+	}) {
+		if word == token {
+			return true
+		}
+	}
+	return false
+}
+
+// unsupportedPlatform reports a platform name that no supplied fact value
+// supports. "Facebook" in a story about a Facebook group post is still an
+// invented claim unless Facebook itself is in the facts.
+func unsupportedPlatform(text string, ids []string, facts map[string]Fact) bool {
+	named := fold(text)
+	allowed := ""
+	for _, id := range ids {
+		allowed += " " + fold(facts[id].Value)
+	}
+	for _, platform := range socialPlatforms {
+		if hasToken(named, platform) && !hasToken(allowed, platform) {
+			return true
+		}
+	}
+	return false
+}
+
+// eventClaimWords name an activity, not just a generic "event". If the story
+// uses one, a supplied event or interest value must support it. This stops a
+// community story with only a Pokémon interest from inventing a Pokémon
+// competition.
+var eventClaimWords = []string{
+	"competition", "competitions", "tournament", "tournaments",
+	"championship", "championships", "contest", "contests",
+	"hackathon", "hackathons", "festival", "festivals",
+	"conference", "conferences", "summit", "summits",
+	"seminar", "seminars", "workshop", "workshops",
+}
+
+func unsupportedEventClaim(text string, ids []string, facts map[string]Fact) bool {
+	named := fold(text)
+	for _, noun := range eventClaimWords {
+		if !hasToken(named, noun) {
+			continue
+		}
+		grounded := false
+		for _, id := range ids {
+			f := facts[id]
+			// A real event fact makes generic event language fair. An interest
+			// value that itself names the activity, such as "Security
+			// competitions (CTF)", also supports it.
+			if f.Category == "public_event" || mentionsExact(text, f.Value) && hasToken(fold(f.Value), noun) {
+				grounded = true
+				break
+			}
+		}
+		if !grounded {
+			return true
+		}
+	}
+	return false
+}
+
+// concatenatedName catches the model gluing a university or workplace to an
+// event: "Binus University Red Campus Futurist Informatics Competition". Both
+// values are real, but the combined name is not.
+func concatenatedName(text string, ids []string, facts map[string]Fact) bool {
+	named := fold(text)
+	affiliation := func(category string) bool {
+		return category == "education" || category == "workplace"
+	}
+	for _, a := range ids {
+		first := facts[a]
+		if !affiliation(first.Category) {
+			continue
+		}
+		for _, b := range ids {
+			second := facts[b]
+			if a == b || second.Category != "public_event" {
+				continue
+			}
+			left := fold(strings.TrimSpace(first.Value))
+			right := fold(strings.TrimSpace(second.Value))
+			if left != "" && right != "" && strings.Contains(named, left+" "+right) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // sharedAccounts counts the account or source labels two facts have in common.
 // Facts harvested from the same posts are more likely to belong together, so
 // the community story can pair Pokémon with trading card games rather than an
@@ -446,10 +549,8 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 		return map[string]Narrative{}, trace
 	}
 
-	ids := []string{}
 	allowed := map[string]Scenario{}
 	for _, s := range scenarios {
-		ids = append(ids, s.ID)
 		allowed[s.ID] = s
 	}
 	type wireFact struct {
@@ -670,60 +771,80 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 
 	endpoint, _ := loopbackChatURL(cfg.URL)
 	options := map[string]int{"temperature": 0, "num_predict": 2048, "num_ctx": 8192}
-	body, _ := json.Marshal(map[string]any{"model": cfg.Model, "stream": false, "format": narrativeSchema(ids, factIDs, len(scenarios)), "options": options, "messages": []map[string]string{{"role": "system", "content": prompt}, {"role": "user", "content": string(input)}}})
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.TimeoutSeconds)*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
-	if err != nil {
-		return fail("REQUEST", "cannot create narrative request")
-	}
-	req.Header.Set("Content-Type", "application/json")
 	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	res, err := client.Do(req)
-	if err != nil {
-		code := "UNAVAILABLE"
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			code = "TIMEOUT"
-		}
-		if errors.Is(ctx.Err(), context.Canceled) {
-			code = "CANCELLED"
-		}
-		return fail(code, "local Ollama unavailable or interrupted; report rendered without narratives")
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return fail("HTTP_ERROR", fmt.Sprintf("local Ollama returned HTTP %d; check the model is installed", res.StatusCode))
-	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, (256<<10)+1))
-	if err != nil || len(data) > 256<<10 {
-		return fail("RESPONSE_LIMIT", "invalid or oversized local model response")
-	}
-	var response struct {
-		Message struct {
-			Content string `json:"content"`
-		} `json:"message"`
-		Done       bool   `json:"done"`
-		DoneReason string `json:"done_reason"`
-	}
-	if json.Unmarshal(data, &response) != nil || !response.Done || response.DoneReason == "length" {
-		return fail("INCOMPLETE_OUTPUT", "incomplete local model response")
-	}
+
 	// The schema is enforced server-side, but validate the id too so a
 	// stray scenario cannot slip in.
 	type rawNarr struct {
 		ID string `json:"id"`
 		Narrative
 	}
-	var raw struct {
-		Scenarios []rawNarr `json:"scenarios"`
+	raws := []rawNarr{}
+	// One scenario per request. A small model that sees two scenarios in one
+	// prompt can borrow a hobby from one and insert it into the other; with a
+	// single scenario in the input there is nothing to borrow.
+	batches := [][]wireScenario{wireScenarios}
+	if len(wireScenarios) > 1 {
+		batches = make([][]wireScenario, 0, len(wireScenarios))
+		for _, ws := range wireScenarios {
+			batches = append(batches, []wireScenario{ws})
+		}
 	}
-	if strictJSON([]byte(response.Message.Content), &raw) != nil {
-		return fail("INVALID_OUTPUT", "model output did not satisfy the narrative schema")
+	for _, batch := range batches {
+		batchIDs := make([]string, 0, len(batch))
+		for _, ws := range batch {
+			batchIDs = append(batchIDs, ws.ID)
+		}
+		batchInput, _ := json.Marshal(map[string]any{"subject": subject, "scenarios": batch})
+		body, _ := json.Marshal(map[string]any{"model": cfg.Model, "stream": false, "format": narrativeSchema(batchIDs, factIDs, len(batch)), "options": options, "messages": []map[string]string{{"role": "system", "content": prompt}, {"role": "user", "content": string(batchInput)}}})
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+		if err != nil {
+			return fail("REQUEST", "cannot create narrative request")
+		}
+		req.Header.Set("Content-Type", "application/json")
+		res, err := client.Do(req)
+		if err != nil {
+			code := "UNAVAILABLE"
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				code = "TIMEOUT"
+			}
+			if errors.Is(ctx.Err(), context.Canceled) {
+				code = "CANCELLED"
+			}
+			return fail(code, "local Ollama unavailable or interrupted; report rendered without narratives")
+		}
+		data, err := io.ReadAll(io.LimitReader(res.Body, (256<<10)+1))
+		res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return fail("HTTP_ERROR", fmt.Sprintf("local Ollama returned HTTP %d; check the model is installed", res.StatusCode))
+		}
+		if err != nil || len(data) > 256<<10 {
+			return fail("RESPONSE_LIMIT", "invalid or oversized local model response")
+		}
+		var response struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+			Done       bool   `json:"done"`
+			DoneReason string `json:"done_reason"`
+		}
+		if json.Unmarshal(data, &response) != nil || !response.Done || response.DoneReason == "length" {
+			return fail("INCOMPLETE_OUTPUT", "incomplete local model response")
+		}
+		var raw struct {
+			Scenarios []rawNarr `json:"scenarios"`
+		}
+		if strictJSON([]byte(response.Message.Content), &raw) != nil {
+			return fail("INVALID_OUTPUT", "model output did not satisfy the narrative schema")
+		}
+		raws = append(raws, raw.Scenarios...)
 	}
 	out := map[string]Narrative{}
-	for _, n := range raw.Scenarios {
+	for _, n := range raws {
 		if _, ok := allowed[n.ID]; !ok {
 			trace.Dropped++
 			continue
@@ -818,6 +939,24 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 			}
 		}
 		text := clean.Summary + " " + clean.PersonalizedExample + " " + clean.WhyBelievable + " " + strings.Join(clean.AttackerExamples, " ")
+		// A named platform, activity, or merged name that the collected facts
+		// do not support is a false claim, not a harmless detail. Drop the
+		// narrative rather than show it next to the person's evidence.
+		if unsupportedPlatform(text, focus, factData) {
+			trace.Ungrounded++
+			trace.Dropped++
+			continue
+		}
+		if unsupportedEventClaim(text, focus, factData) {
+			trace.Ungrounded++
+			trace.Dropped++
+			continue
+		}
+		if concatenatedName(text, focus, factData) {
+			trace.Ungrounded++
+			trace.Dropped++
+			continue
+		}
 		// The story must be about this person, not a generic template. The
 		// subject may appear by full name or by a distinctive part of it.
 		if subject != "" && !mentionsSubject(clean.PersonalizedExample, subject) {
