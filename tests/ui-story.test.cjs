@@ -29,6 +29,9 @@ function setup() {
           return this.attrs[name] ?? null;
         },
         focus() {},
+        replaceChildren() {
+          this.children = [];
+        },
         reset() {},
         showModal() {
           this.open = true;
@@ -108,13 +111,28 @@ test("report renders inline and returns to source review without a new tab", () 
   assert.equal(ui.element("caseWorkbench").hidden, true);
   assert.equal(
     ui.element("reportFrame").attrs.src,
-    "/api/cases/aaaaaaaaaaaaaaaaaaaaaaaa/report",
+    "/api/cases/aaaaaaaaaaaaaaaaaaaaaaaa/report?embedded=1",
   );
   assert.equal(ui.element("openReport").textContent, "Review sources");
   for (const fn of ui.element("openReport").events.click)
     fn({ preventDefault() {} });
   assert.equal(ui.element("inlineReport").hidden, true);
   assert.equal(ui.element("caseWorkbench").hidden, false);
+  assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+});
+
+test("deeper dialog uses selected source defaults rather than the original query", () => {
+  const ui = setup();
+  ui.read(
+    `state.view = {id: "case", title: "Mira", snapshot: {search: {name: "Mira"}, candidates: [], evidence: []}, deeper_clues: {selected: {name: "Mira Anindya Putri", name_origin: "candidate", username: "mira-observed", platform: "github", company: "Orbit Labs"}}}; openDeeperSearch({candidate_id: "selected", url: "https://github.com/mira-observed", name: "Mira", claims: []});`,
+  );
+  assert.equal(ui.element("deeperName").value, "Mira Anindya Putri");
+  assert.equal(ui.element("deeperUsername").value, "github:@mira-observed");
+  assert.equal(ui.element("deeperCompany").value, "Orbit Labs");
+  assert.equal(
+    ui.element("deeperNameLabel").textContent,
+    "Name from selected profile",
+  );
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
 });
 

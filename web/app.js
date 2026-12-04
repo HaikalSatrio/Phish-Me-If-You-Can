@@ -547,7 +547,7 @@ function showInlineReport(show) {
   $("caseWorkbench").hidden = show;
   $("openReport").textContent = show ? "Review sources" : "View report";
   if (show) {
-    const path = `/api/cases/${encodeURIComponent(state.view.id)}/report`;
+    const path = `/api/cases/${encodeURIComponent(state.view.id)}/report?embedded=1`;
     $("reportFrame").setAttribute("src", path);
   }
 }
@@ -584,6 +584,8 @@ async function openCase(id) {
   state.story = { step: 0, values: [view.title, "", ""] };
   showStoryStep(false);
   document.body.classList.add("has-case");
+  $("ambientScene").setAttribute("data-step", "3");
+  emitScene("pmiyc:journey", { step: 3 });
   $("workspace").hidden = false;
   $("demoBanner").hidden = !view.demo;
   const confirmed = view.cards.find((c) => c.decision === "CONFIRM" && c.name);
@@ -1222,7 +1224,12 @@ function openDeeperSearch(card) {
   if (state.job) return;
   const session = state.view.snapshot.search || {};
   const title = state.view.title || "";
-  const subject = session.name || (/^https?:|:|@/.test(title) ? "" : title);
+  const defaults = state.view.deeper_clues?.[card.candidate_id] || {};
+  const subject = Object.hasOwn(defaults, "name")
+    ? defaults.name
+    : card.name && !card.name.startsWith("@")
+      ? card.name
+      : session.name || (/^https?:|:|@/.test(title) ? "" : title);
   const organizations = organizationClues(card, subject);
   const units = unitClues(card, subject);
   state.pending = {
@@ -1237,11 +1244,22 @@ function openDeeperSearch(card) {
     ? `${card.name} · ${host(card.url)}`
     : card.url;
   $("deeperName").value = subject;
-  $("deeperCompany").value = session.company || organizations[0] || "";
+  $("deeperNameLabel").textContent =
+    defaults.name_origin === "candidate"
+      ? "Name from selected profile"
+      : "Name clue";
+  $("deeperUsername").value = defaults.username
+    ? `${defaults.platform}:@${defaults.username}`
+    : "No profile handle found";
+  $("deeperCompany").value =
+    defaults.company || organizations[0] || session.company || "";
   $("deeperUnit").value = units[0] || "";
-  $("deeperSite").value = siteScope(card.url);
+  $("deeperSite").value = defaults.site || siteScope(card.url);
   $("deeperLocation").value =
-    session.location || snapshotCandidate(card).location || "";
+    defaults.location ||
+    snapshotCandidate(card).location ||
+    session.location ||
+    "";
   chips($("deeperSuggestions"), organizations, $("deeperCompany"));
   chips($("deeperUnitSuggestions"), units, $("deeperUnit"));
   const unsaved = changed() > 0;

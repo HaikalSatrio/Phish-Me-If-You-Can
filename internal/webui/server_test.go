@@ -359,6 +359,14 @@ func TestReportFollowsReviewBackToSearchAuthorization(t *testing.T) {
 	if !strings.Contains(w.Header().Get("Content-Disposition"), "pmiyc-report-"+reviewed+".html") {
 		t.Fatal("download should name the file")
 	}
+	w = request(s, "GET", "/api/cases/"+reviewed+"/report?embedded=1", nil, false)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `class="embedded-report"`) {
+		t.Fatal("inline report did not use the transparent workspace theme")
+	}
+	w = request(s, "GET", "/api/cases/"+reviewed+"/report?embedded=1&download=1", nil, false)
+	if strings.Contains(w.Body.String(), `class="embedded-report"`) {
+		t.Fatal("downloaded report should retain a standalone background")
+	}
 	if w = request(s, "GET", "/api/cases/demo/report", nil, false); w.Code != 200 || strings.Contains(w.Body.String(), "No authorization record") {
 		t.Fatal("the demo report should not ask for an authorization record")
 	}

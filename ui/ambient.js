@@ -71,8 +71,7 @@ function mount() {
   let focused = false;
   const destination = new Vector3();
   const desired = new Vector3();
-  const visible = () =>
-    !document.hidden && !document.body.classList.contains("has-case");
+  const visible = () => !document.hidden;
 
   function render() {
     stars.rotation.y = Math.sin(time * 0.012) * 0.018;

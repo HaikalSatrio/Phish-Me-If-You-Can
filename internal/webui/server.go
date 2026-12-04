@@ -83,7 +83,8 @@ type View struct {
 	ConfirmedGraph graph.Graph           `json:"confirmed_graph"`
 	Profile        dossier.Report        `json:"profile"`
 	// Relevance orders candidates for review; it is not an identity decision.
-	Relevance map[string]Relevance `json:"relevance"`
+	Relevance   map[string]Relevance   `json:"relevance"`
+	DeeperClues map[string]DeeperClues `json:"deeper_clues"`
 }
 
 type Audit struct {
@@ -284,7 +285,7 @@ func (s *Server) view(id string, c domain.Case) (View, error) {
 	if s.policy.Remediation != nil {
 		threshold = s.policy.Remediation.ScenarioThreshold
 	}
-	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c)}, nil
+	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c), DeeperClues: deeperClues(c)}, nil
 }
 
 func isDemo(id string, c domain.Case) bool {
@@ -377,7 +378,7 @@ func (s *Server) exportReport(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, err.Error())
 		return
 	}
-	in := report.Input{ID: id, Demo: isDemo(id, c), Case: c, Report: scored, Policy: s.policy, GeneratedAt: time.Now()}
+	in := report.Input{ID: id, Demo: isDemo(id, c), Case: c, Report: scored, Policy: s.policy, GeneratedAt: time.Now(), Embedded: r.URL.Query().Get("embedded") == "1" && r.URL.Query().Get("download") != "1"}
 	if !in.Demo {
 		in.Authorization = s.authorization(id)
 	}
@@ -766,7 +767,7 @@ func deeperInput(c domain.Case, seed domain.Candidate) (search.Input, error) {
 	}
 	in.URL = seed.ProfileURL
 	in.Site = collector.SiteScope(seed.ProfileURL)
-	if platform, handle, ok := profile.Account(seed.ProfileURL); ok {
+	if platform, handle, ok := collector.AccountRoute(seed.ProfileURL); ok {
 		if accounts, err := collector.NormalizeAccounts([]domain.AccountClue{{Platform: platform, Username: handle}}); err == nil {
 			in.Accounts = accounts
 		}
@@ -774,6 +775,15 @@ func deeperInput(c domain.Case, seed domain.Candidate) (search.Input, error) {
 	if c.Search != nil {
 		in.Name, in.Company, in.Location = c.Search.Name, c.Search.Company, c.Search.Location
 		in.Organizations = append([]string(nil), c.Search.Organizations...)
+	}
+	if name := candidateName(c, seed); name != "" {
+		in.Name = name
+	}
+	if value, err := normalizeContextClue(seed.Company); err == nil && evidence.Informative(value) {
+		in.Company = value
+	}
+	if value, err := normalizeContextClue(seed.Location); err == nil && evidence.Informative(value) {
+		in.Location = value
 	}
 	if in.Name == "" && profile.DisplayName(c.Target.Name) {
 		in.Name = c.Target.Name
