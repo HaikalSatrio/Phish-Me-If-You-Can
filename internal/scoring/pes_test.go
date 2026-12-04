@@ -215,6 +215,8 @@ func TestDerivedCluePolicyValidation(t *testing.T) {
 		"page scope":       func(d *domain.DerivedCluePolicy) { d.Scopes = []string{"page"} },
 		"unknown category": func(d *domain.DerivedCluePolicy) { d.Kinds = map[string]string{"hobby": "favourite_colour"} },
 		"empty":            func(d *domain.DerivedCluePolicy) { d.Kinds = nil },
+		"common off":       func(d *domain.DerivedCluePolicy) { d.CommonKnowledge = &domain.CommonKnowledgePolicy{} },
+		"common negative":  func(d *domain.DerivedCluePolicy) { d.CommonKnowledge = &domain.CommonKnowledgePolicy{Encyclopedia: -1, Press: 3} },
 	} {
 		d := original
 		change(&d)

@@ -323,6 +323,20 @@ type DerivedCluePolicy struct {
 	// left out never go stale, because a school or a workplace keeps
 	// classmates and colleagues who can still be impersonated.
 	StaleAfterYears map[string]int `json:"stale_after_years,omitempty"`
+	// CommonKnowledge sets aside a context clue that is already published
+	// about the subject to everyone, such as the university on a public
+	// figure's Wikipedia page: a scammer gains nothing by knowing it.
+	// Contacts are never set aside this way, because a published number
+	// still reaches the person.
+	CommonKnowledge *CommonKnowledgePolicy `json:"common_knowledge,omitempty"`
+}
+
+// CommonKnowledgePolicy says how widely a detail must be published to be
+// common knowledge: on at least Encyclopedia encyclopedia sites, or at least
+// Press news sites, that name the subject. Zero turns a test off.
+type CommonKnowledgePolicy struct {
+	Encyclopedia int `json:"encyclopedia"`
+	Press        int `json:"press"`
 }
 
 // Attributions splits a reported PES among the scored facts and, separately,
@@ -353,7 +367,8 @@ type Attribution struct {
 // HeldFact is a detail that was found but not scored, and why: not_mine, the
 // subject said it is someone else's; needs_confirmation, a contact found away
 // from the subject's own profile that they have not confirmed; stale, a dated
-// detail too old to build a believable message on.
+// detail too old to build a believable message on; common_knowledge, a detail
+// published to everyone, so knowing it gives a scammer no edge.
 type HeldFact struct {
 	CandidateID string   `json:"candidate_id"`
 	Category    string   `json:"category"`
@@ -362,6 +377,9 @@ type HeldFact struct {
 	Scope       string   `json:"scope,omitempty"`
 	EvidenceIDs []string `json:"evidence_ids"`
 	Reason      string   `json:"reason"`
+	// Outlets are the encyclopedia and news sites that published a
+	// common_knowledge detail.
+	Outlets []string `json:"outlets,omitempty"`
 }
 
 // DerivedFact is a clue that counted toward a contact or context category.
@@ -413,9 +431,13 @@ type Report struct {
 	Scenarios        []Scenario           `json:"scenarios"`
 	DerivedFacts     []DerivedFact        `json:"derived_facts,omitempty"`
 	HeldFacts        []HeldFact           `json:"held_facts,omitempty"`
-	Attributions     *Attributions        `json:"attributions,omitempty"`
-	Remediation      *Remediation         `json:"remediation,omitempty"`
-	Limitations      []string             `json:"limitations"`
+	// PublishedOn lists the encyclopedia and news sites with pages the
+	// subject confirmed are about them, when there are enough under the
+	// common-knowledge policy to put the subject in the public eye.
+	PublishedOn  []string      `json:"published_on,omitempty"`
+	Attributions *Attributions `json:"attributions,omitempty"`
+	Remediation  *Remediation  `json:"remediation,omitempty"`
+	Limitations  []string      `json:"limitations"`
 }
 
 // Remediation lists the cheapest minimal cuts: sets of fact categories whose

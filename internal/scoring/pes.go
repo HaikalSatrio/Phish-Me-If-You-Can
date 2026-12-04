@@ -68,6 +68,9 @@ func Validate(p domain.Policy) error {
 		for _, t := range append(append([]string(nil), p.ContactTypes...), p.ContextTypes...) {
 			categories[t] = true
 		}
+		if ck := d.CommonKnowledge; ck != nil && (ck.Encyclopedia < 0 || ck.Press < 0 || ck.Encyclopedia == 0 && ck.Press == 0) {
+			return fmt.Errorf("derived_clues common_knowledge needs a positive encyclopedia or press count and no negative one")
+		}
 		for kind, category := range d.Kinds {
 			if kind == "" || !categories[category] {
 				return fmt.Errorf("derived clue kind %q must map to a contact or context type", kind)
@@ -203,6 +206,7 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	r.Dimensions[Names[0]] = domain.Dimension{Value: d, EvidenceIDs: all, Explanation: "Mean discoverability annotation multiplied by evidence confidence across eligible distinct facts."}
 	r.Dimensions[Names[1]] = domain.Dimension{Value: l, EvidenceIDs: all, Explanation: "Experimental linkage proxy: mean candidate confidence multiplied by evidence confidence. Not calibrated cross-platform linkage probability."}
 	if p.DerivedClues != nil {
+		r.PublishedOn = publishedOn(c, r.IdentityStates, p.DerivedClues.CommonKnowledge)
 		addDerived(&r, c, p, byType)
 		for _, f := range r.DerivedFacts {
 			players = append(players, player{id: "clue:" + f.CandidateID + ":" + f.Kind + ":" + f.Value, candidate: f.CandidateID, category: f.Category, value: f.Value, source: "derived", evidence: f.EvidenceIDs})
@@ -298,6 +302,10 @@ func addDerived(r *domain.Report, c domain.Case, p domain.Policy, byType map[str
 		contact[t] = true
 	}
 	year := collectionYear(c)
+	published := func(string) ([]string, []string) { return nil, nil }
+	if p.DerivedClues.CommonKnowledge != nil {
+		published = publications(c)
+	}
 	for _, cl := range clues.Extract(c) {
 		category, ok := p.DerivedClues.Kinds[cl.Kind]
 		if !ok || !scopes[cl.Scope] || r.IdentityStates[cl.CandidateID] != "ACCEPTED" || !evidence.Informative(cl.Value) {
@@ -305,6 +313,12 @@ func addDerived(r *domain.Report, c domain.Case, p domain.Policy, byType map[str
 		}
 		answer := answers[domain.FactKey(category, cl.Value)]
 		reason := ""
+		var outlets []string
+		widely := false
+		if !contact[category] {
+			enc, press := published(cl.Value)
+			outlets, widely = common(p.DerivedClues.CommonKnowledge, enc, press)
+		}
 		switch {
 		case answer == "NOT_MINE":
 			reason = "not_mine"
@@ -314,6 +328,10 @@ func addDerived(r *domain.Report, c domain.Case, p domain.Policy, byType map[str
 			reason = "needs_confirmation"
 		case stale(cl.Value, year, p.DerivedClues.StaleAfterYears[category]):
 			reason = "stale"
+		case widely:
+			// Everyone can read it, so a message that mentions it sounds no
+			// more like it comes from someone close.
+			reason = "common_knowledge"
 		}
 		if reason != "" {
 			key := [3]string{cl.CandidateID, category, domain.FactKey(category, cl.Value)}
@@ -322,7 +340,7 @@ func addDerived(r *domain.Report, c domain.Case, p domain.Policy, byType map[str
 				continue
 			}
 			held[key] = len(r.HeldFacts)
-			r.HeldFacts = append(r.HeldFacts, domain.HeldFact{CandidateID: cl.CandidateID, Category: category, Value: cl.Value, Quote: cl.Quote, Scope: cl.Scope, EvidenceIDs: cl.EvidenceIDs, Reason: reason})
+			r.HeldFacts = append(r.HeldFacts, domain.HeldFact{CandidateID: cl.CandidateID, Category: category, Value: cl.Value, Quote: cl.Quote, Scope: cl.Scope, EvidenceIDs: cl.EvidenceIDs, Reason: reason, Outlets: outlets})
 			continue
 		}
 		for _, id := range cl.EvidenceIDs {

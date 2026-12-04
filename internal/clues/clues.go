@@ -259,21 +259,7 @@ type extractor struct {
 // Extract returns clues for every candidate whose text names the subject or
 // that the operator confirmed. Output order is stable for identical input.
 func Extract(c domain.Case) []Clue {
-	name := c.Target.Name
-	if c.Search != nil && c.Search.Name != "" {
-		name = c.Search.Name
-	}
-	tokens := nameTokens(collector.MatchName(name))
-	x := &extractor{tokens: map[string]bool{}, words: map[string]bool{}, need: len(tokens), index: map[string]int{}, count: map[string]int{}}
-	for _, t := range tokens {
-		x.tokens[t] = true
-	}
-	for _, w := range strings.Fields(fold(collector.MatchName(name))) {
-		x.words[w] = true
-	}
-	if x.need > 2 {
-		x.need = 2
-	}
+	x := newExtractor(c)
 	byCandidate := map[string][]domain.Evidence{}
 	for _, e := range c.Evidence {
 		if e.SupersededBy == "" && e.Status == "OBSERVED" && strings.TrimSpace(e.Value) != "" {
@@ -334,6 +320,33 @@ func Extract(c domain.Case) []Clue {
 	})
 	return x.out
 }
+
+func newExtractor(c domain.Case) *extractor {
+	name := c.Target.Name
+	if c.Search != nil && c.Search.Name != "" {
+		name = c.Search.Name
+	}
+	tokens := nameTokens(collector.MatchName(name))
+	x := &extractor{tokens: map[string]bool{}, words: map[string]bool{}, need: len(tokens), index: map[string]int{}, count: map[string]int{}}
+	for _, t := range tokens {
+		x.tokens[t] = true
+	}
+	for _, w := range strings.Fields(fold(collector.MatchName(name))) {
+		x.words[w] = true
+	}
+	if x.need > 2 {
+		x.need = 2
+	}
+	return x
+}
+
+// Mentions returns the clue reader's test for whether a text names the case's
+// subject.
+func Mentions(c domain.Case) func(string) bool { return newExtractor(c).mentions }
+
+// Fold reduces text to lowercase letters and digits separated by single
+// spaces, without accents, so that values compare as the clue reader sees them.
+func Fold(s string) string { return fold(s) }
 
 func nameTokens(name string) []string {
 	var out []string

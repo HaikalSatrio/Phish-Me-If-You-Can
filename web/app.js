@@ -210,6 +210,13 @@ function renderBriefing() {
     confirm.append(node("span", "", `${b.confirm} `), go);
   }
   confirm.hidden = !b.confirm;
+  const pub = clear($("briefPublic"));
+  if (b.public)
+    pub.append(
+      node("strong", "", "In the public eye: "),
+      node("span", "", b.public),
+    );
+  pub.hidden = !b.public;
 
   const findings = clear($("briefFindings"));
   for (const f of b.findings || []) {

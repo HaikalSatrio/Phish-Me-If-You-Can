@@ -2111,6 +2111,13 @@ dialog form > .muted {
   background: #fdf6e7;
   font-size: 0.86rem;
 }
+.brief-public {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid #4a6fa5;
+  background: #eef3fa;
+  font-size: 0.86rem;
+}
 .brief-confirm .button {
   margin-left: 4px;
   padding: 3px 10px;
@@ -2140,7 +2147,8 @@ dialog form > .muted {
   border-left: 3px solid #b7791f;
 }
 .fact-row.rejected > .brief-row-head,
-.fact-row.status-stale > .brief-row-head {
+.fact-row.status-stale > .brief-row-head,
+.fact-row.status-common_knowledge > .brief-row-head {
   opacity: 0.6;
 }
 .fact-row.rejected > .brief-row-head strong {

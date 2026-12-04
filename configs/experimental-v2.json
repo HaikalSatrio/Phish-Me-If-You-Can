@@ -41,6 +41,10 @@
     },
     "stale_after_years": {
       "public_event": 2
+    },
+    "common_knowledge": {
+      "encyclopedia": 1,
+      "press": 3
     }
   }
 }

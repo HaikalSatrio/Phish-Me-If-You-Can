@@ -121,13 +121,71 @@ func Classify(raw string) (string, bool) {
 			return "GitHub profile", true
 		}
 		return "GitHub page", false
-	default:
-		return WebPage, false
 	}
+	switch Outlet(raw) {
+	case Encyclopedia:
+		return "Encyclopedia article", false
+	case Press:
+		return "News article", false
+	}
+	return WebPage, false
 }
 
 // Profile reports whether a URL is a profile rather than content on a page.
 func Profile(raw string) bool {
 	_, profile := Classify(raw)
 	return profile
+}
+
+// Outlet kinds: pages that publish about a person to everyone. A detail they
+// carry is common knowledge, and none of them is the person's own profile,
+// even when its title starts with the person's name.
+const (
+	Encyclopedia = "encyclopedia"
+	Press        = "press"
+)
+
+var outlets = map[string]string{
+	"wikipedia.org": Encyclopedia, "wikiwand.com": Encyclopedia, "wikidata.org": Encyclopedia,
+	"britannica.com": Encyclopedia, "imdb.com": Encyclopedia, "famousbirthdays.com": Encyclopedia,
+	"fandom.com": Encyclopedia,
+
+	"kompas.com": Press, "detik.com": Press, "tribunnews.com": Press, "liputan6.com": Press,
+	"kumparan.com": Press, "cnnindonesia.com": Press, "cnbcindonesia.com": Press, "tempo.co": Press,
+	"okezone.com": Press, "sindonews.com": Press, "suara.com": Press, "idntimes.com": Press,
+	"merdeka.com": Press, "viva.co.id": Press, "antaranews.com": Press, "republika.co.id": Press,
+	"jawapos.com": Press, "kapanlagi.com": Press, "insertlive.com": Press, "grid.id": Press,
+	"bisnis.com": Press, "kontan.co.id": Press, "kompasiana.com": Press, "orami.co.id": Press, "beritasatu.com": Press, "thejakartapost.com": Press,
+	"bbc.com": Press, "bbc.co.uk": Press, "cnn.com": Press, "reuters.com": Press, "apnews.com": Press,
+	"nytimes.com": Press, "theguardian.com": Press, "forbes.com": Press, "bloomberg.com": Press,
+	"washingtonpost.com": Press, "wsj.com": Press, "people.com": Press, "variety.com": Press,
+	"billboard.com": Press, "tmz.com": Press, "techcrunch.com": Press, "businessinsider.com": Press,
+	"ft.com": Press, "scmp.com": Press, "straitstimes.com": Press, "channelnewsasia.com": Press,
+}
+
+// Outlet reports whether a URL is an encyclopedia or news page, and which.
+func Outlet(raw string) string {
+	kind, _ := OutletHost(raw)
+	return kind
+}
+
+// OutletHost is Outlet with the outlet's domain, so that two articles on one
+// site count as one place that published a detail.
+func OutletHost(raw string) (string, string) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "", ""
+	}
+	host := strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))
+	for host != "" {
+		if kind, ok := outlets[host]; ok {
+			return kind, host
+		}
+		i := strings.IndexByte(host, '.')
+		if i < 0 {
+			break
+		}
+		host = host[i+1:]
+	}
+	return "", ""
 }

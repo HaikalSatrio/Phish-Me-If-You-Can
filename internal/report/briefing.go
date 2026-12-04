@@ -37,7 +37,10 @@ type Briefing struct {
 	// Confirm asks the subject about contacts that may be someone else's;
 	// they are left out of everything above until answered.
 	Confirm string `json:"confirm,omitempty"`
-	Steps   []Step `json:"steps,omitempty"`
+	// Public explains, to someone whose details are widely published, why
+	// those details are left out and where their risk is instead.
+	Public string `json:"public,omitempty"`
+	Steps  []Step `json:"steps,omitempty"`
 	// Outcome says what the steps change, in words.
 	Outcome string `json:"outcome,omitempty"`
 }
@@ -201,7 +204,7 @@ func (b bucket) dedupe(value string) string {
 // pluralKind writes "an Instagram profile" or "2 Facebook group posts".
 func pluralKind(kind string, n int) string {
 	lower := kind
-	if strings.HasPrefix(kind, "Web page") || strings.HasPrefix(kind, "Document") {
+	if strings.HasPrefix(kind, "Web page") || strings.HasPrefix(kind, "Document") || strings.HasPrefix(kind, "News") || strings.HasPrefix(kind, "Encyclopedia") {
 		lower = strings.ToLower(kind[:1]) + kind[1:]
 	}
 	if n == 1 {
@@ -320,6 +323,16 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 		b.Confirm = fmt.Sprintf("We found %d phone numbers or emails next to your name on pages that aren't your profile. They may be someone else's, so they aren't counted until you say which are yours.", n)
 	}
 
+	widely := map[string]string{}
+	for _, h := range r.HeldFacts {
+		if h.Reason == "common_knowledge" {
+			widely[domain.FactKey(h.Category, h.Value)] = h.Value
+		}
+	}
+	if len(r.PublishedOn) > 0 || len(widely) >= publicFigureDetails {
+		b.Public = publicNote(r.PublishedOn, widely)
+	}
+
 	if r.PES == nil {
 		b.Headline = "We can't estimate your exposure yet."
 		switch {
@@ -332,6 +345,8 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			if len(open) > 0 {
 				b.Next += " The scam messages below are based only on the pages read so far."
 			}
+		case len(widely) > 0:
+			b.Next = "Everything we found about you on the pages you confirmed is already widely published, so none of it gives a scammer an edge. Confirm more of your pages if you have them, especially personal ones."
 		default:
 			b.Next = "The pages you confirmed don't show any personal details we can assess. Confirm more of your pages if you have them."
 		}
@@ -598,4 +613,33 @@ func exposedFacts(c domain.Case, r domain.Report) []domain.Attribution {
 		out = append(out, domain.Attribution{CandidateID: f.CandidateID, Category: f.Category, Value: f.Value})
 	}
 	return out
+}
+
+// publicFigureDetails is how many widely published details mark someone as
+// in the public eye, for whom the usual advice to hide details does not fit,
+// even without a confirmed encyclopedia or news page about them.
+const publicFigureDetails = 3
+
+// publicNote tells a person in the public eye that their published details
+// are left out, and that their risk lies in what is not widely known and in
+// people pretending to be them.
+func publicNote(sites []string, widely map[string]string) string {
+	values := make([]string, 0, len(widely))
+	for _, v := range widely {
+		values = append(values, v)
+	}
+	sort.Strings(values)
+	if len(values) > 2 {
+		values = values[:2]
+	}
+	var lead string
+	switch {
+	case len(sites) > 0 && len(values) > 0:
+		lead = fmt.Sprintf("You appear on %s. Details published there, such as %s, are known to everyone,", joinHuman(sites), joinHuman(values))
+	case len(sites) > 0:
+		lead = fmt.Sprintf("You appear on %s. Details published there are known to everyone,", joinHuman(sites))
+	default:
+		lead = fmt.Sprintf("%d details about you, such as %s, are already published on encyclopedia or news sites. They are known to everyone,", len(widely), joinHuman(values))
+	}
+	return lead + " so they don't make a scam message sound like it comes from someone you know, and they aren't counted here. Hiding them won't help. For someone in the public eye, the risk is in details that are not widely known, and in people pretending to be you: say publicly which accounts and numbers you really use, and that you never ask for money, codes or payment changes in a message."
 }

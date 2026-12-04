@@ -275,3 +275,41 @@ func TestReportListsDetailsTheSubjectRejected(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicFigureLearnsWhyPublishedDetailsDoNotCount(t *testing.T) {
+	c, p := demo(t, "CONFIRM")
+	r, err := scoring.Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	candidate := r.DerivedFacts[0].CandidateID
+	published := []string{"Universitas Contoh", "Rock climbing", "Jakarta Marathon"}
+	for _, v := range published[:2] {
+		r.HeldFacts = append(r.HeldFacts, domain.HeldFact{CandidateID: candidate, Category: "hobby", Value: v, Reason: "common_knowledge", Outlets: []string{"wikipedia.org", "kompas.com"}})
+	}
+	if b := Brief(c, r, 0.75); b.Public != "" {
+		t.Fatalf("two published details already call the subject a public figure: %q", b.Public)
+	}
+	r.HeldFacts = append(r.HeldFacts, domain.HeldFact{CandidateID: candidate, Category: "public_event", Value: published[2], Reason: "common_knowledge", Outlets: []string{"detik.com"}})
+	b := Brief(c, r, 0.75)
+	if !strings.HasPrefix(b.Public, "3 details about you, such as Jakarta Marathon and Rock climbing,") || !strings.Contains(b.Public, "never ask for money") {
+		t.Fatalf("public figure note: %q", b.Public)
+	}
+	r.PublishedOn = []string{"wikipedia.org", "detik.com"}
+	if b := Brief(c, r, 0.75); !strings.HasPrefix(b.Public, "You appear on wikipedia.org and detik.com. Details published there, such as Jakarta Marathon and Rock climbing,") {
+		t.Fatalf("public figure note with the sites: %q", b.Public)
+	}
+	r.HeldFacts = r.HeldFacts[:1]
+	if b := Brief(c, r, 0.75); !strings.HasPrefix(b.Public, "You appear on wikipedia.org and detik.com. Details published there, such as Universitas Contoh,") {
+		t.Fatalf("a confirmed encyclopedia page alone is enough: %q", b.Public)
+	}
+	r.HeldFacts = r.HeldFacts[:0]
+	for _, v := range published {
+		r.HeldFacts = append(r.HeldFacts, domain.HeldFact{CandidateID: candidate, Category: "hobby", Value: v, Reason: "common_knowledge", Outlets: []string{"wikipedia.org", "kompas.com"}})
+	}
+	for _, f := range ReviewFacts(c, r) {
+		if f.Value == "Rock climbing" && (f.Status != "common_knowledge" || !strings.Contains(f.Note, "wikipedia.org and kompas.com")) {
+			t.Fatalf("published detail row: %+v", f)
+		}
+	}
+}

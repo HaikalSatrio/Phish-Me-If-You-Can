@@ -3,6 +3,7 @@ package scoring
 import (
 	"testing"
 
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/clues"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 )
 
@@ -90,5 +91,90 @@ func TestOldEventsGoStaleButLastingTiesDoNot(t *testing.T) {
 		if got := stale(tc.value, tc.collected, tc.after); got != tc.want {
 			t.Errorf("stale(%q, %d, %d) = %v, want %v", tc.value, tc.collected, tc.after, got, tc.want)
 		}
+	}
+}
+
+// A public figure's school on their encyclopedia page, or a hobby in three
+// newspapers, is known to everyone: it makes no message sound like it comes
+// from someone close. Details few pages carry still count.
+func TestWidelyPublishedDetailsAreCommonKnowledge(t *testing.T) {
+	c, p := derivedFixture(t)
+	page := func(id, url, text string) {
+		cand := c.Candidates[0]
+		cand.ID, cand.ProfileURL, cand.Decision, cand.Confidence = id, url, "PENDING", 0.2
+		cand.DisplayName, cand.Label, cand.Username = "", "", ""
+		c.Candidates = append(c.Candidates, cand)
+		e := c.Evidence[0]
+		e.ID, e.CandidateID, e.Type, e.Value, e.SupersededBy = id+"-title", id, "page_title", text, ""
+		c.Evidence = append(c.Evidence, e)
+	}
+	page("wiki", "https://id.wikipedia.org/wiki/Kevin_Example", "Kevin Example adalah pemanjat. Ia lulus dari SMA Negeri 8 Jakarta.")
+	page("news-1", "https://www.kompas.com/a/1", "Kevin Example Juara Bouldering Nasional - Kompas.com")
+	page("news-2", "https://sport.detik.com/b/2", "Kevin Example, atlet bouldering asal Jakarta")
+
+	r, err := Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if held(r, "SMA Negeri 8 Jakarta") != "common_knowledge" || counted(r, "education", "SMA Negeri 8 Jakarta") {
+		t.Fatalf("a school on the encyclopedia page still counts: derived %+v held %+v", r.DerivedFacts, r.HeldFacts)
+	}
+	for _, h := range r.HeldFacts {
+		if h.Reason == "common_knowledge" && (len(h.Outlets) != 1 || h.Outlets[0] != "wikipedia.org") {
+			t.Fatalf("common knowledge without the site that published it: %+v", h)
+		}
+	}
+	// An article found about someone with the name does not make them famous;
+	// one they confirm is about them does.
+	if len(r.PublishedOn) != 0 {
+		t.Fatalf("unconfirmed pages put the subject in the public eye: %v", r.PublishedOn)
+	}
+	c.Candidates[len(c.Candidates)-3].Decision = "CONFIRM"
+	if r, err = Calculate(c, p); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.PublishedOn) != 1 || r.PublishedOn[0] != "wikipedia.org" {
+		t.Fatalf("a confirmed encyclopedia page about the subject: %v", r.PublishedOn)
+	}
+	// Two news sites are not yet everyone.
+	if !counted(r, "hobby", "Bouldering") {
+		t.Fatalf("a hobby in two articles was set aside: %+v", r.HeldFacts)
+	}
+	// A headline that starts with the name is still not the subject's own
+	// page, even when the operator confirmed the article is about them.
+	confirmed := c
+	confirmed.Candidates = append([]domain.Candidate(nil), c.Candidates...)
+	for i := range confirmed.Candidates {
+		if id := confirmed.Candidates[i].ID; id == "wiki" || id == "news-1" {
+			confirmed.Candidates[i].Decision = "CONFIRM"
+		}
+	}
+	read := 0
+	for _, cl := range clues.Extract(confirmed) {
+		if cl.CandidateID == "wiki" || cl.CandidateID == "news-1" {
+			read++
+			if cl.Scope == clues.ScopeProfile {
+				t.Fatalf("a news or encyclopedia page was read as the subject's profile: %+v", cl)
+			}
+		}
+	}
+	if read == 0 {
+		t.Fatal("nothing was read next to the name on the confirmed articles")
+	}
+
+	// A third site makes it common; an article about another Kevin does not.
+	page("news-3", "https://www.cnnindonesia.com/c/3", "Bouldering jadi olahraga favorit Mira Example")
+	if r, err = Calculate(c, p); err != nil {
+		t.Fatal(err)
+	}
+	if !counted(r, "hobby", "Bouldering") {
+		t.Fatal("an article that does not name the subject counted toward common knowledge")
+	}
+	page("news-4", "https://www.tribunnews.com/d/4", "Hobi Kevin Example: bouldering setiap akhir pekan")
+	if r, err = Calculate(c, p); err != nil {
+		t.Fatal(err)
+	}
+	if held(r, "Bouldering") != "common_knowledge" {
+		t.Fatalf("a hobby in three newspapers still counts: %+v", r.DerivedFacts)
 	}
 }

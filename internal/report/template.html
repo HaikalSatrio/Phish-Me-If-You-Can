@@ -118,6 +118,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   <p>{{.Context}}</p>
   {{if .Next}}<p class="callout"><strong>What to do next:</strong> {{.Next}}</p>{{end}}
   {{if .Confirm}}<p class="callout warn"><strong>Please check:</strong> {{.Confirm}} Answer in the local app under “Check these details”.</p>{{end}}
+  {{if .Public}}<p class="callout"><strong>In the public eye:</strong> {{.Public}}</p>{{end}}
   <p class="small muted">{{.Caveat}}</p>
 </section>
 

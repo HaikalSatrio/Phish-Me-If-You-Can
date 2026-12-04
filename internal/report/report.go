@@ -630,7 +630,7 @@ func build(in Input) view {
 	}
 	v.Brief = Brief(in.Case, r, scenarioThreshold(in))
 	for _, f := range ReviewFacts(in.Case, r) {
-		if f.Status == "needs_confirmation" || f.Status == "not_mine" || f.Status == "stale" {
+		if f.Status != "counted" && f.Status != "mine" {
 			v.Held = append(v.Held, f)
 		}
 	}
