@@ -69,3 +69,21 @@ The scene receives step numbers and focus/typing activity only, without input va
 Initial UI look: typography, spacing, restrained glass styling, dark review dialogs, and labeled clue summaries are consolidated in `web/experience.css`; `web/app.css` retains the case and evidence workspace styles. The input action is disabled until the local session is ready and a required clue is present. Optional clues remain skippable. The review shows only the fields that were provided.
 
 The glass input uses a lighter translucent surface and dark text. The custom circular clear control replaces the native search cancel icon; it clears only the current answer and does not advance the flow.
+
+## Backend flow and recovery
+
+Search requests validate authorization, account clues, company/location text, and the optional `site` hint before creating a job or calling a collector. Company/location whitespace is normalized; line breaks, control characters, and values longer than 150 bytes are rejected. The effective domain hint is validated and forwarded to the collector. `site` adds search context; it does not restrict every collection request to that domain.
+
+A search writes its audit record before collection. Its terminal status is saved separately as `<id>.job.json`, alongside the immutable result snapshot. `GET /api/jobs/{id}` can recover this status after a restart without starting collection:
+
+| Persisted state | API result after restart |
+| --- | --- |
+| Finished job with a valid snapshot | Original terminal status and snapshot ID |
+| Cancelled or failed job | Original cancellation or failure |
+| Older snapshot without job metadata | Recovered snapshot with a note that the original job status is unknown |
+| Search audit without a result | `interrupted`; start a new search explicitly |
+| Job references a missing or invalid snapshot | `error`; no usable snapshot ID is advertised |
+
+Snapshots, audit records, and job metadata are atomic individually, not a cross-file transaction. A failure to persist terminal metadata adds a job note. Graceful shutdown on Ctrl+C or SIGTERM rejects new jobs, cancels active work, waits for the workers to save their available result/status, and shuts down HTTP. A forced process kill can still leave an interrupted search.
+
+The synthetic backend integration test covers search ? pending identities/claims ? claim review ? identity confirmation ? scoring ? HTML export, with authorization carried through review parents. Accepting a claim alone does not bypass identity review. Tests do not contact the fixture URLs or perform live collection.
