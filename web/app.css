@@ -884,6 +884,43 @@ body.has-case .search-submit {
   padding: 5px 0 15px;
   line-height: 1.8;
 }
+.claim-decisions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.claim-card.rejected h4,
+.claim-card.rejected blockquote {
+  opacity: 0.6;
+}
+.claim-draft-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border: 1px solid #c9d8cc;
+  border-radius: 8px;
+  background: #f4f8f4;
+}
+.claim-draft-bar strong {
+  flex: 1;
+  font-size: 0.85rem;
+}
+.rejected-claims {
+  margin-top: 16px;
+}
+.rejected-claims > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted);
+  padding: 8px 0;
+}
 .claim-kind {
   font-size: 0.75rem;
   color: #657268;

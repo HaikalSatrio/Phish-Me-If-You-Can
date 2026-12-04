@@ -631,6 +631,42 @@
         </div>
       </form>
     </dialog>
+    <dialog id="claimDialog">
+      <form id="claimForm">
+        <div class="dialog-top">
+          <span class="eyebrow">CLAIM REVIEW</span
+          ><button
+            class="icon-button"
+            type="button"
+            data-close="claimDialog"
+            aria-label="Close"
+          >
+            ×
+          </button>
+        </div>
+        <h2>Save your claim decisions</h2>
+        <p class="muted">
+          A new snapshot will be created. Accepting a claim lets it fill the
+          profile summary; it does not verify the source or change PES.
+        </p>
+        <label
+          >Decision reason<textarea
+            id="claimReason"
+            rows="3"
+            maxlength="2000"
+            required
+            placeholder="Why does each quote support or not support the claim?"
+          ></textarea>
+        </label>
+        <div class="dialog-actions">
+          <button class="button quiet" type="button" data-close="claimDialog">
+            Back</button
+          ><button class="button primary" type="submit">
+            Save new snapshot
+          </button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="historyDialog" class="history-dialog">
       <div class="dialog-top">
         <span class="eyebrow">LOCAL WORKSPACE</span

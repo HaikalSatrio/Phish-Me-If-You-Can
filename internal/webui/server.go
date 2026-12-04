@@ -24,6 +24,7 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/dossier"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/enrich"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/evidence"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/graph"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
@@ -168,6 +169,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/cases/{id}/download", s.download)
 	mux.HandleFunc("GET /api/cases/{id}/report", s.exportReport)
 	mux.HandleFunc("POST /api/cases/{id}/review", s.review)
+	mux.HandleFunc("POST /api/cases/{id}/relations", s.reviewRelations)
 	mux.HandleFunc("POST /api/cases/{id}/deepen", s.deepen)
 	mux.HandleFunc("POST /api/import", s.importCase)
 	mux.HandleFunc("POST /api/search", s.startSearch)
@@ -447,6 +449,44 @@ func (s *Server) review(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err = s.save(id, c, Audit{Action: "review", At: time.Now().UTC().Format(time.RFC3339), Parent: r.PathValue("id")}); err != nil {
+		problem(w, 500, err.Error())
+		return
+	}
+	v, err := s.view(id, c)
+	if err != nil {
+		problem(w, 422, err.Error())
+		return
+	}
+	reply(w, 201, v)
+}
+
+// reviewRelations saves operator decisions on extracted claims as a new
+// snapshot. Like identity review, the parent snapshot is never modified.
+func (s *Server) reviewRelations(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Decisions []enrich.RelationChoice `json:"decisions"`
+		Reason    string                  `json:"reason"`
+	}
+	if err := decode(w, r, &input, 1<<20); err != nil {
+		problem(w, 400, err.Error())
+		return
+	}
+	c, err := s.read(r.PathValue("id"))
+	if err != nil {
+		problem(w, 404, "Snapshot not found.")
+		return
+	}
+	c, changed, err := enrich.ReviewRelations(c, input.Decisions, input.Reason, time.Now())
+	if err != nil {
+		problem(w, 422, err.Error())
+		return
+	}
+	id, err := randomID(12)
+	if err != nil {
+		problem(w, 500, "Could not create a snapshot ID.")
+		return
+	}
+	if err = s.save(id, c, Audit{Action: "review-relations", At: time.Now().UTC().Format(time.RFC3339), Parent: r.PathValue("id"), Rules: fmt.Sprintf("%d claim decisions changed", changed)}); err != nil {
 		problem(w, 500, err.Error())
 		return
 	}

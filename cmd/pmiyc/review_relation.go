@@ -8,7 +8,6 @@ import (
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/enrich"
-	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/evidence"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/storage"
 )
 
@@ -32,22 +31,7 @@ func runReviewRelation(args []string) error {
 	if err := storage.Read(*input, &c); err != nil {
 		return err
 	}
-	c, err := evidence.Normalize(c)
-	if err != nil {
-		return err
-	}
-	found := false
-	for i := range c.Relations {
-		if c.Relations[i].ID == *id {
-			c.Relations[i].Reviews = append(c.Relations[i].Reviews, domain.RelationReview{Decision: *decision, At: time.Now().UTC().Format(time.RFC3339), Reason: strings.TrimSpace(*reason)})
-			found = true
-		}
-	}
-	if !found {
-		return fmt.Errorf("relationship not found: %s", *id)
-	}
-	enrich.Reproject(&c)
-	c, err = evidence.Normalize(c)
+	c, _, err := enrich.ReviewRelations(c, []enrich.RelationChoice{{RelationID: *id, Decision: *decision}}, *reason, time.Now())
 	if err != nil {
 		return err
 	}

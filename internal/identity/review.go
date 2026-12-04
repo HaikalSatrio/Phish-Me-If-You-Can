@@ -38,7 +38,10 @@ type ReviewCard struct {
 	URL            string              `json:"url"`
 	Decision       string              `json:"decision"`
 	Claims         []ClaimCard         `json:"claims"`
-	Contradictions []string            `json:"contradictions,omitempty"`
+	// RejectedClaims are claims an operator rejected. They stay out of Claims
+	// and summaries but remain listed so the decision can be reviewed again.
+	RejectedClaims []ClaimCard `json:"rejected_claims,omitempty"`
+	Contradictions []string    `json:"contradictions,omitempty"`
 }
 
 type LinkCard struct {
@@ -114,10 +117,15 @@ func Cards(c domain.Case) []ReviewCard {
 			}
 		}
 		for _, r := range c.Relations {
-			if r.CandidateID != p.ID || domain.RelationDecision(r) == "REJECT" {
+			if r.CandidateID != p.ID {
 				continue
 			}
-			card.Claims = append(card.Claims, ClaimCard{RelationID: r.ID, Kind: r.Kind, Role: r.Role, Organization: r.Organization, Temporal: r.Temporal, Review: domain.RelationDecision(r), Quote: r.Quote, EvidenceID: r.EvidenceID, Sources: evidence[r.EvidenceID].Sources, SubjectQuote: r.SubjectQuote, SubjectEvidenceID: r.SubjectEvidenceID, SubjectSources: evidence[r.SubjectEvidenceID].Sources})
+			claim := ClaimCard{RelationID: r.ID, Kind: r.Kind, Role: r.Role, Organization: r.Organization, Temporal: r.Temporal, Review: domain.RelationDecision(r), Quote: r.Quote, EvidenceID: r.EvidenceID, Sources: evidence[r.EvidenceID].Sources, SubjectQuote: r.SubjectQuote, SubjectEvidenceID: r.SubjectEvidenceID, SubjectSources: evidence[r.SubjectEvidenceID].Sources}
+			if claim.Review == "REJECT" {
+				card.RejectedClaims = append(card.RejectedClaims, claim)
+				continue
+			}
+			card.Claims = append(card.Claims, claim)
 		}
 		cards = append(cards, card)
 	}

@@ -8,6 +8,8 @@ const state = {
   detail: "sources",
   draft: new Map(),
   original: new Map(),
+  // Unsaved claim decisions: relation ID -> ACCEPT, REJECT or PENDING.
+  claimDraft: new Map(),
   job: null,
   timer: null,
   pending: null,
@@ -21,6 +23,11 @@ const decisions = {
   CONFIRM: "Confirmed",
   REJECT: "Rejected",
   UNSURE: "Unsure",
+};
+const claimDecisions = {
+  PENDING: "Not reviewed",
+  ACCEPT: "Accepted",
+  REJECT: "Rejected",
 };
 const platforms = {
   instagram: "Instagram",
@@ -411,10 +418,11 @@ function collectInput() {
 
 async function openCase(id) {
   if (
-    changed() &&
+    (changed() || state.claimDraft.size) &&
     !window.confirm("You have unsaved decisions. Discard this draft?")
   )
     return;
+  state.claimDraft = new Map();
   const view = await api(`/api/cases/${encodeURIComponent(id)}`);
   state.view = view;
   state.freshFacts = new Set();
@@ -605,6 +613,112 @@ function sourceMeta(container, sources) {
     }
   }
 }
+// One extracted claim with its quote, sources and review buttons. Decisions
+// stay a draft until saved with a reason, like identity decisions.
+function claimRow(claim) {
+  const draft = state.claimDraft.get(claim.relation_id);
+  const decision = draft || claim.review;
+  const row = node(
+    "section",
+    "source-card claim-card" + (decision === "REJECT" ? " rejected" : ""),
+  );
+  row.dataset.relation = claim.relation_id;
+  row.append(
+    node("p", "claim-kind", claim.kind),
+    node(
+      "h4",
+      "",
+      [claim.role, claim.organization].filter(Boolean).join(" · ") ||
+        "Source claim",
+    ),
+    node(
+      "p",
+      "source-meta",
+      `${claim.temporal} · ${claimDecisions[decision] || decision}${draft ? " (draft)" : ""}`,
+    ),
+    node("blockquote", "", claim.quote),
+  );
+  if (claim.subject_quote)
+    row.append(node("p", "source-meta", `Name in source: “${claim.subject_quote}”`));
+  sourceMeta(row, claim.sources);
+  const choices = node("div", "claim-decisions");
+  choices.setAttribute("aria-label", "Claim decision");
+  for (const [value, label] of [
+    ["ACCEPT", "Quote supports it"],
+    ["REJECT", "Not supported"],
+    ["PENDING", "Not reviewed"],
+  ]) {
+    const button = node(
+      "button",
+      "decision-button" + (decision === value ? " chosen" : ""),
+      label,
+    );
+    button.type = "button";
+    button.dataset.decision = value;
+    button.setAttribute("aria-pressed", String(decision === value));
+    button.addEventListener("click", () => {
+      if (value === claim.review) state.claimDraft.delete(claim.relation_id);
+      else state.claimDraft.set(claim.relation_id, value);
+      renderDetail();
+    });
+    choices.append(button);
+  }
+  row.append(choices);
+  return row;
+}
+function renderClaims(content, card) {
+  const rejected = card.rejected_claims || [];
+  if (!card.claims?.length && !rejected.length) {
+    content.append(
+      node(
+        "p",
+        "empty-detail",
+        "No employment or education claims were extracted from this source.",
+      ),
+    );
+    return;
+  }
+  content.append(
+    node(
+      "p",
+      "source-note",
+      "These claims reflect source statements. Check that each quote supports the role, organization and period. Accepted claims fill the profile summary; they are not verified facts and do not change PES.",
+    ),
+  );
+  const pending = state.claimDraft.size;
+  if (pending) {
+    const bar = node("div", "claim-draft-bar");
+    const save = node("button", "button primary", "Save claim review");
+    save.type = "button";
+    save.id = "saveClaims";
+    save.addEventListener("click", () => {
+      $("claimForm").reset();
+      $("claimDialog").showModal();
+    });
+    const discard = node("button", "text-button", "Discard");
+    discard.type = "button";
+    discard.addEventListener("click", () => {
+      state.claimDraft.clear();
+      renderDetail();
+    });
+    bar.append(
+      node("strong", "", `${plural(pending, "claim decision")} ready to save`),
+      discard,
+      save,
+    );
+    content.append(bar);
+  }
+  for (const claim of card.claims || []) content.append(claimRow(claim));
+  if (rejected.length) {
+    const details = node("details", "rejected-claims");
+    details.open = rejected.some((c) => state.claimDraft.has(c.relation_id));
+    details.append(
+      node("summary", "", `Rejected claims (${rejected.length})`),
+      ...rejected.map(claimRow),
+    );
+    content.append(details);
+  }
+}
 function renderDetail() {
   const content = clear($("evidenceContent"));
   const card = state.view?.cards.find((c) => c.candidate_id === state.selected);
@@ -624,39 +738,7 @@ function renderDetail() {
     return;
   }
   if (state.detail === "claims") {
-    if (!card.claims?.length) {
-      content.append(
-        node(
-          "p",
-          "empty-detail",
-          "No employment or education claims were extracted from this source.",
-        ),
-      );
-      return;
-    }
-    content.append(
-      node(
-        "p",
-        "source-note",
-        "These claims reflect source statements. Review their context and time period.",
-      ),
-    );
-    for (const claim of card.claims) {
-      const row = node("section", "source-card");
-      row.append(
-        node("p", "claim-kind", claim.kind),
-        node(
-          "h4",
-          "",
-          [claim.role, claim.organization].filter(Boolean).join(" · ") ||
-            "Source claim",
-        ),
-        node("p", "source-meta", `${claim.temporal} · ${claim.review}`),
-        node("blockquote", "", claim.quote),
-      );
-      sourceMeta(row, claim.sources);
-      content.append(row);
-    }
+    renderClaims(content, card);
     return;
   }
   if (state.detail === "trail") {
@@ -1083,7 +1165,7 @@ function renderQuestion() {
     ],
     RELATION_REVIEW: [
       "Claims need review",
-      "Review each claim quotation and time period before using it.",
+      "Open the Claims tab and accept or reject each quotation and time period.",
     ],
   };
   const [title, text] = labels[question.code] || ["Follow-up", question.prompt];
@@ -2020,6 +2102,40 @@ $("reviewForm").addEventListener("submit", async (event) => {
       after.accounts
         ? `Review saved. The map shows ${plural(after.accounts, "confirmed account")} and ${plural(after.facts.length, "fact")}${state.freshFacts.size ? `, ${state.freshFacts.size} new` : ""}.`
         : "Review saved. No account is confirmed yet, so the map shows all candidates.",
+    );
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+$("claimForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    const selected = state.selected;
+    const count = state.claimDraft.size;
+    const view = await api(`/api/cases/${state.view.id}/relations`, {
+      method: "POST",
+      body: JSON.stringify({
+        decisions: [...state.claimDraft].map(([relation_id, decision]) => ({
+          relation_id,
+          decision,
+        })),
+        reason: $("claimReason").value.trim(),
+      }),
+    });
+    $("claimDialog").close();
+    state.claimDraft.clear();
+    await openCase(view.id);
+    if (view.cards.some((c) => c.candidate_id === selected)) {
+      state.selected = selected;
+      renderCandidates();
+      renderDetail();
+    }
+    toast(
+      `Claim review saved as a new snapshot (${plural(count, "claim")} updated).`,
     );
   } catch (e) {
     toast(e.message, true);
