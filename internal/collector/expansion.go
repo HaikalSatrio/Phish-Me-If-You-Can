@@ -4,6 +4,10 @@ import "strings"
 
 const maxSearchPhrases = 4
 
+func shortContextName(q Query) bool {
+	return q.Username == "" && q.Email == "" && len(strings.Fields(MatchName(q.Name))) == 1 && (strings.TrimSpace(q.Company) != "" || len(q.Organizations) > 0 || ValidSite(q.Site))
+}
+
 func sanitizeTerm(s string) string {
 	return strings.TrimSpace(strings.NewReplacer(`"`, " ", "\r", " ", "\n", " ", "\\", " ").Replace(s))
 }
@@ -26,8 +30,6 @@ func MatchName(name string) string {
 	return parts[0]
 }
 
-// searchPhrases keeps the primary identity clue first. Optional hints only
-// narrow later variants so a hint can never suppress the discovery query.
 func searchPhrases(q Query) []string {
 	name := sanitizeTerm(q.Name)
 	username := strings.TrimPrefix(sanitizeTerm(q.Username), "@")
@@ -54,9 +56,8 @@ func searchPhrases(q Query) []string {
 	if ValidSite(q.Site) {
 		site = strings.ToLower(q.Site)
 	}
-	if q.Focused && (company != "" || site != "" || len(q.Organizations) > 0) {
-		// The chosen person's context comes first; the bare name was already
-		// searched and mostly returns people with the same name.
+	contextFirst := shortContextName(q)
+	if (q.Focused || contextFirst) && (company != "" || site != "" || len(q.Organizations) > 0 || location != "") {
 		if primary == name && q.Email == "" {
 			// "Mira Mira" is how a one-word name is often recorded; pages
 			// about the person usually just say "Mira".
@@ -74,6 +75,12 @@ func searchPhrases(q Query) []string {
 		}
 		if location != "" {
 			phrases = append(phrases, base+" "+quoteTerm(location))
+		}
+		if contextFirst && !q.Focused {
+			if len(phrases) >= maxSearchPhrases {
+				phrases = phrases[:maxSearchPhrases-1]
+			}
+			phrases = append(phrases, base)
 		}
 		if len(phrases) > maxSearchPhrases {
 			phrases = phrases[:maxSearchPhrases]

@@ -87,3 +87,11 @@ A search writes its audit record before collection. Its terminal status is saved
 Snapshots, audit records, and job metadata are atomic individually, not a cross-file transaction. A failure to persist terminal metadata adds a job note. Graceful shutdown on Ctrl+C or SIGTERM rejects new jobs, cancels active work, waits for the workers to save their available result/status, and shuts down HTTP. A forced process kill can still leave an interrupted search.
 
 The synthetic backend integration test covers search ? pending identities/claims ? claim review ? identity confirmation ? scoring ? HTML export, with authorization carried through review parents. Accepting a claim alone does not bypass identity review. Tests do not contact the fixture URLs or perform live collection.
+
+## Context-first matching and inline results
+
+A one-word name with a company, organization, or domain clue now searches that context before the bare-name fallback. DuckDuckGo and Bing use the same first phrase as SearXNG. The exact-title Wikipedia fallback and broad biography expansion are skipped for these ambiguous contextual searches. Dictionary/name-meaning results are filtered from this candidate flow; multiword identity queries retain their existing fallback behavior.
+
+When a supported individual profile title expands the given name and the collected source repeats the affiliation, the candidate may be ranked likely for review. It stays PENDING: neither the supplied institution nor a first-name match confirms account ownership. The full name must come from source evidence; it is not completed from an expected answer or user history. These changes improve query selection and review ordering, not guaranteed live recall.
+
+Reports now render in the existing workspace after a saved identity confirmation. View report / Review sources switches between the report and evidence without opening another tab. The report iframe has a fixed same-origin case endpoint and is sandboxed without script permissions. Report CSP permits embedding only by the same origin; third-party frames and scripts remain blocked. A saved confirmed profile name personalizes the case heading, while unconfirmed searches display the original name and affiliation clue.

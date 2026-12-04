@@ -208,7 +208,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 		d.followResearchLinks(ctx, q, &r, attempted, seen, 2)
 	}
 	research := q.Budget >= 8 && (len(q.Accounts) > 0 || q.URL != "" || q.Username != "")
-	biography := q.Budget >= 8 && q.Limit >= 3 && q.Platform == "" && strings.TrimSpace(q.Name) != "" && !q.Focused
+	biography := q.Budget >= 8 && q.Limit >= 3 && q.Platform == "" && strings.TrimSpace(q.Name) != "" && !q.Focused && !shortContextName(q)
 	if research && strings.TrimSpace(q.Name) == "" {
 		d.followResearchLinks(ctx, q, &r, attempted, seen, 3)
 	}

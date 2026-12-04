@@ -177,12 +177,12 @@ func TestSearXNGHintPhraseRunsAfterBroadPhraseFillsCandidateCap(t *testing.T) {
 		queries = append(queries, query)
 		w.Header().Set("Content-Type", "application/json")
 		if strings.Contains(query, "Example Corp") {
-			fmt.Fprintf(w, `{"results":[{"url":%q,"title":"Anton Test - Security Student at Example Corp","content":"Security"}],"unresponsive_engines":[]}`, target)
+			fmt.Fprintf(w, `{"results":[{"url":%q,"title":"Anton Test Test - Security Student at Example Corp","content":"Security"}],"unresponsive_engines":[]}`, target)
 			return
 		}
 		results := make([]string, 0, 8)
 		for i := 0; i < 8; i++ {
-			results = append(results, fmt.Sprintf(`{"url":"https://example.org/anton-%d","title":"Anton Person %d","content":"Public profile"}`, i, i))
+			results = append(results, fmt.Sprintf(`{"url":"https://example.org/anton-%d","title":"Anton Test Person %d","content":"Public profile"}`, i, i))
 		}
 		fmt.Fprintf(w, `{"results":[%s],"unresponsive_engines":[]}`, strings.Join(results, ","))
 	}))
@@ -191,7 +191,7 @@ func TestSearXNGHintPhraseRunsAfterBroadPhraseFillsCandidateCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := c.Collect(context.Background(), Query{Name: "Anton", Company: "Example Corp", Budget: 2, Limit: 4})
+	r := c.Collect(context.Background(), Query{Name: "Anton Test", Company: "Example Corp", Budget: 2, Limit: 4})
 	if len(queries) != 2 || !strings.Contains(queries[1], "Example Corp") {
 		t.Fatalf("company phrase was not requested after a full primary phrase: %q", queries)
 	}
@@ -208,7 +208,7 @@ func TestSearXNGHintPhraseRunsAfterUpstreamFailure(t *testing.T) {
 		queries = append(queries, query)
 		w.Header().Set("Content-Type", "application/json")
 		if strings.Contains(query, "Orbit") {
-			fmt.Fprintf(w, `{"results":[{"url":%q,"title":"Mira - Orbit University","content":"Lecturer"}],"unresponsive_engines":[]}`, target)
+			fmt.Fprintf(w, `{"results":[{"url":%q,"title":"Mira Example - Orbit University","content":"Lecturer"}],"unresponsive_engines":[]}`, target)
 			return
 		}
 		w.Write([]byte(`{"results":[],"unresponsive_engines":[["brave","Suspended: too many requests"],["google cse","timeout"]]}`))
@@ -218,7 +218,7 @@ func TestSearXNGHintPhraseRunsAfterUpstreamFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := c.Collect(context.Background(), Query{Name: "Mira", Company: "Orbit", Budget: 2, Limit: 4})
+	r := c.Collect(context.Background(), Query{Name: "Mira Example", Company: "Orbit", Budget: 2, Limit: 4})
 	if len(queries) != 2 || !strings.Contains(queries[1], "Orbit") {
 		t.Fatalf("company phrase was not requested after an upstream failure: %q", queries)
 	}

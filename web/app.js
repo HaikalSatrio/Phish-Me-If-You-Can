@@ -171,7 +171,9 @@ function renderPES() {
   // appear in it.
   const report = $("openReport");
   report.setAttribute("aria-disabled", String(changed() > 0));
-  report.title = changed() ? "Save the review first; the report reads the saved snapshot" : "Printable report of the saved snapshot";
+  report.title = changed()
+    ? "Save the review first; the report reads the saved snapshot"
+    : "View the saved report in this workspace";
   renderBriefing();
   renderPESBreakdown();
   renderScenarios();
@@ -183,9 +185,11 @@ function renderBriefing() {
   const b = state.view?.briefing;
   const hide = !b?.headline || changed() > 0;
   $("briefing").hidden = hide;
-  $("technicalDetails").hidden = !state.view?.report?.attributions || changed() > 0;
+  $("technicalDetails").hidden =
+    !state.view?.report?.attributions || changed() > 0;
   if (hide) return;
-  $("briefVerdict").className = `brief-verdict${b.scored ? ` level-${b.level_key}` : ""}`;
+  $("briefVerdict").className =
+    `brief-verdict${b.scored ? ` level-${b.level_key}` : ""}`;
   const level = clear($("briefLevel"));
   if (b.scored)
     level.append(
@@ -203,8 +207,16 @@ function renderBriefing() {
   for (const f of b.findings || []) {
     const li = node("li");
     const head = node("div", "brief-row-head");
-    head.append(node("strong", "", f.title), node("span", `badge impact-${f.impact_key}`, `${f.impact} effect`));
-    li.append(head, node("p", "brief-values", f.values), node("p", "", f.why), node("small", "muted", f.where));
+    head.append(
+      node("strong", "", f.title),
+      node("span", `badge impact-${f.impact_key}`, `${f.impact} effect`),
+    );
+    li.append(
+      head,
+      node("p", "brief-values", f.values),
+      node("p", "", f.why),
+      node("small", "muted", f.where),
+    );
     findings.append(li);
   }
   $("briefFindingsBlock").hidden = !findings.children.length;
@@ -213,8 +225,15 @@ function renderBriefing() {
   for (const m of b.messages || []) {
     const li = node("li", m.possible ? "possible" : "");
     const head = node("div", "brief-row-head");
-    head.append(node("strong", "", m.title), node("span", "brief-status", m.status));
-    li.append(head, node("small", "muted", m.description), node("p", "", m.why));
+    head.append(
+      node("strong", "", m.title),
+      node("span", "brief-status", m.status),
+    );
+    li.append(
+      head,
+      node("small", "muted", m.description),
+      node("p", "", m.why),
+    );
     messages.append(li);
   }
   $("briefMessagesBlock").hidden = !messages.children.length;
@@ -229,7 +248,10 @@ function renderBriefing() {
       const places = node("ul", "brief-places");
       for (const p of s.places) {
         const item = node("li");
-        item.append(p.url ? safeLink(p.url, p.name) : node("span", "", p.name), node("small", "muted", ` · ${p.kind}`));
+        item.append(
+          p.url ? safeLink(p.url, p.name) : node("span", "", p.name),
+          node("small", "muted", ` · ${p.kind}`),
+        );
         places.append(item);
       }
       li.append(places);
@@ -259,15 +281,23 @@ function renderPESBreakdown() {
     for (const item of items.slice(0, PES_ROWS)) {
       const row = node("li", item.shapley < 0 ? "negative" : "");
       const text = node("div", "pes-row-text");
-      text.append(node("strong", "", label(item)), node("small", "muted", detail(item)));
+      text.append(
+        node("strong", "", label(item)),
+        node("small", "muted", detail(item)),
+      );
       const bar = node("span", "pes-bar");
-      bar.style.setProperty("--share", `${(Math.abs(item.shapley) / largest) * 100}%`);
+      bar.style.setProperty(
+        "--share",
+        `${(Math.abs(item.shapley) / largest) * 100}%`,
+      );
       row.append(text, bar, node("span", "pes-points", points(item.shapley)));
       row.title = `Contribution ${item.shapley} score points · evidence ${item.evidence_ids.join(", ")}`;
       list.append(row);
     }
     if (items.length > PES_ROWS)
-      list.append(node("li", "pes-more muted", `+${items.length - PES_ROWS} more`));
+      list.append(
+        node("li", "pes-more muted", `+${items.length - PES_ROWS} more`),
+      );
   };
   fill(
     $("pesFacts"),
@@ -276,7 +306,12 @@ function renderPESBreakdown() {
     (f) =>
       `${GRAPH_TYPES[f.category] || f.category} · ${f.source === "derived" ? "clue" : "observed"} · ${accountName(f.candidate_id)}`,
   );
-  fill($("pesAccounts"), a.accounts, (x) => accountName(x.id), (x) => `${x.evidence_ids.length} evidence items`);
+  fill(
+    $("pesAccounts"),
+    a.accounts,
+    (x) => accountName(x.id),
+    (x) => `${x.evidence_ids.length} evidence items`,
+  );
   const total = `Total exposure score ${Number(state.view.report.pes).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   $("pesMethod").textContent =
     a.method === "exact"
@@ -291,9 +326,11 @@ const SCENARIO_NAMES = {
   campus_request: "Campus request",
 };
 const SCENARIO_HINTS = {
-  work_related_request: "A message that poses as a colleague, client or employer.",
+  work_related_request:
+    "A message that poses as a colleague, client or employer.",
   community_event: "An invitation tied to a hobby, community or event.",
-  campus_request: "A message that poses as the campus, a lecturer or classmates.",
+  campus_request:
+    "A message that poses as the campus, a lecturer or classmates.",
 };
 const scenarioName = (id) => SCENARIO_NAMES[id] || id.replaceAll("_", " ");
 // Scenario mapping: each pretext class needs a set of fact categories; the
@@ -305,9 +342,12 @@ function renderScenarios() {
   $("scenarios").hidden = !list.length || !accepted || changed() > 0;
   if ($("scenarios").hidden) return;
   const threshold = r.remediation?.scenario_threshold ?? 0.5;
-  const ordered = [...list].sort((a, b) => b.support - a.support || a.id.localeCompare(b.id));
+  const ordered = [...list].sort(
+    (a, b) => b.support - a.support || a.id.localeCompare(b.id),
+  );
   const open = ordered.filter((s) => s.support >= threshold).length;
-  $("scenariosNote").textContent = `${open} of ${list.length} open · attack stories are generated only for open themes · open means ${Math.round(threshold * 100)}% or more of the prerequisites are public`;
+  $("scenariosNote").textContent =
+    `${open} of ${list.length} open · attack stories are generated only for open themes · open means ${Math.round(threshold * 100)}% or more of the prerequisites are public`;
   const target = $("scenarioList");
   clear(target);
   for (const s of ordered) {
@@ -316,11 +356,19 @@ function renderScenarios() {
     const head = node("div", "scenario-head");
     head.append(
       node("strong", "", scenarioName(s.id)),
-      node("span", "scenario-state", `${isOpen ? "Open" : "Closed"} · ${Math.round(s.support * 100)}%`),
+      node(
+        "span",
+        "scenario-state",
+        `${isOpen ? "Open" : "Closed"} · ${Math.round(s.support * 100)}%`,
+      ),
     );
     const needs = node("ul", "scenario-needs");
     for (const c of s.met || []) {
-      const chip = node("li", "met", `✓ ${GRAPH_TYPES[c] || c.replaceAll("_", " ")}`);
+      const chip = node(
+        "li",
+        "met",
+        `✓ ${GRAPH_TYPES[c] || c.replaceAll("_", " ")}`,
+      );
       chip.title = "Public in the confirmed accounts";
       needs.append(chip);
     }
@@ -342,7 +390,9 @@ function renderScenarios() {
       const key = `${f.category}|${value.toLowerCase()}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      hooks.push(`${value} (${GRAPH_TYPES[f.category] || f.category.replaceAll("_", " ")})`);
+      hooks.push(
+        `${value} (${GRAPH_TYPES[f.category] || f.category.replaceAll("_", " ")})`,
+      );
       if (hooks.length === 6) break;
     }
     if (hooks.length) {
@@ -363,7 +413,9 @@ function renderScenarios() {
         ),
       );
     }
-    li.title = s.evidence_ids.length ? `Evidence: ${s.evidence_ids.join(", ")}` : "No supporting evidence";
+    li.title = s.evidence_ids.length
+      ? `Evidence: ${s.evidence_ids.join(", ")}`
+      : "No supporting evidence";
     target.append(li);
   }
 }
@@ -373,10 +425,16 @@ function renderRemediation() {
   if (!m) return;
   const scenario = scenarioName;
   const category = (c) => GRAPH_TYPES[c] || c.replaceAll("_", " ");
-  const score = (v) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+  const score = (v) =>
+    Number(v).toLocaleString("en-US", {
+      maximumFractionDigits: 1,
+      minimumFractionDigits: 1,
+    });
   const threshold = `${Math.round(m.scenario_threshold * 100)}%`;
   $("remediationMethod").textContent =
-    m.method === "exact" ? "Cheapest combinations found" : "Too many categories to calculate exactly";
+    m.method === "exact"
+      ? "Cheapest combinations found"
+      : "Too many categories to calculate exactly";
   $("remediationOpen").textContent = m.open_scenarios.length
     ? `Open at ${threshold} or more of their prerequisites: ${m.open_scenarios.map(scenario).join(", ")}.`
     : `No scenario reaches ${threshold} of its prerequisites; nothing needs hiding under this policy.`;
@@ -387,14 +445,19 @@ function renderRemediation() {
     const head = node("div", "remediation-head");
     head.append(
       node("strong", "", `Hide ${o.categories.map(category).join(" + ")}`),
-      node("span", "remediation-score", `PES ${score(m.pes_before)} → ${score(o.pes_after)}`),
+      node(
+        "span",
+        "remediation-score",
+        `PES ${score(m.pes_before)} → ${score(o.pes_after)}`,
+      ),
     );
     // The same value on several pages is hidden on each of them; list it
     // once with the places it appears.
     const groups = new Map();
     for (const a of o.actions) {
       const key = `${a.category}|${a.value.toLowerCase()}`;
-      if (!groups.has(key)) groups.set(key, { value: a.value, category: a.category, places: [] });
+      if (!groups.has(key))
+        groups.set(key, { value: a.value, category: a.category, places: [] });
       groups.get(key).places.push(a);
     }
     const facts = node("ul", "remediation-facts");
@@ -403,10 +466,17 @@ function renderRemediation() {
       const where = g.places.map((p) => accountName(p.candidate_id)).join("; ");
       li.append(
         node("span", "", g.value),
-        node("small", "muted", ` · ${g.places.length > 1 ? `${g.places.length} places: ` : ""}${where}`),
+        node(
+          "small",
+          "muted",
+          ` · ${g.places.length > 1 ? `${g.places.length} places: ` : ""}${where}`,
+        ),
       );
       li.title = g.places
-        .map((p) => `${category(p.category)} · ${p.source === "derived" ? "clue" : "observed"} · cost ${p.cost} · evidence ${p.evidence_ids.join(", ")}`)
+        .map(
+          (p) =>
+            `${category(p.category)} · ${p.source === "derived" ? "clue" : "observed"} · cost ${p.cost} · evidence ${p.evidence_ids.join(", ")}`,
+        )
         .join(" | ");
       facts.append(li);
     }
@@ -416,7 +486,11 @@ function renderRemediation() {
     row.append(
       head,
       facts,
-      node("small", "muted", `${groups.size} facts in ${o.actions.length} places · cost ${score(o.cost)} · after: ${after}`),
+      node(
+        "small",
+        "muted",
+        `${groups.size} facts in ${o.actions.length} places · cost ${score(o.cost)} · after: ${after}`,
+      ),
     );
     list.append(row);
   });
@@ -463,6 +537,25 @@ function collectInput() {
   };
 }
 
+function showInlineReport(show) {
+  if (!state.view) return;
+  if (show && changed()) {
+    toast("Save your review before viewing the report.");
+    return;
+  }
+  $("inlineReport").hidden = !show;
+  $("caseWorkbench").hidden = show;
+  $("openReport").textContent = show ? "Review sources" : "View report";
+  if (show) {
+    const path = `/api/cases/${encodeURIComponent(state.view.id)}/report`;
+    $("reportFrame").setAttribute("src", path);
+  }
+}
+$("openReport").addEventListener("click", (event) => {
+  event.preventDefault();
+  showInlineReport($("inlineReport").hidden);
+});
+
 async function openCase(id) {
   if (
     (changed() || state.claimDraft.size) &&
@@ -480,18 +573,38 @@ async function openCase(id) {
   state.draft = new Map(view.cards.map((c) => [c.candidate_id, c.decision]));
   state.original = new Map(state.draft);
   state.selected =
-    (view.cards.find((c) => c.linked_from) || view.cards[0] || {})
-      .candidate_id || "";
+    (
+      view.cards.find((c) => c.decision === "CONFIRM") ||
+      view.cards.find(
+        (c) => view.relevance?.[c.candidate_id]?.level === "likely",
+      ) ||
+      view.cards[0] ||
+      {}
+    ).candidate_id || "";
   state.story = { step: 0, values: [view.title, "", ""] };
   showStoryStep(false);
   document.body.classList.add("has-case");
   $("workspace").hidden = false;
   $("demoBanner").hidden = !view.demo;
-  $("caseTitle").textContent = view.title;
+  const confirmed = view.cards.find((c) => c.decision === "CONFIRM" && c.name);
+  const clue =
+    view.snapshot.search?.company || view.snapshot.search?.organizations?.[0];
+  $("caseTitle").textContent =
+    confirmed?.name || [view.title, clue].filter(Boolean).join(" / ");
   const snapshot = view.snapshot;
   const session = snapshot.search;
   $("caseSubtitle").textContent =
     `${view.demo ? "Synthetic review data" : session ? "Public source collection results" : "Imported snapshot"}${session?.updated_at ? " · " + readableDate(session.updated_at) : ""}`;
+  if (
+    clue &&
+    !confirmed &&
+    !view.cards.some(
+      (c) => view.relevance?.[c.candidate_id]?.level === "likely",
+    )
+  ) {
+    $("caseSubtitle").textContent =
+      `No strong match for ${view.title} with ${clue} yet. Review possible matches or try a fuller name.`;
+  }
   $("downloadCase").href = `/api/cases/${encodeURIComponent(id)}/download`;
   $("openReport").href = `/api/cases/${encodeURIComponent(id)}/report`;
   $("candidateCount").textContent = view.cards.length;
@@ -512,6 +625,7 @@ async function openCase(id) {
   renderDiagnostics();
   updateDraftBar();
   renderQuestion();
+  showInlineReport(view.cards.some((c) => c.decision === "CONFIRM"));
   await refreshHistoryCount();
 }
 function renderCandidates() {
@@ -686,7 +800,9 @@ function claimRow(claim) {
     node("blockquote", "", claim.quote),
   );
   if (claim.subject_quote)
-    row.append(node("p", "source-meta", `Name in source: “${claim.subject_quote}”`));
+    row.append(
+      node("p", "source-meta", `Name in source: “${claim.subject_quote}”`),
+    );
   sourceMeta(row, claim.sources);
   const choices = node("div", "claim-decisions");
   choices.setAttribute("aria-label", "Claim decision");
@@ -896,8 +1012,7 @@ function renderDetail() {
         ].includes(e.type),
     )
     .sort(
-      (a, b) =>
-        Number(first.includes(b.type)) - Number(first.includes(a.type)),
+      (a, b) => Number(first.includes(b.type)) - Number(first.includes(a.type)),
     );
   for (const e of observations.slice(0, 12)) {
     const row = node("section", "source-card");
@@ -1107,8 +1222,7 @@ function openDeeperSearch(card) {
   if (state.job) return;
   const session = state.view.snapshot.search || {};
   const title = state.view.title || "";
-  const subject =
-    session.name || (/^https?:|:|@/.test(title) ? "" : title);
+  const subject = session.name || (/^https?:|:|@/.test(title) ? "" : title);
   const organizations = organizationClues(card, subject);
   const units = unitClues(card, subject);
   state.pending = {
@@ -1140,43 +1254,35 @@ async function startDeeperSearch() {
   if (!deeper || state.job) return;
   let caseId = deeper.caseId;
   if (changed()) {
-    const view = await api(
-      `/api/cases/${encodeURIComponent(caseId)}/review`,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          decisions: state.view.cards.map((c) => ({
-            candidate_id: c.candidate_id,
-            decision: state.draft.get(c.candidate_id) || c.decision,
-          })),
-          reason: $("deeperReason").value.trim(),
-        }),
-      },
-    );
+    const view = await api(`/api/cases/${encodeURIComponent(caseId)}/review`, {
+      method: "POST",
+      body: JSON.stringify({
+        decisions: state.view.cards.map((c) => ({
+          candidate_id: c.candidate_id,
+          decision: state.draft.get(c.candidate_id) || c.decision,
+        })),
+        reason: $("deeperReason").value.trim(),
+      }),
+    });
     caseId = deeper.caseId = view.id;
     state.original = new Map(state.draft);
     await openCase(caseId);
   }
   const name = $("deeperName").value.trim();
   const company = $("deeperCompany").value.trim();
-  const job = await api(
-    `/api/cases/${encodeURIComponent(caseId)}/deepen`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        candidate_id: deeper.candidateId,
-        authorized: $("deeperAuthorized").checked,
-        authorization: new FormData($("deeperForm")).get(
-          "deeperAuthorization",
-        ),
-        name,
-        company,
-        unit: $("deeperUnit").value.trim(),
-        site: $("deeperSite").value.trim().toLowerCase(),
-        location: $("deeperLocation").value.trim(),
-      }),
-    },
-  );
+  const job = await api(`/api/cases/${encodeURIComponent(caseId)}/deepen`, {
+    method: "POST",
+    body: JSON.stringify({
+      candidate_id: deeper.candidateId,
+      authorized: $("deeperAuthorized").checked,
+      authorization: new FormData($("deeperForm")).get("deeperAuthorization"),
+      name,
+      company,
+      unit: $("deeperUnit").value.trim(),
+      site: $("deeperSite").value.trim().toLowerCase(),
+      location: $("deeperLocation").value.trim(),
+    }),
+  });
   $("deeperDialog").close();
   state.pending = null;
   state.draft = new Map(state.original);
@@ -1303,8 +1409,10 @@ const GRAPH_RULES = {
   "place-phrase": "Place after words such as “daerah”, “lives in”",
   "hobby-lexicon": "Hobby or interest word",
   "group-post": "The subject posted in this group",
-  "group-activity": "The subject reacted to or commented on a post in this group",
-  "number-next-to-name": "Number written next to the name (student or member ID)",
+  "group-activity":
+    "The subject reacted to or commented on a post in this group",
+  "number-next-to-name":
+    "Number written next to the name (student or member ID)",
   "member-of": "“Member of …” phrase",
   "from-organization": "Institution written right after “from”, “dari”, “at” …",
 };
@@ -1445,7 +1553,8 @@ function renderGraph() {
     const fromNode = byId.get(e.from),
       toNode = byId.get(e.to);
     const pending =
-      (fromNode?.kind === "account" && fromNode.identity_state !== "ACCEPTED") ||
+      (fromNode?.kind === "account" &&
+        fromNode.identity_state !== "ACCEPTED") ||
       (toNode?.kind === "account" && toNode.identity_state !== "ACCEPTED");
     let d;
     if (fromNode?.kind === "fact" && toNode?.kind === "fact") {
@@ -1510,7 +1619,8 @@ function renderGraph() {
       );
     // Leave room for the "×2" shared badge.
     if ((n.accounts || []).length > 1) max -= 4;
-    const text = n.label.length > max ? n.label.slice(0, max - 1) + "…" : n.label;
+    const text =
+      n.label.length > max ? n.label.slice(0, max - 1) + "…" : n.label;
     g.append(
       svgNode(
         "text",
@@ -1527,7 +1637,12 @@ function renderGraph() {
       g.append(
         svgNode(
           "text",
-          { x: p.x + w / 2 - 10, y: p.y + 4, "text-anchor": "end", class: "graph-count" },
+          {
+            x: p.x + w / 2 - 10,
+            y: p.y + 4,
+            "text-anchor": "end",
+            class: "graph-count",
+          },
           "×" + n.accounts.length,
         ),
       );
@@ -1541,7 +1656,8 @@ function renderGraph() {
     });
     svg.append(g);
   };
-  if (root) box(root, pos.get(root.id), 150, "graph-subject", "graph-root-label", 17);
+  if (root)
+    box(root, pos.get(root.id), 150, "graph-subject", "graph-root-label", 17);
   for (const n of accounts)
     box(
       n,
@@ -1577,7 +1693,9 @@ function renderGraph() {
         236,
         "graph-fact" +
           (n.status === "DERIVED" ? " derived" : "") +
-          (n.status !== "DERIVED" && n.status !== "OBSERVED" && n.status !== "ACCEPTED"
+          (n.status !== "DERIVED" &&
+          n.status !== "OBSERVED" &&
+          n.status !== "ACCEPTED"
             ? " unverified"
             : "") +
           ((n.accounts || []).length > 1 ? " shared" : "") +
@@ -1610,33 +1728,50 @@ function renderGraphDetail(graph, byId) {
       : n.kind === "account"
         ? "Account"
         : "Subject";
-  panel.append(node("p", "graph-detail-kicker", kicker), node("h4", "", n.label));
+  panel.append(
+    node("p", "graph-detail-kicker", kicker),
+    node("h4", "", n.label),
+  );
   if (n.kind === "account") {
     panel.append(
       node(
         "p",
         "graph-badge" + (n.identity_state === "ACCEPTED" ? " ok" : ""),
-        n.identity_state === "ACCEPTED" ? "Confirmed identity" : "Not confirmed",
+        n.identity_state === "ACCEPTED"
+          ? "Confirmed identity"
+          : "Not confirmed",
       ),
     );
     const count = (graph.edges || []).filter((e) => e.from === n.id).length;
-    panel.append(node("p", "muted", `${plural(count, "fact")} linked to this account.`));
+    panel.append(
+      node("p", "muted", `${plural(count, "fact")} linked to this account.`),
+    );
     if (n.url) panel.append(safeLink(n.url, host(n.url) || n.url));
     return;
   }
   if (n.kind === "subject") {
     panel.append(
-      node("p", "muted", `${plural(graphCounts(graph).accounts, "account")} in this view.`),
+      node(
+        "p",
+        "muted",
+        `${plural(graphCounts(graph).accounts, "account")} in this view.`,
+      ),
     );
     return;
   }
   panel.append(
-    node("p", "graph-badge" + (n.status === "DERIVED" ? " derived" : " ok"), statusText(n)),
+    node(
+      "p",
+      "graph-badge" + (n.status === "DERIVED" ? " derived" : " ok"),
+      statusText(n),
+    ),
   );
   if (n.status === "DERIVED") {
     if (n.quote) panel.append(node("blockquote", "", n.quote));
     if (n.rule)
-      panel.append(node("p", "source-meta", "Read by: " + (GRAPH_RULES[n.rule] || n.rule)));
+      panel.append(
+        node("p", "source-meta", "Read by: " + (GRAPH_RULES[n.rule] || n.rule)),
+      );
     if (n.scope && GRAPH_SCOPES[n.scope])
       panel.append(node("p", "source-meta", GRAPH_SCOPES[n.scope]));
     panel.append(
@@ -1649,15 +1784,28 @@ function renderGraphDetail(graph, byId) {
   }
   const owners = n.accounts || [];
   if (owners.length) {
-    panel.append(node("p", "graph-detail-label", owners.length > 1 ? `Shared by ${owners.length} accounts` : "Exposed by"));
+    panel.append(
+      node(
+        "p",
+        "graph-detail-label",
+        owners.length > 1
+          ? `Shared by ${owners.length} accounts`
+          : "Exposed by",
+      ),
+    );
     const list = node("ul", "graph-detail-list");
     for (const id of owners.slice(0, 6)) {
       const owner = byId.get(id);
       const li = node("li");
-      li.append(owner?.url ? safeLink(owner.url, owner.label) : node("span", "", owner?.label || id));
+      li.append(
+        owner?.url
+          ? safeLink(owner.url, owner.label)
+          : node("span", "", owner?.label || id),
+      );
       list.append(li);
     }
-    if (owners.length > 6) list.append(node("li", "muted", `+${owners.length - 6} more`));
+    if (owners.length > 6)
+      list.append(node("li", "muted", `+${owners.length - 6} more`));
     panel.append(list);
   }
   const sources = n.sources || [];
@@ -1667,10 +1815,13 @@ function renderGraphDetail(graph, byId) {
     for (const s of sources.slice(0, 6)) {
       const li = node("li");
       const local = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/)/.test(s);
-      li.append(safeLink(s, local ? "Search result (local SearXNG)" : host(s) || s));
+      li.append(
+        safeLink(s, local ? "Search result (local SearXNG)" : host(s) || s),
+      );
       list.append(li);
     }
-    if (sources.length > 6) list.append(node("li", "muted", `+${sources.length - 6} more`));
+    if (sources.length > 6)
+      list.append(node("li", "muted", `+${sources.length - 6} more`));
     panel.append(list);
   }
 }
@@ -2058,8 +2209,7 @@ $("permissionForm").addEventListener("submit", async (event) => {
 });
 $("deeperForm").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const button =
-    event.submitter || event.target.querySelector("[type=submit]");
+  const button = event.submitter || event.target.querySelector("[type=submit]");
   button.disabled = true;
   try {
     await startDeeperSearch();

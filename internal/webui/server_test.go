@@ -349,7 +349,7 @@ func TestReportFollowsReviewBackToSearchAuthorization(t *testing.T) {
 	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || !strings.Contains(body, "their own") || !strings.Contains(body, "Mira Example") {
 		t.Fatalf("report: %d %s", w.Code, body)
 	}
-	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "script-src") {
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "frame-ancestors 'self'") || strings.Contains(csp, "script-src") {
 		t.Fatalf("report policy: %s", csp)
 	}
 	if w.Header().Get("Content-Disposition") != "" {

@@ -184,228 +184,246 @@
             <p id="caseSubtitle" class="muted"></p>
           </div>
           <div class="case-actions">
-            <a id="openReport" class="button primary" href="#" target="_blank" rel="noopener">Open report</a>
+            <a id="openReport" class="button primary" href="#">View report</a>
             <a id="downloadCase" class="button quiet" href="#">Export JSON</a>
           </div>
         </div>
-        <div class="metrics">
-          <div>
-            <span>Pages found</span><strong id="candidateCount">0</strong>
-          </div>
-          <div>
-            <span>Websites</span><strong id="sourceCount">0</strong>
-          </div>
-          <div>
-            <span>Confirmed as yours</span
-            ><strong id="confirmedCount">0</strong>
-          </div>
-          <div class="score-metric">
-            <span>Exposure</span><strong id="pesValue">—</strong
-            ><small id="pesNote">Confirm your pages first</small>
-          </div>
-        </div>
-        <section
-          id="briefing"
-          class="briefing"
-          aria-labelledby="briefHeadline"
-          hidden
-        >
-          <div id="briefVerdict" class="brief-verdict">
-            <p id="briefLevel" class="brief-level"></p>
-            <h3 id="briefHeadline" class="brief-headline"></h3>
-            <p id="briefContext"></p>
-            <p id="briefNext" class="brief-next" hidden></p>
-            <small id="briefCaveat" class="muted"></small>
-          </div>
-          <div id="briefFindingsBlock" class="brief-block">
-            <h3>What gives you away</h3>
-            <ul id="briefFindings" class="brief-findings"></ul>
-          </div>
-          <div id="briefMessagesBlock" class="brief-block">
-            <h3>Scam messages someone could write about you</h3>
-            <ul id="briefMessages" class="brief-messages"></ul>
-          </div>
-          <div id="briefStepsBlock" class="brief-block">
-            <h3>What to do first</h3>
-            <ol id="briefSteps" class="brief-steps"></ol>
-            <p id="briefOutcome" class="brief-outcome"></p>
-          </div>
+        <section id="inlineReport" class="inline-report" hidden>
+          <iframe
+            id="reportFrame"
+            title="Your personal exposure report"
+            sandbox="allow-same-origin"
+          ></iframe>
         </section>
-        <details id="technicalDetails" class="technical-details" hidden>
-          <summary>Technical details for researchers</summary>
-        <section
-          id="pesBreakdown"
-          class="pes-breakdown"
-          aria-labelledby="pesBreakdownTitle"
-          hidden
-        >
-          <div class="pes-breakdown-head">
-            <h3 id="pesBreakdownTitle">
-              What raises or lowers the exposure score
-            </h3>
-            <small id="pesMethod" class="muted"></small>
-          </div>
-          <div class="pes-columns">
+        <div id="caseWorkbench">
+          <div class="metrics">
             <div>
-              <p class="eyebrow">Facts and contribution</p>
-              <ol id="pesFacts" class="pes-list"></ol>
+              <span>Pages found</span><strong id="candidateCount">0</strong>
             </div>
+            <div><span>Websites</span><strong id="sourceCount">0</strong></div>
             <div>
-              <p class="eyebrow">Accounts and contribution</p>
-              <ol id="pesAccounts" class="pes-list"></ol>
+              <span>Confirmed as yours</span
+              ><strong id="confirmedCount">0</strong>
+            </div>
+            <div class="score-metric">
+              <span>Exposure</span><strong id="pesValue">—</strong
+              ><small id="pesNote">Confirm your pages first</small>
             </div>
           </div>
-        </section>
-        <section
-          id="scenarios"
-          class="pes-breakdown"
-          aria-labelledby="scenariosTitle"
-          hidden
-        >
-          <div class="pes-breakdown-head">
-            <h3 id="scenariosTitle">
-              What kinds of phishing messages your public facts support
-            </h3>
-            <small id="scenariosNote" class="muted"></small>
-          </div>
-          <ol id="scenarioList" class="scenario-list"></ol>
-        </section>
-        <section
-          id="remediation"
-          class="pes-breakdown remediation"
-          aria-labelledby="remediationTitle"
-          hidden
-        >
-          <div class="pes-breakdown-head">
-            <h3 id="remediationTitle">What to hide first</h3>
-            <small id="remediationMethod" class="muted"></small>
-          </div>
-          <p id="remediationOpen" class="remediation-open"></p>
-          <ol id="remediationOptions" class="remediation-list"></ol>
-        </section>
-        </details>
-        <div class="workspace-toolbar">
-          <div class="tabs" role="tablist" aria-label="Case view">
-            <button
-              class="tab active"
-              id="candidatesTab"
-              role="tab"
-              aria-selected="true"
-            >
-              Candidates & evidence</button
-            ><button class="tab" id="graphTab" role="tab" aria-selected="false">
-              Exposure map
-            </button>
-          </div>
-          <label class="filter-label" id="filterLabel"
-            >Show<select id="candidateFilter" aria-label="Decision filter">
-              <option value="all">All candidates</option>
-              <option value="likely">Likely related</option>
-              <option value="PENDING">Not reviewed</option>
-              <option value="CONFIRM">Confirmed</option>
-              <option value="REJECT">Rejected</option>
-              <option value="UNSURE">Unsure</option>
-            </select></label
+          <section
+            id="briefing"
+            class="briefing"
+            aria-labelledby="briefHeadline"
+            hidden
           >
-        </div>
-        <div id="candidateView" class="candidate-layout">
-          <section class="candidate-column" aria-label="Candidate list">
-            <div id="candidateList"></div>
-            <div id="noCandidates" class="panel empty-panel" hidden>
-              <h3>No candidates to review yet</h3>
-              <p>Check source diagnostics or try another public clue.</p>
+            <div id="briefVerdict" class="brief-verdict">
+              <p id="briefLevel" class="brief-level"></p>
+              <h3 id="briefHeadline" class="brief-headline"></h3>
+              <p id="briefContext"></p>
+              <p id="briefNext" class="brief-next" hidden></p>
+              <small id="briefCaveat" class="muted"></small>
             </div>
-            <div id="nextQuestion" class="next-question" hidden></div>
+            <div id="briefFindingsBlock" class="brief-block">
+              <h3>What gives you away</h3>
+              <ul id="briefFindings" class="brief-findings"></ul>
+            </div>
+            <div id="briefMessagesBlock" class="brief-block">
+              <h3>Scam messages someone could write about you</h3>
+              <ul id="briefMessages" class="brief-messages"></ul>
+            </div>
+            <div id="briefStepsBlock" class="brief-block">
+              <h3>What to do first</h3>
+              <ol id="briefSteps" class="brief-steps"></ol>
+              <p id="briefOutcome" class="brief-outcome"></p>
+            </div>
           </section>
-          <aside class="evidence-panel panel" aria-label="Candidate evidence">
-            <div class="evidence-heading">
-              <p class="eyebrow">CHECK THE CONTEXT</p>
-              <h3 id="evidenceTitle">Select a candidate</h3>
-              <p id="evidenceSubtitle" class="muted"></p>
-            </div>
-            <div
-              class="detail-tabs"
-              role="tablist"
-              aria-label="Candidate details"
+          <details id="technicalDetails" class="technical-details" hidden>
+            <summary>Technical details for researchers</summary>
+            <section
+              id="pesBreakdown"
+              class="pes-breakdown"
+              aria-labelledby="pesBreakdownTitle"
+              hidden
             >
+              <div class="pes-breakdown-head">
+                <h3 id="pesBreakdownTitle">
+                  What raises or lowers the exposure score
+                </h3>
+                <small id="pesMethod" class="muted"></small>
+              </div>
+              <div class="pes-columns">
+                <div>
+                  <p class="eyebrow">Facts and contribution</p>
+                  <ol id="pesFacts" class="pes-list"></ol>
+                </div>
+                <div>
+                  <p class="eyebrow">Accounts and contribution</p>
+                  <ol id="pesAccounts" class="pes-list"></ol>
+                </div>
+              </div>
+            </section>
+            <section
+              id="scenarios"
+              class="pes-breakdown"
+              aria-labelledby="scenariosTitle"
+              hidden
+            >
+              <div class="pes-breakdown-head">
+                <h3 id="scenariosTitle">
+                  What kinds of phishing messages your public facts support
+                </h3>
+                <small id="scenariosNote" class="muted"></small>
+              </div>
+              <ol id="scenarioList" class="scenario-list"></ol>
+            </section>
+            <section
+              id="remediation"
+              class="pes-breakdown remediation"
+              aria-labelledby="remediationTitle"
+              hidden
+            >
+              <div class="pes-breakdown-head">
+                <h3 id="remediationTitle">What to hide first</h3>
+                <small id="remediationMethod" class="muted"></small>
+              </div>
+              <p id="remediationOpen" class="remediation-open"></p>
+              <ol id="remediationOptions" class="remediation-list"></ol>
+            </section>
+          </details>
+          <div class="workspace-toolbar">
+            <div class="tabs" role="tablist" aria-label="Case view">
               <button
-                data-detail="sources"
-                class="active"
+                class="tab active"
+                id="candidatesTab"
                 role="tab"
                 aria-selected="true"
               >
-                Sources</button
-              ><button data-detail="claims" role="tab" aria-selected="false">
-                Claims</button
-              ><button data-detail="trail" role="tab" aria-selected="false">
-                Research trail
+                Candidates & evidence</button
+              ><button
+                class="tab"
+                id="graphTab"
+                role="tab"
+                aria-selected="false"
+              >
+                Exposure map
               </button>
             </div>
-            <div id="evidenceContent" class="evidence-content"></div>
-          </aside>
-        </div>
-        <section id="graphView" class="panel graph-panel" hidden>
-          <div class="graph-heading">
-            <div>
-              <h3>Connections in the evidence</h3>
-              <p class="muted">
-                Facts, claims and clues each account exposes, grouped by
-                category. Select a node to see its source.
-              </p>
-            </div>
-            <div class="graph-switches">
-              <label class="check-line"
-                ><input id="includeUnconfirmed" type="checkbox" checked /><span
-                  >Include unconfirmed candidates</span
-                ></label
-              >
-              <label class="check-line"
-                ><input id="includeDerived" type="checkbox" checked /><span
-                  >Show clues read from titles and snippets</span
-                ></label
-              >
-            </div>
-          </div>
-          <p id="graphSummary" class="graph-summary"></p>
-          <div
-            id="graphFilters"
-            class="graph-filters"
-            role="group"
-            aria-label="Filter by category"
-          ></div>
-          <div class="graph-body">
-            <div id="graphCanvas" class="graph-canvas"></div>
-            <aside id="graphDetail" class="graph-detail" aria-live="polite"></aside>
-          </div>
-          <div class="graph-legend">
-            <span><i class="legend-account"></i>Account</span
-            ><span><i class="legend-fact"></i>Observed fact or claim</span
-            ><span><i class="legend-derived"></i>Clue read from text</span
-            ><span class="muted"
-              >Dashed: unconfirmed identity, or a clue that may describe
-              someone else. Thick: shared by several accounts.</span
+            <label class="filter-label" id="filterLabel"
+              >Show<select id="candidateFilter" aria-label="Decision filter">
+                <option value="all">All candidates</option>
+                <option value="likely">Likely related</option>
+                <option value="PENDING">Not reviewed</option>
+                <option value="CONFIRM">Confirmed</option>
+                <option value="REJECT">Rejected</option>
+                <option value="UNSURE">Unsure</option>
+              </select></label
             >
           </div>
-        </section>
-        <details class="diagnostics">
-          <summary>
-            Source diagnostics and collection limits<span
-              id="requestCount"
-            ></span>
-          </summary>
-          <p id="scopeText" class="muted"></p>
-          <div id="diagnosticEvents"></div>
-        </details>
-        <div id="reviewBar" class="review-bar">
-          <div>
-            <strong id="draftSummary">No identity decisions changed</strong>
-            <p>
-              Profile confirmation is separate from verifying source claims.
-            </p>
+          <div id="candidateView" class="candidate-layout">
+            <section class="candidate-column" aria-label="Candidate list">
+              <div id="candidateList"></div>
+              <div id="noCandidates" class="panel empty-panel" hidden>
+                <h3>No candidates to review yet</h3>
+                <p>Check source diagnostics or try another public clue.</p>
+              </div>
+              <div id="nextQuestion" class="next-question" hidden></div>
+            </section>
+            <aside class="evidence-panel panel" aria-label="Candidate evidence">
+              <div class="evidence-heading">
+                <p class="eyebrow">CHECK THE CONTEXT</p>
+                <h3 id="evidenceTitle">Select a candidate</h3>
+                <p id="evidenceSubtitle" class="muted"></p>
+              </div>
+              <div
+                class="detail-tabs"
+                role="tablist"
+                aria-label="Candidate details"
+              >
+                <button
+                  data-detail="sources"
+                  class="active"
+                  role="tab"
+                  aria-selected="true"
+                >
+                  Sources</button
+                ><button data-detail="claims" role="tab" aria-selected="false">
+                  Claims</button
+                ><button data-detail="trail" role="tab" aria-selected="false">
+                  Research trail
+                </button>
+              </div>
+              <div id="evidenceContent" class="evidence-content"></div>
+            </aside>
           </div>
-          <button id="saveReview" class="button primary" disabled>
-            Save review
-          </button>
+          <section id="graphView" class="panel graph-panel" hidden>
+            <div class="graph-heading">
+              <div>
+                <h3>Connections in the evidence</h3>
+                <p class="muted">
+                  Facts, claims and clues each account exposes, grouped by
+                  category. Select a node to see its source.
+                </p>
+              </div>
+              <div class="graph-switches">
+                <label class="check-line"
+                  ><input
+                    id="includeUnconfirmed"
+                    type="checkbox"
+                    checked
+                  /><span>Include unconfirmed candidates</span></label
+                >
+                <label class="check-line"
+                  ><input id="includeDerived" type="checkbox" checked /><span
+                    >Show clues read from titles and snippets</span
+                  ></label
+                >
+              </div>
+            </div>
+            <p id="graphSummary" class="graph-summary"></p>
+            <div
+              id="graphFilters"
+              class="graph-filters"
+              role="group"
+              aria-label="Filter by category"
+            ></div>
+            <div class="graph-body">
+              <div id="graphCanvas" class="graph-canvas"></div>
+              <aside
+                id="graphDetail"
+                class="graph-detail"
+                aria-live="polite"
+              ></aside>
+            </div>
+            <div class="graph-legend">
+              <span><i class="legend-account"></i>Account</span
+              ><span><i class="legend-fact"></i>Observed fact or claim</span
+              ><span><i class="legend-derived"></i>Clue read from text</span
+              ><span class="muted"
+                >Dashed: unconfirmed identity, or a clue that may describe
+                someone else. Thick: shared by several accounts.</span
+              >
+            </div>
+          </section>
+          <details class="diagnostics">
+            <summary>
+              Source diagnostics and collection limits<span
+                id="requestCount"
+              ></span>
+            </summary>
+            <p id="scopeText" class="muted"></p>
+            <div id="diagnosticEvents"></div>
+          </details>
+          <div id="reviewBar" class="review-bar">
+            <div>
+              <strong id="draftSummary">No identity decisions changed</strong>
+              <p>
+                Profile confirmation is separate from verifying source claims.
+              </p>
+            </div>
+            <button id="saveReview" class="button primary" disabled>
+              Save review
+            </button>
+          </div>
         </div>
       </section>
     </main>
@@ -518,8 +536,8 @@
         <h2>Search again with these details</h2>
         <p class="muted">
           The name is searched together with the organization of the person you
-          chose, so people with the same name are left out. Results are added
-          to this case and wait for your review.
+          chose, so people with the same name are left out. Results are added to
+          this case and wait for your review.
         </p>
         <dl class="query-preview">
           <div>

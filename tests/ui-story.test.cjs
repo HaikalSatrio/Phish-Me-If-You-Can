@@ -25,6 +25,9 @@ function setup() {
         setAttribute(name, value) {
           this.attrs[name] = value;
         },
+        getAttribute(name) {
+          return this.attrs[name] ?? null;
+        },
         focus() {},
         reset() {},
         showModal() {
@@ -93,6 +96,25 @@ test("first clue is required and no collection starts during onboarding", () => 
   ui.submit("");
   assert.equal(ui.read("state.story.step"), 0);
   assert.equal(ui.element("permissionDialog").open, undefined);
+  assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+});
+
+test("report renders inline and returns to source review without a new tab", () => {
+  const ui = setup();
+  ui.read(
+    'state.view = {id: "aaaaaaaaaaaaaaaaaaaaaaaa"}; showInlineReport(true);',
+  );
+  assert.equal(ui.element("inlineReport").hidden, false);
+  assert.equal(ui.element("caseWorkbench").hidden, true);
+  assert.equal(
+    ui.element("reportFrame").attrs.src,
+    "/api/cases/aaaaaaaaaaaaaaaaaaaaaaaa/report",
+  );
+  assert.equal(ui.element("openReport").textContent, "Review sources");
+  for (const fn of ui.element("openReport").events.click)
+    fn({ preventDefault() {} });
+  assert.equal(ui.element("inlineReport").hidden, true);
+  assert.equal(ui.element("caseWorkbench").hidden, false);
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
 });
 

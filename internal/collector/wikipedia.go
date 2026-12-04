@@ -22,6 +22,9 @@ func (w *Wikipedia) Collect(ctx context.Context, q Query) Result {
 	if strings.TrimSpace(q.Name) == "" || q.Email != "" || q.Username != "" || q.Platform != "" || q.Purpose != "" || q.Focused || q.Budget < 1 || q.Limit < 1 {
 		return r
 	}
+	if shortContextName(q) {
+		return r
+	}
 	if strings.ContainsAny(q.Name, "|:#") {
 		return r
 	}
