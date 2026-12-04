@@ -61,7 +61,7 @@ func TestReportCarriesEveryStep(t *testing.T) {
 		"Synthetic demo case",
 		"Exposure score (PES)",
 		"In plain words",
-		"Accounts confirmed as the subject's",
+		"Confirmed profiles and public sources",
 		"What is exposed",
 		"How the score is built",
 		"What kinds of phishing messages your public facts support",
@@ -87,7 +87,7 @@ func TestReportCarriesEveryStep(t *testing.T) {
 func TestReportExplainsMissingScore(t *testing.T) {
 	c, p := demo(t, "")
 	out := render(t, c, p, nil)
-	if !strings.Contains(out, "No account is confirmed") || strings.Contains(out, "What to hide first") {
+	if !strings.Contains(out, "No confirmed profile") || strings.Contains(out, "What to hide first") {
 		t.Fatal("an unreviewed case should explain why it has no score and offer no cuts")
 	}
 	if !strings.Contains(out, "no authorization is needed") {
@@ -182,5 +182,54 @@ func TestReportRendersNarrativeOnlyForOpenScenarios(t *testing.T) {
 	}
 	if strings.Contains(out, "should not appear") {
 		t.Error("a narrative for a scenario not in the report was rendered")
+	}
+}
+
+func TestSourceKindSeparatesProfilesFromContent(t *testing.T) {
+	cases := []struct {
+		url     string
+		kind    string
+		profile bool
+	}{
+		{"https://www.instagram.com/haikal_satrio/", "Instagram profile", true},
+		{"https://www.instagram.com/p/abc123/", "Instagram post", false},
+		{"https://www.facebook.com/haikal.dewandaru/", "Facebook profile", true},
+		{"https://www.facebook.com/groups/1625765377728736/posts/4113446878960561/", "Facebook group post", false},
+		{"https://www.facebook.com/photo.php?fbid=1&set=gm.2&type=3", "Facebook photo", false},
+		{"https://id.linkedin.com/in/haikal-satrio", "LinkedIn profile", true},
+		{"https://www.youtube.com/watch?v=AbLEvmg0EaY", "YouTube video", false},
+		{"https://anyflip.com/yiusi/pika/basic", "Document", false},
+	}
+	for _, c := range cases {
+		kind, profile := sourceKind(c.url)
+		if kind != c.kind || profile != c.profile {
+			t.Errorf("sourceKind(%q) = %q/%v, want %q/%v", c.url, kind, profile, c.kind, c.profile)
+		}
+	}
+}
+
+func TestReportLabelsGroupPostsAsSourcesNotAccounts(t *testing.T) {
+	c, p := demo(t, "CONFIRM")
+	for i := range c.Candidates {
+		if c.Candidates[i].ID != "demo-instagram" {
+			continue
+		}
+		c.Candidates[i].Label = "WTS - Facebook"
+		c.Candidates[i].ProfileURL = "https://www.facebook.com/groups/1625765377728736/posts/4113446878960561/"
+	}
+	out := render(t, c, p, nil)
+	for _, want := range []string{
+		"Confirmed profiles",
+		"Other public sources",
+		"Confirmed profiles and public sources",
+		"Facebook group post",
+		"not another account and does not prove that they posted it",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("report misses %q", want)
+		}
+	}
+	if strings.Contains(out, "Accounts confirmed as the subject's") {
+		t.Error("group posts are still framed as confirmed accounts")
 	}
 }

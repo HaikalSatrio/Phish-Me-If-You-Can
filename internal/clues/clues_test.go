@@ -276,3 +276,15 @@ func TestRankIsNotPartOfEventName(t *testing.T) {
 	want(t, cl, "event_label", "Orbit Hackfest 2026", "")
 	none(t, cl, "event_label", "2 Orbit Hackfest 2026")
 }
+
+// An acronym expansion can put the full event name several words after the
+// first capitalized word. Keep the whole label instead of truncating it to
+// "Campus Futurist Informatics Competition".
+func TestEventNameKeepsLeadingCapitalizedWords(t *testing.T) {
+	c := caseFor("Haikal Satrio Dewandaru", []domain.Candidate{{ID: "post", Decision: "CONFIRM"}},
+		ev("p", "post", "page_description", "RECURSION 1.0 which stands for Red Campus Futurist Informatics Competition, is a national-scale annual event organized by HMIF FT-UH."),
+	)
+	cl := Extract(c)
+	want(t, cl, "event_label", "Red Campus Futurist Informatics Competition", "")
+	none(t, cl, "event_label", "Campus Futurist Informatics Competition")
+}

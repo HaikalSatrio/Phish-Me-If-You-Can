@@ -71,6 +71,83 @@ func TestGenerateGroundsAndFilters(t *testing.T) {
 	}
 }
 
+func TestGenerateIsolatesScenariosPerRequest(t *testing.T) {
+	// When two themes are open, the model must not see both sets of facts at
+	// once. Here the stub fails if a request carries more than one scenario.
+	campus := Scenario{ID: "campus_request", Name: "Campus request", Met: []string{"Education", "Event"}, MetCategories: []string{"education", "public_event"}}
+	community := Scenario{ID: "community_event", Name: "Community event invite", Met: []string{"Hobby", "Email"}, MetCategories: []string{"hobby", "email"}}
+	exposed := []Fact{
+		{Category: "education", Label: "Education", Value: "Universitas Orbit", Account: "Mira"},
+		{Category: "public_event", Label: "Event", Value: "TECHCOMFEST 2026", Account: "Mira"},
+		{Category: "hobby", Label: "Hobby / interest", Value: "Pokémon", Account: "Mira"},
+		{Category: "email", Label: "Email", Value: "mira@mira.example", Account: "Mira"},
+	}
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		var req struct {
+			Messages []struct {
+				Content string `json:"content"`
+			} `json:"messages"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) < 2 {
+			t.Errorf("bad request body: %v", err)
+			return
+		}
+		var input struct {
+			Scenarios []struct {
+				ID string `json:"id"`
+			} `json:"scenarios"`
+		}
+		if err := json.Unmarshal([]byte(req.Messages[1].Content), &input); err != nil {
+			t.Errorf("bad user input: %v", err)
+			return
+		}
+		if len(input.Scenarios) != 1 {
+			t.Errorf("one request carried %d scenarios", len(input.Scenarios))
+			return
+		}
+		id := input.Scenarios[0].ID
+		var payload map[string]any
+		switch id {
+		case "campus_request":
+			payload = narrativePayload(
+				id,
+				"The public university and event make a campus pretext believable.",
+				"An attacker posing as a teaching assistant at Universitas Orbit could contact Mira about TECHCOMFEST 2026.",
+				"The university and event are public, but the attacker would still need an email address.",
+				[]string{"An attacker could pose as campus staff and mention TECHCOMFEST 2026."},
+				[]string{"Confirm unexpected requests through an official channel."},
+				[]string{"f1", "f2"},
+			)
+		case "community_event":
+			payload = narrativePayload(
+				id,
+				"The public Pokémon interest and email make a community invitation specific.",
+				"An attacker posing as a Pokémon community organizer could contact Mira at mira@mira.example about a meetup.",
+				"The Pokémon interest and email line up, but the attacker would still need a meeting place.",
+				[]string{"An attacker could pose as a Pokémon community organizer."},
+				[]string{"Verify the organizer through an official page."},
+				[]string{"f3", "f4"},
+			)
+		default:
+			t.Errorf("unexpected scenario id %q", id)
+			return
+		}
+		content, _ := json.Marshal(map[string]any{"scenarios": []map[string]any{payload}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"message": map[string]string{"content": string(content)}, "done": true})
+	}))
+	defer srv.Close()
+
+	out, trace := Generate(context.Background(), Config{URL: srv.URL, Model: "m"}, "Mira", []Scenario{campus, community}, exposed)
+	if len(out) != 2 || trace.Generated != 2 {
+		t.Fatalf("expected two grounded narratives, got %+v trace %+v", out, trace)
+	}
+	if calls != 2 {
+		t.Fatalf("made %d requests, want one per scenario", calls)
+	}
+}
+
 func TestGenerateInfersNamedFacts(t *testing.T) {
 	// The model cites the email id but the story names two other facts. The
 	// narrative is still grounded, so the named facts are recorded instead of
@@ -223,6 +300,73 @@ func TestGenerateRequiresSecondHobbyAnchor(t *testing.T) {
 	}
 	if len(n.AttackerExamples) != 1 || !strings.Contains(n.AttackerExamples[0], "Trading card games") {
 		t.Fatalf("second anchor was not recorded: %#v", n.AttackerExamples)
+	}
+}
+
+func TestGenerateDropsUnsuppliedPlatform(t *testing.T) {
+	// The facts contain an email address, not a Facebook account. Naming
+	// Facebook would turn a generic public profile into a false claim about
+	// where the person is active.
+	srv := ollamaStub(t, map[string]any{"scenarios": []map[string]any{narrativePayload(
+		"campus_request",
+		"An attacker could use the public campus email to pose as Universitas Orbit staff.",
+		"An attacker posing as Universitas Orbit staff could contact Mira at mira@mira.example through a Facebook group about a course registration.",
+		"The university and email line up, but the Facebook group is not in the collected facts.",
+		[]string{"An attacker could pose as campus staff and write to mira@mira.example."},
+		[]string{"Check the sender domain before replying."},
+		[]string{"f1", "f2"},
+	)}})
+	defer srv.Close()
+	out, trace := Generate(context.Background(), Config{URL: srv.URL, Model: "m"}, "Mira", scenarios(), facts())
+	if len(out) != 0 || trace.Ungrounded == 0 {
+		t.Fatalf("narrative naming an unsupplied platform was kept: %+v %+v", out, trace)
+	}
+}
+
+func TestGenerateDropsInventedCompetition(t *testing.T) {
+	// The person has a Pokémon interest but no event fact. A story about a
+	// Pokémon competition invents the competition, so it must not render.
+	community := []Scenario{{ID: "community_event", Name: "Community event invite", Met: []string{"Hobby", "Email"}, MetCategories: []string{"hobby", "email"}}}
+	exposed := []Fact{
+		{Category: "hobby", Label: "Hobby / interest", Value: "Pokémon", Account: "Mira"},
+		{Category: "email", Label: "Email", Value: "mira@mira.example", Account: "Mira"},
+	}
+	srv := ollamaStub(t, map[string]any{"scenarios": []map[string]any{narrativePayload(
+		"community_event",
+		"An attacker could use the public Pokémon interest to invent a community event.",
+		"An attacker posing as an organizer for the Pokémon community could contact Mira at mira@mira.example about a Pokémon competition.",
+		"The Pokémon interest and email are real, but the competition itself is not.",
+		[]string{"An attacker could pose as a Pokémon competition organizer."},
+		[]string{"Check the organizer's official page."},
+		[]string{"f1", "f2"},
+	)}})
+	defer srv.Close()
+	out, trace := Generate(context.Background(), Config{URL: srv.URL, Model: "m"}, "Mira", community, exposed)
+	if len(out) != 0 || trace.Ungrounded == 0 {
+		t.Fatalf("narrative inventing a competition was kept: %+v %+v", out, trace)
+	}
+}
+
+func TestGenerateDropsConcatenatedAffiliationAndEvent(t *testing.T) {
+	campus := []Scenario{{ID: "campus_request", Name: "Campus request", Met: []string{"Education", "Email", "Event"}, MetCategories: []string{"education", "email", "public_event"}}}
+	exposed := []Fact{
+		{Category: "education", Label: "Education", Value: "Binus University", Account: "Mira"},
+		{Category: "email", Label: "Email", Value: "mira@mira.example", Account: "Mira"},
+		{Category: "public_event", Label: "Event", Value: "Red Campus Futurist Informatics Competition", Account: "Mira"},
+	}
+	srv := ollamaStub(t, map[string]any{"scenarios": []map[string]any{narrativePayload(
+		"campus_request",
+		"The public campus affiliation and event make a teaching-assistant pretext believable.",
+		"An attacker posing as a teaching assistant at Binus University could contact Mira at mira@mira.example about the Binus University Red Campus Futurist Informatics Competition.",
+		"The university, event and email line up, but the event name must stay separate.",
+		[]string{"An attacker could pose as campus staff and mention the event."},
+		[]string{"Verify the event through the official campus channel."},
+		[]string{"f1", "f3"},
+	)}})
+	defer srv.Close()
+	out, trace := Generate(context.Background(), Config{URL: srv.URL, Model: "m"}, "Mira", campus, exposed)
+	if len(out) != 0 || trace.Ungrounded == 0 {
+		t.Fatalf("narrative concatenated the university and event name: %+v %+v", out, trace)
 	}
 }
 

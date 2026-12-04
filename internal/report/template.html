@@ -96,7 +96,8 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   </div>
   <div class="summary">
     <div class="tile score"><span>Exposure score (PES)</span><strong>{{if .PES}}{{.PES}}{{else}}—{{end}}</strong></div>
-    <div class="tile"><span>Confirmed accounts</span><strong>{{len .Accounts}}</strong></div>
+    <div class="tile"><span>Confirmed profiles</span><strong>{{.ProfileCount}}</strong></div>
+    {{if .SourceCount}}<div class="tile"><span>Other public sources</span><strong>{{.SourceCount}}</strong></div>{{end}}
     <div class="tile"><span>Distinct facts scored</span><strong>{{.FactCount}}</strong></div>
     <div class="tile"><span>Open phishing themes</span><strong>{{.OpenCount}}{{if .Scenarios}}<small class="muted"> / {{len .Scenarios}}</small>{{end}}</strong></div>
     <div class="tile"><span>Source coverage</span><strong>{{.Coverage}}</strong></div>
@@ -133,17 +134,17 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 </section>
 
 <section>
-  <h2>Accounts confirmed as the subject's</h2>
-  <p class="small muted">A reviewer marked these accounts as belonging to the person. Only they are scored.{{if .LeftOut}} Left out: {{.LeftOut}}.{{end}}</p>
+  <h2>Confirmed profiles and public sources</h2>
+  <p class="small muted">A reviewer marked these pages as connected to the person. A profile is an account that represents them. A post, video, or document is a public source where they or their details appeared; it is not another account and does not prove that they posted it. All listed items are scored.{{if .LeftOut}} Left out: {{.LeftOut}}.{{end}}</p>
   {{if .Accounts}}
   <table>
-    <tr><th>Account</th><th class="hide-narrow">Address</th><th class="num">Score contribution</th></tr>
-    {{range .Accounts}}<tr><td>{{.Name}}{{if .Host}}<br><small class="muted">{{.Host}}</small>{{end}}</td><td class="url hide-narrow">{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.URL}}</a>{{end}}</td><td class="num">{{.Points}}</td></tr>
+    <tr><th>Profile or source</th><th>Type</th><th class="hide-narrow">Address</th><th class="num">Score contribution</th></tr>
+    {{range .Accounts}}<tr><td>{{.Name}}{{if .Host}}<br><small class="muted">{{.Host}}</small>{{end}}</td><td>{{.Kind}}</td><td class="url hide-narrow">{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.URL}}</a>{{end}}</td><td class="num">{{.Points}}</td></tr>
     {{end}}
   </table>
-  <p class="small muted" style="margin-top:6px">Score contribution is the number of exposure-score points each account adds on average. The contributions add up to the total score.</p>
+  <p class="small muted" style="margin-top:6px">Score contribution is the number of exposure-score points each profile or source adds on average. The contributions add up to the total score.</p>
   {{else}}
-  <p>No account has been confirmed yet.</p>
+  <p>No profile or source has been confirmed yet.</p>
   {{end}}
 </section>
 
