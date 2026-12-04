@@ -18,7 +18,7 @@ func runServe(args []string) error {
 	root := fs.String("root", ".", "repository root containing web, configs and fixtures")
 	model := fs.String("model", "", "installed local Ollama model for report scenario narratives; omit to skip")
 	ollama := fs.String("ollama-url", "http://127.0.0.1:11434", "local Ollama origin for narratives")
-	narrateTimeout := fs.Int("narrate-timeout", 90, "timeout in seconds for a narrative request (1-300)")
+	narrateTimeout := fs.Int("narrate-timeout", 90, "timeout in seconds per model call (1-300); a report may take longer")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}

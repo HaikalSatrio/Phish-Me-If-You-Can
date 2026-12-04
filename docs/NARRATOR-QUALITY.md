@@ -99,9 +99,47 @@ evidence. Added gates in `internal/scenario/scenario.go`:
 - **`describesDeliveredMessage`** — the subject clause contains a delivery stem
   (`receiv`, `gett`, `was sent`, `contacted`, `emailed`, `messaged`). The report
   describes an attack an attacker could attempt, never a message that arrived.
+- **`inventsAttackerIdentity`** — the story names the attacker ("An attacker
+  named 'Siti'"). An attacker is a role, never a person: a supplied name asserts
+  that a real individual attempted a crime. This one shipped in live output and
+  was found by reading the prose, not by a failing test.
 
 Both are covered by `internal/scenario/participation_test.go`, including the
 exact real strings that slipped through.
+
+### One gate was wrong, and the tests proved it
+
+`unsupportedEventClaim` used to treat *any* supplied `public_event` fact as
+licence for any event noun. With "Bootcamp Merdeka Siber" supplied, the narrator
+wrote "a Pokémon event" and the gate passed it. The rule now requires the
+supplied fact to itself contain the activity noun.
+
+`event` alone is deliberately **not** in the claim list. "about the Bootcamp
+Merdeka Siber event" is legitimate framing of a supplied value, and rejecting it
+dropped every grounded narrative in the suite. Only nouns that name a specific
+activity (`competition`, `tournament`, `festival`, ...) are gated. A vague "a
+Pokémon event" therefore survives on a thin fixture. That is a known, stated
+limit, not an oversight: tightening it further costs grounded stories.
+
+## The real cause of the timeouts was a misplaced option
+
+`think: false` was being sent inside `options`. Ollama ignores it there, so
+qwen3 spent most of `num_predict` on hidden reasoning before writing any JSON.
+A probe that generated 12 evaluation tokens with the field at the top level
+generated 111 with it nested, with 453 characters of thinking first. The writer
+then ran out of budget mid-object and the run failed as `INCOMPLETE_OUTPUT`.
+
+Fixed: `think` is a top-level request field. Measured effect on the same
+fixture, same binary, same gates:
+
+| | `think` in `options` | `think` top-level |
+|---|---|---|
+| status | PARTIAL / REJECTED_ALL, stochastic | **SUCCESS, stable** |
+| wall time | 266 s | **15–20 s** |
+| repairs | 1–2 | **0–1** |
+
+This was the timeout. The 300 s ceiling was never the constraint; the budget was
+simply being spent on tokens nobody could see.
 
 ## Measured model A/B
 
@@ -113,15 +151,17 @@ Same fixture, same policy, same gates, same binary:
 | generated | 1 / 2 | **2 / 2** |
 | dropped | 1 | **0** |
 | ungrounded | 1 | **0** |
-| repairs used | 2 | 0–2 |
-| wall time | 74 s | 233–253 s |
+| repairs used | 2 | **0** |
+| wall time (measured after the `think` fix) | 74 s | **15–20 s** |
 
 `qwen3:8b` writes attacker-action prose on both scenarios and clears every
 gate. `qwen2.5:7b` repeatedly emits "Haikal might receive an email ... his
-recent involvement", which the gate correctly rejects.
+recent involvement", which the gate correctly rejects. The 233–253 s figures
+earlier in this branch's history were measured before the `think` fix; they were
+almost entirely hidden reasoning tokens.
 
-qwen3 is a thinking model, so `options.think=false` is now sent. Without it the
-reasoning trace consumes the JSON budget. Plain models ignore the key.
+qwen3 is a thinking model, so `think=false` is sent as a **top-level** request
+field. Plain models ignore it.
 
 ### VRAM
 
@@ -138,17 +178,25 @@ reasoning trace consumes the JSON budget. Plain models ignore the key.
 the UI silently disabled the narrator. It now accepts and forwards `-Model`,
 `-OllamaUrl` and `-NarrateTimeout`, defaulting to `qwen2.5:7b`.
 
+Timeout semantics changed with these findings. The flag bounds **one model
+call**, not the whole report: the report makes a ranking call and one or two
+write calls per scenario, so it can legitimately exceed the flag value. A shared
+deadline meant one slow phase aborted a run that was still making progress and
+dropped every scenario at once.
+
 ## Acceptance criteria — status
 
 1. Narrator input carries the grounded corpus, not a Shapley slice. **Met**
    (provenance every fact; deep derived clues included where the corpus has
    them).
 2. At least one narrative per open scenario survives validation. **Met on
-   `qwen3:8b` (2/2); partial on `qwen2.5:7b` (1/2).**
-3. No narrative names an ungrounded platform, event or merged name. **Met**,
-   enforced by gates and regression tests, not by prompt hope.
+   `qwen3:8b` (2/2, stable); partial on `qwen2.5:7b` (1/2).**
+3. No narrative names an ungrounded platform, event or merged name. **Partly
+   met.** Platforms, specific invented activities, merged names, fabricated
+   attacker identities and false participation claims are gated. A vague "a
+   Pokémon event" can still pass on a thin fixture; see the `event` note above.
 4. `Facts used` lists at least four exact values for a rich scenario. **Met**
-   (4 and 3 on the two qwen3 scenarios).
+   (4 on the campus scenario; 5 on the community one).
 5. `go test ./...`, `go vet ./...`, `npm run test:ui` green. **Met.**
 
 ## Open item, not addressed here

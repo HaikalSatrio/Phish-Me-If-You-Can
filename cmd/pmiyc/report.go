@@ -28,7 +28,7 @@ func runReport(args []string) error {
 	demo := fs.Bool("demo", false, "mark the report as a synthetic demo")
 	model := fs.String("model", "", "installed local Ollama model for scenario narratives; omit to skip")
 	endpoint := fs.String("ollama-url", "http://127.0.0.1:11434", "local Ollama origin")
-	timeout := fs.Int("timeout", 90, "timeout in seconds for the narrative request (1-300)")
+	timeout := fs.Int("timeout", 90, "timeout in seconds per model call (1-300); the report as a whole may take longer")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -59,6 +59,9 @@ func runReport(args []string) error {
 		stop()
 		in.Narratives, in.NarrativeModel = narratives, *model
 		fmt.Printf("Scenario narratives: %s (%d generated, %d dropped, %dms)\n", trace.Status, trace.Generated, trace.Dropped, trace.DurationMS)
+		if trace.SelectionMS > 0 || trace.WriteMS > 0 {
+			fmt.Printf("  Ranking %dms, writing %dms, %d ranking calls, %d repairs\n", trace.SelectionMS, trace.WriteMS, trace.SelectionCalls, trace.Repairs)
+		}
 		if trace.Note != "" {
 			fmt.Printf("  %s\n", trace.Note)
 		}

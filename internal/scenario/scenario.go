@@ -178,6 +178,10 @@ type Trace struct {
 	FactsChosen    int   `json:"facts_chosen,omitempty"`
 	Repairs        int   `json:"repairs,omitempty"`
 	DurationMS     int64 `json:"duration_ms"`
+	// SelectionMS and WriteMS split the wall time by phase, so a timeout can
+	// be attributed to the ranking pass or the writer instead of guessed at.
+	SelectionMS int64 `json:"selection_ms,omitempty"`
+	WriteMS     int64 `json:"write_ms,omitempty"`
 	InputSHA256    string `json:"input_sha256,omitempty"`
 }
 
@@ -197,13 +201,31 @@ Fields:
 
 Shape the story as an attacker action, never as a delivered message. The reader is being warned, not shown a message that already arrived.
 
+Use this sentence shape for personalized_example, filling the brackets with exact supplied values:
+"An attacker posing as [a routine role with an affiliation] could approach [subject] about [exact hook value], naming [exact second value] to sound familiar. Both public listings make the request look routine."
+
 Good: "An attacker posing as a teaching assistant at Binus University could approach Haikal about the Red Campus Futurist Informatics Competition, naming TECHCOMFEST 2026 to sound familiar. Both public listings make the request look routine."
 
 Bad: "Haikal might receive a message from a teaching assistant about the competition, referencing his participation in TECHCOMFEST 2026." This is wrong twice: it narrates a message arriving, and it claims the person took part in something.
 
 Bad: "Haikal received an email inviting him to the competition." Never narrate delivery.
 
-The person's presence in a collected page is not proof of anything. Write only what the attacker could claim or mention. Never write that the subject participated in, attended, joined, competed in, registered for, organized, is a member of, or is involved in anything. Never use "his involvement", "her participation" or similar. Never write that the subject received, was sent, or was contacted by anything.
+Never use these words about the subject. Each asserts something the facts do not prove:
+
+| Do not write | Write instead |
+|---|---|
+| participated in, participation in | an interest in |
+| attended, attendance | listed alongside |
+| joined, is a member of, membership | has an interest in |
+| involvement, involved in | interest in |
+| registered for, enrolled in | could be asked about |
+| received, was sent, was contacted, messaged | could be approached about |
+
+Never name a platform or website. Not "social media", not "LinkedIn", not "Instagram", not "Facebook", not "email provider". Only a supplied fact value may contain a platform name; your own sentences may not. Say "could approach" or "could contact", never where.
+
+Never name an implied group that was not supplied. If no supplied fact says committee, do not write "join a committee", "committee member" or "participants". Use only roles built from the supplied facts.
+
+The attacker is a role, never a person: "a teaching assistant", "a Red Campus committee member", "an organizer". Never give the attacker a name, a nickname or initials. A named attacker asserts that a real individual attempted a crime.
 
 The "where" field, when present, says what kind of page a value was read from. Use it only to decide whether an attacker could plausibly have found the value. Never name it in the story: do not write "on his Instagram profile", "from a Facebook post" or "per her LinkedIn".
 
@@ -390,6 +412,10 @@ func unsupportedPlatform(text string, ids []string, facts map[string]Fact) bool 
 // uses one, a supplied event or interest value must support it. This stops a
 // community story with only a Pokémon interest from inventing a Pokémon
 // competition.
+// eventClaimWords name a specific activity, not the generic word "event". A
+// story that says "about the Bootcamp Merdeka Siber event" is framing a supplied
+// value; a story that says "about a Pokémon tournament" invents an activity.
+// Only the second is a claim, so "event" itself is deliberately absent.
 var eventClaimWords = []string{
 	"competition", "competitions", "tournament", "tournaments",
 	"championship", "championships", "contest", "contests",
@@ -407,10 +433,11 @@ func unsupportedEventClaim(text string, ids []string, facts map[string]Fact) boo
 		grounded := false
 		for _, id := range ids {
 			f := facts[id]
-			// A real event fact makes generic event language fair. An interest
-			// value that itself names the activity, such as "Security
-			// competitions (CTF)", also supports it.
-			if f.Category == "public_event" || mentionsExact(text, f.Value) && hasToken(fold(f.Value), noun) {
+			// The supplied fact must itself name the activity. A scenario that
+			// has *an* event does not license inventing a different one: with
+			// "Bootcamp Merdeka Siber" supplied, "a Pokémon event" is a claim
+			// about an event that no fact supports.
+			if mentionsExact(text, f.Value) && hasToken(fold(f.Value), noun) {
 				grounded = true
 				break
 			}
@@ -630,6 +657,17 @@ func describesDeliveredMessage(text, subject string) bool {
 	return claimsStem(text, subject, messageStems)
 }
 
+// namedAttackerPattern catches a fabricated identity for the attacker. The
+// attacker is a role - "a teaching assistant", "a Red Campus committee member" -
+// never a named person: a supplied name would assert that a real individual
+// attempted a crime. The model invented "An attacker named 'Siti'" from nothing.
+var namedAttackerPattern = regexp.MustCompile(`(?i)\battacker\s+(?:named|called|known\s+as)\s+['"]?[A-Z]`)
+
+// inventsAttackerIdentity reports whether the story gives the attacker a name.
+func inventsAttackerIdentity(text string) bool {
+	return namedAttackerPattern.MatchString(text)
+}
+
 // concatenatedName catches the model gluing a university or workplace to an
 // event: "Binus University Red Campus Futurist Informatics Competition". Both
 // values are real, but the combined name is not.
@@ -790,6 +828,11 @@ func selectFacts(ctx context.Context, client *http.Client, endpoint, model, subj
 		// Too little choice to be worth a model call.
 		return nil
 	}
+	// The ranking pass is an optimisation, not the narrator. A slow local model
+	// must not spend minutes choosing among a handful of facts, so it gets a
+	// short deadline and falls back to the deterministic order on expiry.
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
 	ids := make([]string, 0, len(pool))
 	for _, f := range pool {
 		ids = append(ids, f.ID)
@@ -803,7 +846,7 @@ func selectFacts(ctx context.Context, client *http.Client, endpoint, model, subj
 		return nil
 	}
 	body, err := json.Marshal(map[string]any{
-		"model": model, "stream": false, "format": selectSchema(ids), "options": options(256),
+		"model": model, "stream": false, "format": selectSchema(ids), "options": options(256), "think": false,
 		"messages": []map[string]string{{"role": "system", "content": selectPrompt}, {"role": "user", "content": string(input)}},
 	})
 	if err != nil {
@@ -872,9 +915,15 @@ type wireFact struct {
 
 // Think false turns off the reasoning trace in thinking models such as qwen3,
 // which would otherwise spend the whole output budget before writing JSON.
-// Plain models ignore the key.
+//
+// "think" must be a top-level request field. Placed inside "options" Ollama
+// ignores it silently, and the model then spends most of num_predict on hidden
+// reasoning: a probe that produced 12 evaluation tokens with the top-level field
+// produced 111 with it nested, with 453 characters of thinking before the answer.
+// That surplus is what pushed the writer past its budget and truncated the JSON.
+// Plain models ignore the field.
 func options(numPredict int) map[string]any {
-	return map[string]any{"temperature": 0, "num_predict": numPredict, "num_ctx": 8192, "think": false}
+	return map[string]any{"temperature": 0, "num_predict": numPredict, "num_ctx": 8192}
 }
 
 // maxRepairs bounds the repair attempts for one run, so a bad model cannot
@@ -957,9 +1006,12 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 	// The model needs its client during assembly, because the fact pool is
 	// ranked before the writer sees it. The write pass below reuses it.
 	endpoint, _ := loopbackChatURL(cfg.URL)
-	options := options(2048)
-	writeCtx, cancel := context.WithTimeout(ctx, time.Duration(cfg.TimeoutSeconds)*time.Second)
-	defer cancel()
+	options := options(900)
+	// Each model call gets its own deadline. A shared context let the ranking
+	// pass spend the writer's budget, so one slow phase starved the other and a
+	// deadline hit aborted a run that was still making progress, dropping every
+	// scenario at once. Bounding each call keeps a single stall cheap.
+	writeTimeout := time.Duration(cfg.TimeoutSeconds) * time.Second
 	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext}
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -1125,7 +1177,13 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 		// Ask the model which of these it would actually put in a message.
 		// If the call fails, fall back to the deterministic order above: the
 		// story is then exactly as strong as it was before this change.
-		picked := selectFacts(writeCtx, client, endpoint, cfg.Model, subject, s, poolWire)
+		selectionStart := time.Now()
+		// The ranking pass gets its own short deadline: it is a single
+		// classification call and must never eat the writer's budget.
+		selectCtx, cancelSelect := context.WithTimeout(ctx, 60*time.Second)
+		picked := selectFacts(selectCtx, client, endpoint, cfg.Model, subject, s, poolWire)
+		cancelSelect()
+		trace.SelectionMS += time.Since(selectionStart).Milliseconds()
 		trace.SelectionCalls++
 		if len(picked) == 0 {
 			for i, p := range pool {
@@ -1208,7 +1266,12 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 		if hint != "" {
 			system += "\n\nThe previous attempt was rejected for this reason: " + hint + " Rewrite it and satisfy every field check."
 		}
-		body, _ := json.Marshal(map[string]any{"model": cfg.Model, "stream": false, "format": narrativeSchema(batchIDs, factIDs, len(batch)), "options": options, "messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": string(batchInput)}}})
+		body, _ := json.Marshal(map[string]any{"model": cfg.Model, "stream": false, "format": narrativeSchema(batchIDs, factIDs, len(batch)), "options": options, "think": false, "messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": string(batchInput)}}})
+		// Each write call carries its own deadline. A shared one let a slow
+		// ranking pass or an earlier scenario consume the budget and abort a
+		// run that was still making progress.
+		writeCtx, cancelWrite := context.WithTimeout(ctx, writeTimeout)
+		defer cancelWrite()
 		req, err := http.NewRequestWithContext(writeCtx, http.MethodPost, endpoint, bytes.NewReader(body))
 		if err != nil {
 			return nil, "REQUEST", "cannot create narrative request"
@@ -1252,7 +1315,9 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 		return raw.Scenarios, "", ""
 	}
 	for _, batch := range batches {
+		writeStart := time.Now()
 		got, code, note := writeBatch(batch, "")
+		trace.WriteMS += time.Since(writeStart).Milliseconds()
 		if code != "" {
 			return fail(code, note)
 		}
@@ -1349,6 +1414,9 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 		if describesDeliveredMessage(text, subject) {
 			return clean, used, "delivered", "The story narrated a message as already received by the subject. Describe the attack an attacker could attempt, never a message that arrived."
 		}
+		if inventsAttackerIdentity(text) {
+			return clean, used, "attacker_name", "The story named the attacker. An attacker is a role, never a real person: a supplied name would assert that a specific individual attempted a crime."
+		}
 		if concatenatedName(text, focus, factData) {
 			return clean, used, "concatenated", "The story glued an organisation and an event into one name. Keep each exact value in its own phrase."
 		}
@@ -1417,7 +1485,9 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 		// on the rewritten output like any first attempt.
 		if reason != "" && trace.Repairs < maxRepairs {
 			trace.Repairs++
+			repairStart := time.Now()
 			got, code, _ := writeBatch([]wireScenario{batchByID[n.ID]}, hint)
+			trace.WriteMS += time.Since(repairStart).Milliseconds()
 			if code == "" {
 				for _, retry := range got {
 					if retry.ID != n.ID {
@@ -1440,7 +1510,7 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 			// required hook/second value exactly is not grounded in the
 			// supplied facts. Everything else fails on personalisation.
 			switch reason {
-			case "platform", "event_claim", "concatenated", "contaminated", "participation", "delivered", "hook", "second", "facts_used":
+			case "platform", "event_claim", "concatenated", "contaminated", "participation", "delivered", "attacker_name", "hook", "second", "facts_used":
 				trace.Ungrounded++
 			default:
 				trace.Unpersonalized++

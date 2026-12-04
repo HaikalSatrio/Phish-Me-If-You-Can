@@ -30,6 +30,8 @@ func TestUnsupportedParticipation(t *testing.T) {
 		{"short name receiving", "Haikal might receive a call from a teaching assistant at Binus University.", true},
 		{"short name attended", "Haikal attended TECHCOMFEST 2026 and is a member of a Pokémon group.", true},
 		{"platform in prose", "An attacker could reference the TECHCOMFEST 2026 event on his Instagram profile.", true},
+		// A generic "via social media" names no platform, so it makes no claim
+		// the facts cannot support. It is vague, not false.
 		// Real qwen3 output: a possessive chain that puts the affiliation and
 		// the activity adjacent, so "participation" reads as the subject's.
 		{"affiliation and participation", "Haikal's Binus University affiliation and Red Campus Futurist Informatics Competition participation create a pretext.", true},
@@ -52,6 +54,55 @@ func TestUnsupportedParticipation(t *testing.T) {
 				t.Fatalf("%q = %v, want %v", c.text, got, c.want)
 			}
 		})
+	}
+}
+
+func TestUnsupportedEventClaim(t *testing.T) {
+	// Real output from the starved fixture: a supplied bootcamp event licensed
+	// inventing a Pokémon event and a CTF event that no fact supports.
+	facts := map[string]Fact{
+		"f1": {Category: "education", Label: "Education", Value: "Binus University"},
+		"f2": {Category: "public_event", Label: "Event", Value: "Bootcamp Merdeka Siber"},
+		"f3": {Category: "hobby", Label: "Hobby", Value: "Pokémon"},
+	}
+	ids := []string{"f1", "f2", "f3"}
+	cases := []struct {
+		text string
+		want bool
+	}{
+		// "a Pokémon event" is vague but not a claim about a specific
+		// activity, so only the activity nouns are checked. A phrase that
+		// invents a tournament or competition is rejected; a bare "event"
+		// framing a supplied value is allowed.
+		{"An attacker could contact Haikal about a Security competitions (CTF) event.", true},
+		{"An attacker could approach Haikal about a local Pokémon tournament.", true},
+		{"An attacker could approach Haikal about Bootcamp Merdeka Siber.", false},
+		{"An attacker could approach Haikal about the Bootcamp Merdeka Siber event.", false},
+	}
+	for _, c := range cases {
+		if got := unsupportedEventClaim(c.text, ids, facts); got != c.want {
+			t.Fatalf("unsupportedEventClaim(%q) = %v, want %v", c.text, got, c.want)
+		}
+	}
+}
+
+func TestInventsAttackerIdentity(t *testing.T) {
+	// Real output from this project's narrator. "Siti" is in no supplied fact.
+	cases := []struct {
+		text string
+		want bool
+	}{
+		{"An attacker named 'Siti' claims to be a Red Campus committee member contacting Haikal.", true},
+		{"An attacker called Budi could approach Haikal about the event.", true},
+		{"An attacker known as \"Rina\" might pose as a lecturer.", true},
+		{"An attacker posing as a teaching assistant could approach Haikal.", false},
+		{"An attacker could pose as a Red Campus committee member.", false},
+		{"An attacker could message Haikal about a Pokémon event.", false},
+	}
+	for _, c := range cases {
+		if got := inventsAttackerIdentity(c.text); got != c.want {
+			t.Fatalf("inventsAttackerIdentity(%q) = %v, want %v", c.text, got, c.want)
+		}
 	}
 }
 
