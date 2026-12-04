@@ -311,6 +311,11 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			b.Next = "Go through the pages we found and mark the ones that are really yours, then save your review."
 		case r.Coverage < r.MinimumCoverage:
 			b.Next = fmt.Sprintf("Only %d%% of the searches finished, which is too few to judge. Run the search again later.", percent(r.Coverage))
+			var open []string
+			b.Messages, open = messages(r, exposedFacts(c, r), threshold)
+			if len(open) > 0 {
+				b.Next += " The scam messages below are based only on the pages read so far."
+			}
 		default:
 			b.Next = "The pages you confirmed don't show any personal details we can assess. Confirm more of your pages if you have them."
 		}
@@ -380,57 +385,8 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 		b.Findings = append(b.Findings, Finding{Kind: key, Title: title, Values: strings.Join(values, ", ") + more, Why: why, Where: "Found on " + whereFound(t.ids, cards) + ".", Impact: impact, ImpactKey: impactKey})
 	}
 
-	open := []string{}
-	for _, s := range r.Scenarios {
-		names, ok := messageNames[s.ID]
-		if !ok {
-			title, hint := scenarioName(s.ID)
-			names = [2]string{title, hint}
-		}
-		m := Message{ID: s.ID, Title: names[0], Description: names[1], Possible: s.Support >= threshold}
-		if m.Possible {
-			open = append(open, s.ID)
-			m.Status = "Could be written now"
-			hooks := []string{}
-			met := map[string]bool{}
-			for _, cat := range s.Met {
-				met[cat] = true
-			}
-			seen := map[string]bool{}
-			if a := r.Attributions; a != nil {
-				for _, f := range a.Facts {
-					value := clean(f.Value)
-					k := f.Category + "|" + bucketFor(f.Category).dedupe(value)
-					if !met[f.Category] || value == "" || seen[k] || len(hooks) == 3 {
-						continue
-					}
-					seen[k] = true
-					hooks = append(hooks, value)
-				}
-			}
-			m.Why = "The details it needs are public."
-			if len(hooks) > 0 {
-				m.Why = "A scammer could mention " + joinHuman(hooks) + "."
-			}
-		} else {
-			m.Status = "Hard to write yet"
-			nouns := []string{}
-			seen := map[string]bool{}
-			for _, cat := range s.Missing {
-				noun := missingNoun[cat]
-				if noun == "" {
-					noun = "your " + strings.ReplaceAll(cat, "_", " ")
-				}
-				if !seen[noun] {
-					seen[noun] = true
-					nouns = append(nouns, noun)
-				}
-			}
-			m.Why = "A scammer doesn't know " + joinOr(nouns) + "."
-		}
-		b.Messages = append(b.Messages, m)
-	}
-	sort.SliceStable(b.Messages, func(i, j int) bool { return b.Messages[i].Possible && !b.Messages[j].Possible })
+	var open []string
+	b.Messages, open = messages(r, exposedFacts(c, r), threshold)
 
 	switch {
 	case len(open) > 0 && contact != "":
@@ -547,4 +503,83 @@ func them(n int) string {
 		return "it"
 	}
 	return "them"
+}
+
+// messages says, for each kind of scam message, whether the public facts are
+// enough to write it, and which facts a scammer would use. Messages that can
+// be written come first; open lists their ids.
+func messages(r domain.Report, facts []domain.Attribution, threshold float64) (out []Message, open []string) {
+	for _, s := range r.Scenarios {
+		names, ok := messageNames[s.ID]
+		if !ok {
+			title, hint := scenarioName(s.ID)
+			names = [2]string{title, hint}
+		}
+		m := Message{ID: s.ID, Title: names[0], Description: names[1], Possible: s.Support >= threshold}
+		if m.Possible {
+			open = append(open, s.ID)
+			m.Status = "Could be written now"
+			hooks := []string{}
+			met := map[string]bool{}
+			for _, cat := range s.Met {
+				met[cat] = true
+			}
+			seen := map[string]bool{}
+			for _, f := range facts {
+				value := clean(f.Value)
+				k := f.Category + "|" + bucketFor(f.Category).dedupe(value)
+				if !met[f.Category] || value == "" || seen[k] || len(hooks) == 3 {
+					continue
+				}
+				seen[k] = true
+				hooks = append(hooks, value)
+			}
+			m.Why = "The details it needs are public."
+			if len(hooks) > 0 {
+				m.Why = "A scammer could mention " + joinHuman(hooks) + "."
+			}
+		} else {
+			m.Status = "Hard to write yet"
+			nouns := []string{}
+			seen := map[string]bool{}
+			for _, cat := range s.Missing {
+				noun := missingNoun[cat]
+				if noun == "" {
+					noun = "your " + strings.ReplaceAll(cat, "_", " ")
+				}
+				if !seen[noun] {
+					seen[noun] = true
+					nouns = append(nouns, noun)
+				}
+			}
+			m.Why = "A scammer doesn't know " + joinOr(nouns) + "."
+		}
+		out = append(out, m)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Possible && !out[j].Possible })
+	return out, open
+}
+
+// exposedFacts lists the facts the scorer counted. With a score they carry
+// their attribution. Without one, because too few searches finished, they
+// are read from the same eligible evidence, so the scam messages can still
+// be shown: more searches can only add facts, not take these away.
+func exposedFacts(c domain.Case, r domain.Report) []domain.Attribution {
+	if r.Attributions != nil {
+		return r.Attributions.Facts
+	}
+	byID := map[string]domain.Evidence{}
+	for _, e := range c.Evidence {
+		byID[e.ID] = e
+	}
+	out := []domain.Attribution{}
+	for _, id := range r.Dimensions["discoverability"].EvidenceIDs {
+		if e, ok := byID[id]; ok {
+			out = append(out, domain.Attribution{ID: e.ID, CandidateID: e.CandidateID, Category: e.Type, Value: e.Value})
+		}
+	}
+	for _, f := range r.DerivedFacts {
+		out = append(out, domain.Attribution{CandidateID: f.CandidateID, Category: f.Category, Value: f.Value})
+	}
+	return out
 }

@@ -278,7 +278,11 @@ func (s *Server) view(id string, c domain.Case) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, 0), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c)}, nil
+	threshold := 0.0
+	if s.policy.Remediation != nil {
+		threshold = s.policy.Remediation.ScenarioThreshold
+	}
+	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c)}, nil
 }
 
 func isDemo(id string, c domain.Case) bool {
@@ -376,8 +380,18 @@ func (s *Server) exportReport(w http.ResponseWriter, r *http.Request) {
 		in.Authorization = s.authorization(id)
 	}
 	if s.options.Narrator.Enabled() && r.URL.Query().Get("narrate") != "0" {
-		narratives, _ := scenario.Narrate(r.Context(), s.options.Narrator, in)
+		narratives, trace := scenario.Narrate(r.Context(), s.options.Narrator, in)
 		in.Narratives, in.NarrativeModel = narratives, s.options.Narrator.Model
+		// One line per report in the server's terminal, so a model that is
+		// down, slow or unhelpful is visible. It carries counts, not facts.
+		note := ""
+		if trace.ErrorCode != "" {
+			note = " · " + trace.ErrorCode
+		}
+		if trace.Note != "" {
+			note += " · " + trace.Note
+		}
+		fmt.Printf("Report %s narratives: %s, %d written, %d dropped, %.1fs%s\n", id, trace.Status, trace.Generated, trace.Dropped, float64(trace.DurationMS)/1000, note)
 	}
 	var b bytes.Buffer
 	if err := report.Render(&b, in); err != nil {

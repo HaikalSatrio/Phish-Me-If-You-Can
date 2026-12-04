@@ -218,3 +218,35 @@ func TestReportShowsPageTitlesInFull(t *testing.T) {
 		t.Error("a page title was altered in the plain report")
 	}
 }
+
+// A search that only partly finished has no score, but the facts found so
+// far already decide which scam messages can be written, so the report and
+// the narrator still get them.
+func TestPartialSearchStillShowsScamMessages(t *testing.T) {
+	c, p := demo(t, "CONFIRM")
+	r, err := scoring.Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PES, r.Attributions, r.Remediation = nil, nil, nil
+	r.Coverage, r.MinimumCoverage = 0.4, 0.75
+	in := Input{ID: "demo", Demo: true, Case: c, Report: r, Policy: p, GeneratedAt: time.Unix(0, 0)}
+
+	b := Brief(c, r, scenarioThreshold(in))
+	if b.Scored || len(b.Messages) == 0 || !b.Messages[0].Possible || !strings.HasPrefix(b.Messages[0].Why, "A scammer could mention ") {
+		t.Fatalf("partial search briefing: %+v", b)
+	}
+	if !strings.Contains(b.Next, "based only on the pages read so far") {
+		t.Errorf("next: %q", b.Next)
+	}
+	_, seeds, facts := NarrationSeeds(in)
+	if len(seeds) == 0 || len(facts) == 0 {
+		t.Fatalf("narrator gets nothing on a partial search: %d seeds, %d facts", len(seeds), len(facts))
+	}
+
+	r.IdentityStates = map[string]string{}
+	in.Report = r
+	if _, seeds, _ := NarrationSeeds(in); seeds != nil {
+		t.Error("nothing confirmed, yet the narrator was asked")
+	}
+}

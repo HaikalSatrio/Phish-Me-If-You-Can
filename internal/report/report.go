@@ -446,7 +446,9 @@ func NarrationSeeds(in Input) (subject string, scenarios []ScenarioSeed, facts [
 			accepted = true
 		}
 	}
-	if r.PES == nil || !accepted {
+	// Without a score because too few searches finished, the facts found so
+	// far still decide which messages can be written, so they are narrated.
+	if !accepted || (r.PES == nil && r.Coverage >= r.MinimumCoverage) {
 		return subject, nil, nil
 	}
 	threshold := scenarioThreshold(in)
@@ -470,12 +472,12 @@ func NarrationSeeds(in Input) (subject string, scenarios []ScenarioSeed, facts [
 		return subject, nil, nil
 	}
 	name := accountNamer(cardMap(in.Case))
-	if a := r.Attributions; a != nil {
+	{
 		// The same value usually appears on several confirmed accounts or in
 		// several snippets. Give the narrator one row per value so repeated
 		// interests do not crowd out the rest of the evidence.
 		index := map[string]int{}
-		for _, f := range a.Facts {
+		for _, f := range exposedFacts(in.Case, r) {
 			value := clean(f.Value)
 			if value == "" {
 				continue
