@@ -328,7 +328,10 @@ function renderFacts() {
     ? `All other details (${others})`
     : `All details (${others})`;
   $("factMore").hidden = !others;
+  // With nothing to ask, a closed fold under the heading looks like an empty
+  // section; show the list itself.
   if (
+    !ask.children.length ||
     [...state.factDraft.keys()].some((k) =>
       facts.some((f) => factKey(f) === k && f.status !== "needs_confirmation"),
     )
