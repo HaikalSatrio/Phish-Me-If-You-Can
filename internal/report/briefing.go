@@ -591,26 +591,49 @@ func messages(r domain.Report, facts []domain.Attribution, threshold float64) (o
 	return out, open
 }
 
-// exposedFacts lists the facts the scorer counted. With a score they carry
-// their attribution. Without one, because too few searches finished, they
-// are read from the same eligible evidence, so the scam messages can still
-// be shown: more searches can only add facts, not take these away.
+// exposedFacts lists the grounded facts a narrator may reference. With a
+// score they carry their attribution; without one, because too few searches
+// finished, they are read from the same eligible evidence, so the scam
+// messages can still be shown: more searches can only add facts, not take
+// these away.
+//
+// It also adds the confirmed derived clues. Those are the richest context the
+// pipeline produces - roles, schools, events, interests, dates read from the
+// person's own pages - and they are exactly what makes a pretext specific.
+// Attributions only carry the players a Shapley game had room for, so using
+// only those would hand the narrator a small fraction of the corpus.
 func exposedFacts(c domain.Case, r domain.Report) []domain.Attribution {
-	if r.Attributions != nil {
-		return r.Attributions.Facts
-	}
-	byID := map[string]domain.Evidence{}
-	for _, e := range c.Evidence {
-		byID[e.ID] = e
-	}
 	out := []domain.Attribution{}
-	for _, id := range r.Dimensions["discoverability"].EvidenceIDs {
-		if e, ok := byID[id]; ok {
-			out = append(out, domain.Attribution{ID: e.ID, CandidateID: e.CandidateID, Category: e.Type, Value: e.Value})
+	seen := map[string]bool{}
+	add := func(a domain.Attribution) {
+		value := strings.ToLower(strings.TrimSpace(a.Value))
+		if value == "" {
+			return
+		}
+		key := a.Category + "|" + value
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, a)
+	}
+	if r.Attributions != nil {
+		for _, f := range r.Attributions.Facts {
+			add(f)
+		}
+	} else {
+		byID := map[string]domain.Evidence{}
+		for _, e := range c.Evidence {
+			byID[e.ID] = e
+		}
+		for _, id := range r.Dimensions["discoverability"].EvidenceIDs {
+			if e, ok := byID[id]; ok {
+				add(domain.Attribution{ID: e.ID, CandidateID: e.CandidateID, Category: e.Type, Value: e.Value, Source: "observed"})
+			}
 		}
 	}
 	for _, f := range r.DerivedFacts {
-		out = append(out, domain.Attribution{CandidateID: f.CandidateID, Category: f.Category, Value: f.Value})
+		add(domain.Attribution{CandidateID: f.CandidateID, Category: f.Category, Value: f.Value, Source: "derived", EvidenceIDs: f.EvidenceIDs})
 	}
 	return out
 }

@@ -1,6 +1,11 @@
 param(
     [ValidateRange(1024, 65535)][int]$Port = 8787,
-    [switch]$Restart
+    [switch]$Restart,
+    # The narrator is off unless a model is named, so passing this through is
+    # what keeps a restarted server able to write scenario narratives.
+    [string]$Model = 'qwen2.5:7b',
+    [string]$OllamaUrl = 'http://127.0.0.1:11434',
+    [ValidateRange(1, 3600)][int]$NarrateTimeout = 200
 )
 
 $ErrorActionPreference = 'Stop'
@@ -76,6 +81,9 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $stdout = Join-Path $dataDirectory "ui-$stamp.log"
 $stderr = Join-Path $dataDirectory "ui-$stamp-error.log"
 $arguments = @('serve', '-addr', $address, '-root', ('"' + $repositoryRoot + '"'))
+if ($Model) {
+    $arguments += @('-model', $Model, '-ollama-url', $OllamaUrl, '-narrate-timeout', "$NarrateTimeout")
+}
 $uiProcess = Start-Process -FilePath $binary -ArgumentList $arguments -WorkingDirectory $repositoryRoot -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
 Set-Content -LiteralPath $pidFile -Value $uiProcess.Id
 $deadline = [DateTime]::UtcNow.AddSeconds(15)
