@@ -11,7 +11,13 @@ func TestFocusedCrawlExpandsRelevantNavigationAndRecordsRemainingPages(t *testin
 		visited := map[string]int{}
 		seed := "https://portfolio.example/"
 		links := []string{seed + "education", seed + "experience", seed + "projects/a", seed + "projects/b", seed + "contact", seed + "awards"}
+		handles := 0
 		page := &anchorPage{response: func(q Query) Result {
+			if strings.HasPrefix(q.URL, "https://www.instagram.com/") {
+				// Handles built from the name get what the pages left.
+				handles++
+				return Result{Status: "SUCCESS", Requests: 1, Access: answered}
+			}
 			visited[q.URL]++
 			p := Profile{URL: q.URL}
 			if q.URL == seed {
@@ -21,6 +27,9 @@ func TestFocusedCrawlExpandsRelevantNavigationAndRecordsRemainingPages(t *testin
 		}}
 		d := Discovery{page: page}
 		r := d.Collect(context.Background(), Query{Name: "Mira Anindya Putri", URL: seed, Focused: true, Budget: budget, Limit: 2})
+		if budget == 3 && handles != 0 || budget == 10 && handles != maxHandleChecks {
+			t.Fatalf("handle checks did not wait for the seed's pages: %d", handles)
+		}
 		if r.Requests > budget || visited[seed+"logout"] > 0 || visited["https://unrelated.example/about"] > 0 {
 			t.Fatalf("crawl left scope or exceeded budget: %v %+v", visited, r)
 		}
