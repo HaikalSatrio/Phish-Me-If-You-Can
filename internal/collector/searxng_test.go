@@ -250,6 +250,39 @@ func TestSearXNGCloakedLinksFailVisibly(t *testing.T) {
 	}
 }
 
+func TestSearXNGRetriesEachPhraseWithoutQuotes(t *testing.T) {
+	var queries []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		query := req.URL.Query().Get("q")
+		queries = append(queries, query)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(query, `"`) {
+			w.Write([]byte(`{"results":[],"unresponsive_engines":[]}`))
+			return
+		}
+		w.Write([]byte(`{"results":[{"url":"https://example.org/mira","title":"Mira Example","content":"Engineer"}],"unresponsive_engines":[]}`))
+	}))
+	defer s.Close()
+	c, err := NewSearXNG(s.URL, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := c.Collect(context.Background(), Query{Name: "Mira Example", Company: "Orbit University", Role: "Data Science Student", Focused: true, Budget: 6, Limit: 5})
+	if r.Status != "SUCCESS" || len(r.Profiles) != 1 {
+		t.Fatalf("role phrases did not recover a profile: %+v", r)
+	}
+	want := "Mira Example Orbit University Data Science Student"
+	found := false
+	for _, query := range queries {
+		if query == want {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("company-and-role phrase was not retried without quotes: %q", queries)
+	}
+}
+
 func TestSearXNGRetriesQuotedPhraseWithoutQuotes(t *testing.T) {
 	var queries []string
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
