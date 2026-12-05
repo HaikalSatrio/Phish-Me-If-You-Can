@@ -8,3 +8,22 @@ search:
   formats:
     - html
     - json
+engines:
+  # Brave cloaks every web result as a host-less search.brave.com/go/v1
+  # redirect (Brave anti-scraping change, 2026-11-11). The destination is
+  # encrypted and cannot be recovered server side, so its web results are
+  # unusable: keep the engine off instead of returning dead links.
+  - name: brave
+    disabled: true
+  # Yahoo returns real destination URLs and is the general-purpose engine
+  # that still answers scraped queries; enable it so searches do not depend
+  # on the cloaked Brave engine. The collector names it explicitly through
+  # searxng_engines, so a broken engine cannot add hostless rows or a
+  # spurious "upstream unavailable" entry to a healthy search.
+  - name: yahoo
+    disabled: false
+  # DuckDuckGo answers scraped queries with a certificate failure from this
+  # host, which would add an unresponsive engine to every result page. Keep
+  # it off until its TLS path works again.
+  - name: duckduckgo
+    disabled: true

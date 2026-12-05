@@ -1,7 +1,7 @@
 {
   "version": "public_collection_access_v4",
   "searxng_url": "http://127.0.0.1:8888",
-  "searxng_engines": ["bing", "yahoo"],
+  "searxng_engines": ["yahoo"],
   "candidate_limit": 5,
   "request_budget": 20,
   "max_attempts": 3,

@@ -36,7 +36,7 @@ func TestGoogleHTMLParsing(t *testing.T) {
 }
 
 func TestPublicURLBoundaries(t *testing.T) {
-	for _, raw := range []string{"http://127.0.0.1/", "http://[::1]/", "http://169.254.169.254/", "http://10.0.0.1/", "http://localhost/", "file:///etc/passwd", "https://user:pass@example.org/", "http://example.org:8080/"} {
+	for _, raw := range []string{"http://127.0.0.1/", "http://[::1]/", "http://169.254.169.254/", "http://10.0.0.1/", "http://localhost/", "file:///etc/passwd", "https://user:pass@example.org/", "http://example.org:8080/", "http://go/v1/token", "http:///go/v1/token"} {
 		if _, err := cleanURL(raw); err == nil {
 			t.Fatalf("unsafe URL accepted: %s", raw)
 		}
