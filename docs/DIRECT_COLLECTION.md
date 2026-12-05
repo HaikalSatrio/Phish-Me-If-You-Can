@@ -6,7 +6,7 @@ The GitHub `github-html-v4` rule maps explicit company, location, website, and e
 
 ## Usage
 
-Current rules are `github-html-v4` and `devto-html-v3`. Visible profile text excludes hidden child elements. Links nested inside company/location fields are not interpreted as personal website/email fields. See [the corrective regression tests](EXISTING-REPAIRS-2026-11-28.md).
+Current rules are `github-html-v4` and `devto-html-v3`. Visible profile text excludes hidden child elements. Links nested inside company/location fields are not interpreted as personal website/email fields. See [the corrective regression tests](archive/EXISTING-REPAIRS-2026-11-28.md).
 
 Run from the repository root. Use an account you own or are authorized to assess.
 

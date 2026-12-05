@@ -77,11 +77,11 @@ Rujukan implementasi: [SearXNG Search API](https://docs.searxng.org/dev/search_a
 
 `go test ./...`, `go vet ./...`, tes race untuk collector/search, serta tes reporter konsistensi lulus. Tes regresi mencakup budget retry, `Retry-After`, cooldown antarproses, perpanjangan cooldown, pemilihan engine, kegagalan satu engine tanpa memblokir layanan, dan penolakan sertifikat tidak tepercaya pada mode TLS kompatibel.
 
-- Diagnosis: [JSON probe](../benchmarks/results/2026-10-27-access-diagnostics.json).
-- Final: [akses dan status sumber](../benchmarks/results/2026-10-27-access-final.json), [cakupan dan konsistensi](../benchmarks/results/2026-10-27-access-final-consistency.json).
-- Iterasi sebelumnya: [1](../benchmarks/results/2026-10-27-access-iteration-1.json), [2 parsial](../benchmarks/results/2026-10-27-access-iteration-2.json), [3 parsial](../benchmarks/results/2026-10-27-access-iteration-3.json), [4 parsial](../benchmarks/results/2026-10-27-access-iteration-4.json).
-- Baseline: [hasil konsistensi](../benchmarks/results/2026-10-27-consistency.json).
-- Penggunaan WSL dan pengaturan: [panduan akses](ACCESS-RELIABILITY.md).
+- Diagnosis: [JSON probe](../../benchmarks/results/2026-10-27-access-diagnostics.json).
+- Final: [akses dan status sumber](../../benchmarks/results/2026-10-27-access-final.json), [cakupan dan konsistensi](../../benchmarks/results/2026-10-27-access-final-consistency.json).
+- Iterasi sebelumnya: [1](../../benchmarks/results/2026-10-27-access-iteration-1.json), [2 parsial](../../benchmarks/results/2026-10-27-access-iteration-2.json), [3 parsial](../../benchmarks/results/2026-10-27-access-iteration-3.json), [4 parsial](../../benchmarks/results/2026-10-27-access-iteration-4.json).
+- Baseline: [hasil konsistensi](../../benchmarks/results/2026-10-27-consistency.json).
+- Penggunaan WSL dan pengaturan: [panduan akses](../ACCESS-RELIABILITY.md).
 - Snapshot mentah lokal: `data/access-repair-20261027/`; tidak masuk Git.
 
 Perubahan utama ada di `access.go`, `dns_https.go`, `public_http.go`, `searxng.go`, dan `search.go`. `model.go` menambahkan jejak transport terpisah dari coverage/PES. Konfigurasi final berada di `configs/collector-reliable-v4.json` dan bersifat opt-in.

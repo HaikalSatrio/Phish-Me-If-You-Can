@@ -26,9 +26,9 @@ Sejak `exposure-graph-v2`, lapisan perantara `internal/clues` (`clues-v2`) memba
 
 PES adalah indeks eksperimental exposure, bukan probabilitas seseorang akan terkena phishing. Bobot, threshold, dan rubric contoh belum divalidasi secara empiris.
 
-Perbaikan algoritma terbaru mencakup pemetaan field GitHub HTML, preservasi konflik/provenance ketika hasil digabung, filter benturan nama pada judul profil, dan pendidikan eksplisit dalam prosa. Lihat [hasil sebelum/sesudah dan pekerjaan berikutnya](ALGORITHM-PROGRESS-2026-11-28.md). Evaluasi terbaru bersifat offline dan sintetis; bukan ukuran akurasi web atau identitas nyata.
+Perbaikan algoritma terbaru mencakup pemetaan field GitHub HTML, preservasi konflik/provenance ketika hasil digabung, filter benturan nama pada judul profil, dan pendidikan eksplisit dalam prosa. Lihat [hasil sebelum/sesudah dan pekerjaan berikutnya](archive/ALGORITHM-PROGRESS-2026-11-28.md). Evaluasi terbaru bersifat offline dan sintetis; bukan ukuran akurasi web atau identitas nyata.
 
-Koreksi lanjutan untuk implementasi yang sudah ada tersedia pada `relations-v13`: penanganan pertanyaan, atribusi tautan profil, konten tersembunyi, provenance nama, dan pengikatan alias. Lihat [bukti regresi perbaikan](EXISTING-REPAIRS-2026-11-28.md).
+Koreksi lanjutan untuk implementasi yang sudah ada tersedia pada `relations-v13`: penanganan pertanyaan, atribusi tautan profil, konten tersembunyi, provenance nama, dan pengikatan alias. Lihat [bukti regresi perbaikan](archive/EXISTING-REPAIRS-2026-11-28.md).
 
 ## Menjalankan (CLI)
 

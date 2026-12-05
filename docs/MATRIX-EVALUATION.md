@@ -1,6 +1,6 @@
 # International collection and extraction evaluation
 
-See the [completed 26 October 2026 results](MATRIX-RESULTS-2026-10-26.md) for the 800-output primary run, source audit, subsequent fixes, and remaining limits.
+See the [completed 26 October 2026 results](archive/MATRIX-RESULTS-2026-10-26.md) for the 800-output primary run, source audit, subsequent fixes, and remaining limits.
 
 The public matrix contains 200 distinct people and four modes per person: web collection with rules, collection with a supplied account and rules, and local Qwen replay of each collection. Model comparisons use identical observed evidence within each pair. They do not repeat a web search and attribute changing search results to the model.
 

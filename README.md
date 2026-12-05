@@ -97,6 +97,7 @@ Daftar lengkap flag dan perilaku tiap perintah ada di [referensi lengkap](docs/R
 - Pengumpulan: [web dan sosial](docs/WEB_AND_SOCIAL.md), [Instagram](docs/INSTAGRAM-COLLECTOR.md), [GitHub/collector](docs/COLLECTORS.md), [direct](docs/DIRECT_COLLECTION.md), [penemuan akun publik](docs/PUBLIC-ACCOUNT-DISCOVERY.md), [keandalan akses](docs/ACCESS-RELIABILITY.md)
 - Analisis: [ekstraksi](docs/EXTRACTION.md), [review identitas](docs/IDENTITY-REVIEW.md), [ringkasan profil](docs/PROFILE-SUMMARY.md), [penelusuran bertahap](docs/ITERATIVE-RESEARCH.md)
 - Evaluasi: [benchmark](docs/BENCHMARK.md), [matriks 200 nama](docs/MATRIX-EVALUATION.md), [validasi](docs/VALIDATION.md), [kualitas narasi](docs/NARRATOR-QUALITY.md)
+- [Arsip](docs/archive/): catatan bertanggal, hasil eksperimen, dan brainstorming yang tidak lagi menjadi panduan utama
 
 ## Privasi dan etika
 

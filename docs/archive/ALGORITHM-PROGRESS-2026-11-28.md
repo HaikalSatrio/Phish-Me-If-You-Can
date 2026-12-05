@@ -25,7 +25,7 @@ Status perubahan di atas: **VERIFIED melalui test lokal**, bukan verifikasi kebe
 
 TP/FP/FN dinilai terhadap label fixture. Corpus baru ditulis untuk pengembangan perubahan ini, bukan held-out. Corpus lama juga sudah menjadi regression set. Tidak ada klaim peningkatan akurasi identitas, recall web, atau generalisasi ke populasi nyata. Dua kasus lama yang sebelumnya terlewat, pendidikan dalam prosa dan relasi dua kalimat bersebelahan, kini tertangkap. General pronoun resolution tetap tidak didukung; kelulusan fixture tidak membuktikan semua bentuk bahasa sudah tertangani. Latensi benchmark lokal tidak dipakai sebagai klaim percepatan.
 
-[Ringkasan mesin beserta hash dan referensi artefak](../benchmarks/results/2026-11-28-algorithm-regression.json). Laporan mentah disimpan di direktori lokal `data/algorithm-review-20261128-011525/` dan tidak masuk Git.
+[Ringkasan mesin beserta hash dan referensi artefak](../../benchmarks/results/2026-11-28-algorithm-regression.json). Laporan mentah disimpan di direktori lokal `data/algorithm-review-20261128-011525/` dan tidak masuk Git.
 
 ## Validasi dan reproduksi
 

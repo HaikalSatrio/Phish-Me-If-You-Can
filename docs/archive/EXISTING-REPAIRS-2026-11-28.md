@@ -27,7 +27,7 @@ Pada enam kasus baru dalam `fixtures/benchmark-existing-repairs-v1.json`:
 
 Kontrol corpus lama juga tetap lulus: filter 10 kasus menghasilkan TP 5/FP 0/FN 0; ekstraksi 24 kasus menghasilkan TP 16/FP 0/FN 0, dengan abstention benar 11/11. Ini regression set development, bukan held-out atau ukuran ketepatan identitas nyata. Angka baru tidak boleh dibandingkan langsung dengan angka corpus lama yang berbeda.
 
-[Ringkasan mesin beserta hash](../benchmarks/results/2026-11-28-existing-repairs.json) mencatat kedua executable, kode yang diuji, corpus, dan laporan. Laporan mentah tetap berada di direktori lokal `data/existing-repairs-20261128-015936/` yang tidak masuk Git. Laporan v12 sebelumnya tidak diubah.
+[Ringkasan mesin beserta hash](../../benchmarks/results/2026-11-28-existing-repairs.json) mencatat kedua executable, kode yang diuji, corpus, dan laporan. Laporan mentah tetap berada di direktori lokal `data/existing-repairs-20261128-015936/` yang tidak masuk Git. Laporan v12 sebelumnya tidak diubah.
 
 ## Validasi
 

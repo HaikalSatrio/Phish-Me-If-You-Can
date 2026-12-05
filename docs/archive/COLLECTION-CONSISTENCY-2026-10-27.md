@@ -99,10 +99,10 @@ Saran sementara untuk pemakaian: berikan petunjuk akun yang memang diketahui; un
 
 ## Artefak dan menjalankan ulang di WSL
 
-- [Hasil per sesi dan ringkasan](../benchmarks/results/2026-10-27-consistency.json).
-- [Audit 56 pasangan subjek/URL](../benchmarks/results/2026-10-27-consistency-audit.json).
-- [Probe sumber](../benchmarks/results/2026-10-27-consistency-source-probes.json).
-- [Corpus pilot](../fixtures/consistency-pilot-v1.json).
+- [Hasil per sesi dan ringkasan](../../benchmarks/results/2026-10-27-consistency.json).
+- [Audit 56 pasangan subjek/URL](../../benchmarks/results/2026-10-27-consistency-audit.json).
+- [Probe sumber](../../benchmarks/results/2026-10-27-consistency-source-probes.json).
+- [Corpus pilot](../../fixtures/consistency-pilot-v1.json).
 - Snapshot dan log asli: `data/consistency-20261027/` (lokal, diabaikan Git).
 
 ```bash

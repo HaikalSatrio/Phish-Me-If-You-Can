@@ -1,6 +1,6 @@
 # Validation
 
-The current deterministic extraction pipeline is `relations-v13`. The dated entries below describe historical validation of earlier versions, not the current pipeline's accuracy. See [the matrix and post-audit evaluation](MATRIX-RESULTS-2026-10-26.md) and [the later access evaluation](ACCESS-RELIABILITY-2026-10-27.md) for subsequent results and their limits.
+The current deterministic extraction pipeline is `relations-v13`. The dated entries below describe historical validation of earlier versions, not the current pipeline's accuracy. See [the matrix and post-audit evaluation](archive/MATRIX-RESULTS-2026-10-26.md) and [the later access evaluation](archive/ACCESS-RELIABILITY-2026-10-27.md) for subsequent results and their limits.
 
 ## Evidence provenance checks, 4 December 2026
 

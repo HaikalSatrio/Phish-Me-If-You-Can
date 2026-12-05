@@ -4,7 +4,7 @@ The international matrix completed 200 people in four modes, producing 800 saved
 
 ## Scope and controls
 
-The frozen corpus contains 200 distinct people across acting (41), music (41), science/technology (36), sport (41), and writing/public education (41). Account clues cover Instagram (62), Facebook (62), X (61), and GitHub (15). References contain 53 distinct country identifiers. Forty names were used for development and 160 were initially held out. See [methodology and commands](MATRIX-EVALUATION.md).
+The frozen corpus contains 200 distinct people across acting (41), music (41), science/technology (36), sport (41), and writing/public education (41). Account clues cover Instagram (62), Facebook (62), X (61), and GitHub (15). References contain 53 distinct country identifiers. Forty names were used for development and 160 were initially held out. See [methodology and commands](../MATRIX-EVALUATION.md).
 
 All people were selected through Wikipedia articles and public Wikidata account statements. This favors prominent people and the new Wikipedia fallback. It does not represent people with sparse public information, private accounts, or all supported account adapters. A supplied account is a clue, not verified ownership.
 
@@ -66,9 +66,9 @@ Next evaluation should use a separately labeled corpus that includes less promin
 
 ## Artifacts and implementation identifiers
 
-- [Primary JSON](../benchmarks/results/2026-10-26-public-matrix.json) and [per-case CSV](../benchmarks/results/2026-10-26-public-matrix.csv).
-- [Source audit](../benchmarks/results/2026-10-26-source-audit.json), with labels, reasons, source URLs, and quotation/snapshot hashes. Full quotations remain in local ignored snapshots.
-- [Post-audit rules replay, model revalidation, recovery, and smoke results](../benchmarks/results/2026-10-26-matrix-post-audit.json).
+- [Primary JSON](../../benchmarks/results/2026-10-26-public-matrix.json) and [per-case CSV](../../benchmarks/results/2026-10-26-public-matrix.csv).
+- [Source audit](../../benchmarks/results/2026-10-26-source-audit.json), with labels, reasons, source URLs, and quotation/snapshot hashes. Full quotations remain in local ignored snapshots.
+- [Post-audit rules replay, model revalidation, recovery, and smoke results](../../benchmarks/results/2026-10-26-matrix-post-audit.json).
 
 | Component | SHA256 or model digest |
 | --- | --- |
