@@ -147,6 +147,22 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 </section>
 {{end}}
 
+{{with $.Posts}}{{if .Groups}}
+<section>
+  <h2>What your Instagram posts reveal</h2>
+  <p class="small muted">{{.Status}} Each detail below was copied from your own posts; a scammer who reads them could mention it to sound like someone who knows you.</p>
+  {{range .Groups}}<h3>{{.Title}}</h3>
+  <ul class="findings">
+    {{range .Items}}<li>
+      <div class="finding-head"><strong>{{.Value}}</strong>{{if .Relation}} <span class="small muted">{{.Relation}}</span>{{end}}<span class="small muted">{{if gt .Posts 1}}{{.Posts}} posts{{else}}1 post{{end}}</span></div>
+      {{if .Use}}<p>{{.Use}}</p>{{end}}
+      {{if .Quote}}<p class="small muted">“{{.Quote}}” · <a href="{{.URL}}">post{{if .Date}} of {{.Date}}{{end}}</a></p>{{end}}
+    </li>{{end}}
+  </ul>{{end}}
+  {{if .Unused}}<p class="small muted">{{.Unused}} other details from the posts were judged too vague to help a scammer; they are kept in the snapshot.</p>{{end}}
+</section>
+{{end}}{{end}}
+
 {{if .Messages}}
 <section>
   <h2>Scam messages someone could write about you</h2>

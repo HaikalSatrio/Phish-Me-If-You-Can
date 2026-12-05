@@ -2303,3 +2303,25 @@ dialog form > .muted {
     gap: 16px;
   }
 }
+.posts-title {
+  margin: 14px 0 4px;
+  font-size: 0.9rem;
+}
+.posts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.posts-row {
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+.posts-row p {
+  margin: 4px 0 0;
+}
+.posts-row .brief-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}

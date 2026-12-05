@@ -306,7 +306,7 @@ func addDerived(r *domain.Report, c domain.Case, p domain.Policy, byType map[str
 	if p.DerivedClues.CommonKnowledge != nil {
 		published = publications(c)
 	}
-	for _, cl := range clues.Extract(c) {
+	for _, cl := range append(clues.Extract(c), captionClues(c)...) {
 		category, ok := p.DerivedClues.Kinds[cl.Kind]
 		if !ok || !scopes[cl.Scope] || r.IdentityStates[cl.CandidateID] != "ACCEPTED" || !evidence.Informative(cl.Value) {
 			continue

@@ -36,6 +36,7 @@
       "education": "education",
       "hobby": "hobby",
       "event_label": "public_event",
+      "workplace": "workplace",
       "email": "email",
       "phone": "phone"
     },

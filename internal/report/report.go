@@ -291,6 +291,7 @@ type view struct {
 	HasNarrative                                      bool
 	Brief                                             Briefing
 	Held                                              []FactRow
+	Posts                                             *PostReading
 }
 
 // accountNamer resolves a candidate id to a readable account name.
@@ -645,6 +646,7 @@ func build(in Input) view {
 		}
 	}
 	v.Brief = Brief(in.Case, r, scenarioThreshold(in))
+	v.Posts = Posts(in.Case)
 	for _, f := range ReviewFacts(in.Case, r) {
 		if f.Status != "counted" && f.Status != "mine" {
 			v.Held = append(v.Held, f)

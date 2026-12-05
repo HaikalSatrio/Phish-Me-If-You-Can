@@ -1,0 +1,157 @@
+package report
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
+)
+
+// PostReading summarises what the subject's own Instagram posts reveal, by
+// kind of detail, for the person to read in plain words.
+type PostReading struct {
+	// Status says how many posts and captions were read, and by what.
+	Status string      `json:"status"`
+	Groups []PostGroup `json:"groups"`
+	// Unused counts the details read but judged too vague to help a
+	// scammer; they are kept in the snapshot.
+	Unused int `json:"unused"`
+}
+
+// PostGroup is one kind of detail, such as the places the person went.
+type PostGroup struct {
+	Kind  string     `json:"kind"`
+	Title string     `json:"title"`
+	Items []PostItem `json:"items"`
+}
+
+// PostItem is one detail and the posts it came from.
+type PostItem struct {
+	Value    string `json:"value"`
+	Relation string `json:"relation,omitempty"`
+	Use      string `json:"use,omitempty"`
+	Quote    string `json:"quote,omitempty"`
+	Posts    int    `json:"posts"`
+	URL      string `json:"url"`
+	Date     string `json:"date,omitempty"`
+}
+
+var postTitles = map[string]string{
+	domain.CaptionPlace:        "Places you went",
+	domain.CaptionPerson:       "People close to you",
+	domain.CaptionEvent:        "Events you took part in",
+	domain.CaptionOrganization: "Groups you belong to",
+	domain.CaptionSchool:       "Schools",
+	domain.CaptionWorkplace:    "Where you work",
+	domain.CaptionHobby:        "Hobbies",
+	domain.CaptionPlan:         "Plans you shared",
+}
+
+// maxPostItems keeps each group readable; the snapshot keeps every detail.
+const maxPostItems = 8
+
+// Posts summarises the details read from the confirmed Instagram profiles'
+// posts. It returns nil when no posts were read.
+func Posts(c domain.Case) *PostReading {
+	confirmed := map[string]bool{}
+	for _, cand := range c.Candidates {
+		confirmed[cand.ID] = cand.Decision == "CONFIRM"
+	}
+	if len(c.CaptionReads) == 0 && len(c.CaptionFacts) == 0 {
+		return nil
+	}
+	out := &PostReading{Groups: []PostGroup{}}
+	type entry struct {
+		item  PostItem
+		posts map[string]bool
+	}
+	groups := map[string]map[string]*entry{}
+	for _, f := range c.CaptionFacts {
+		if !confirmed[f.CandidateID] {
+			continue
+		}
+		if !f.Useful {
+			out.Unused++
+			continue
+		}
+		key := strings.ToLower(strings.Join(strings.Fields(f.Value), " "))
+		if groups[f.Kind] == nil {
+			groups[f.Kind] = map[string]*entry{}
+		}
+		e, ok := groups[f.Kind][key]
+		if !ok {
+			date := f.PublishedAt
+			if len(date) >= 10 {
+				date = date[:10]
+			}
+			e = &entry{item: PostItem{Value: f.Value, Relation: f.Relation, Use: f.Use, Quote: f.Quote, URL: f.PostURL, Date: date}, posts: map[string]bool{}}
+			groups[f.Kind][key] = e
+		}
+		// A model reading says more than a bare tag; prefer its words.
+		if f.Source == domain.CaptionFromModel && e.item.Use == "" {
+			e.item.Relation, e.item.Use, e.item.Quote = f.Relation, f.Use, f.Quote
+		}
+		e.posts[f.PostURL] = true
+	}
+	for _, kind := range domain.CaptionKinds {
+		entries := groups[kind]
+		if len(entries) == 0 {
+			continue
+		}
+		g := PostGroup{Kind: kind, Title: postTitles[kind]}
+		for _, e := range entries {
+			e.item.Posts = len(e.posts)
+			g.Items = append(g.Items, e.item)
+		}
+		sort.SliceStable(g.Items, func(i, j int) bool {
+			if g.Items[i].Posts != g.Items[j].Posts {
+				return g.Items[i].Posts > g.Items[j].Posts
+			}
+			return g.Items[i].Value < g.Items[j].Value
+		})
+		if len(g.Items) > maxPostItems {
+			g.Items = g.Items[:maxPostItems]
+		}
+		out.Groups = append(out.Groups, g)
+	}
+	out.Status = readingStatus(c, confirmed)
+	return out
+}
+
+// readingStatus says, for the latest reading of each confirmed profile, how
+// many posts were collected and how many captions the model read.
+func readingStatus(c domain.Case, confirmed map[string]bool) string {
+	latest := map[string]domain.CaptionRead{}
+	var order []string
+	for _, r := range c.CaptionReads {
+		if !confirmed[r.CandidateID] {
+			continue
+		}
+		if _, ok := latest[r.CandidateID]; !ok {
+			order = append(order, r.CandidateID)
+		}
+		latest[r.CandidateID] = r
+	}
+	read := map[string]bool{}
+	for _, r := range c.CaptionReads {
+		for _, u := range r.ReadPosts {
+			read[u] = true
+		}
+	}
+	var parts []string
+	for _, id := range order {
+		r := latest[id]
+		switch r.Status {
+		case "SKIPPED":
+			parts = append(parts, fmt.Sprintf("%s collected; only their places and tagged accounts were read, because no local model is set up.", plural(r.Posts, "post")))
+		default:
+			s := fmt.Sprintf("%s collected; the local model has read %s in total.", plural(r.Posts, "post"), plural(len(read), "caption"))
+			if r.Status == "PARTIAL" || r.Status == "FAILED" {
+				s += " Run Deep Search again to read the rest."
+			}
+			parts = append(parts, s)
+		}
+	}
+	return strings.Join(parts, " ")
+}

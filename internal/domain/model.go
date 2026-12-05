@@ -92,19 +92,23 @@ type Coverage struct {
 }
 
 type Case struct {
-	SocialPosts     []SocialPost        `json:"social_posts,omitempty"`
-	NameClaims      []NameClaim         `json:"name_claims,omitempty"`
-	IdentityReviews []IdentityReview    `json:"identity_reviews,omitempty"`
-	Relations       []Relation          `json:"relations,omitempty"`
-	FactReviews     []FactReview        `json:"fact_reviews,omitempty"`
-	Extraction      []ExtractionRun     `json:"extraction,omitempty"`
-	Receipts        []CollectionReceipt `json:"receipts,omitempty"`
-	Search          *SearchSession      `json:"search,omitempty"`
-	SchemaVersion   string              `json:"schema_version"`
-	Target          Target              `json:"target"`
-	Candidates      []Candidate         `json:"candidates"`
-	Evidence        []Evidence          `json:"evidence"`
-	Coverage        []Coverage          `json:"coverage"`
+	SocialPosts     []SocialPost     `json:"social_posts,omitempty"`
+	NameClaims      []NameClaim      `json:"name_claims,omitempty"`
+	IdentityReviews []IdentityReview `json:"identity_reviews,omitempty"`
+	Relations       []Relation       `json:"relations,omitempty"`
+	FactReviews     []FactReview     `json:"fact_reviews,omitempty"`
+	// CaptionFacts are the details read from the subject's own Instagram
+	// posts; CaptionReads record each reading.
+	CaptionFacts  []CaptionFact       `json:"caption_facts,omitempty"`
+	CaptionReads  []CaptionRead       `json:"caption_reads,omitempty"`
+	Extraction    []ExtractionRun     `json:"extraction,omitempty"`
+	Receipts      []CollectionReceipt `json:"receipts,omitempty"`
+	Search        *SearchSession      `json:"search,omitempty"`
+	SchemaVersion string              `json:"schema_version"`
+	Target        Target              `json:"target"`
+	Candidates    []Candidate         `json:"candidates"`
+	Evidence      []Evidence          `json:"evidence"`
+	Coverage      []Coverage          `json:"coverage"`
 }
 
 // NameClaim records an explicit public name relationship, not account ownership.

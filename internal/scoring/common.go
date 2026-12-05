@@ -107,3 +107,27 @@ func publishedOn(c domain.Case, states map[string]string, p *domain.CommonKnowle
 	}
 	return hosts
 }
+
+// captionKinds maps a caption fact kind to the clue kind the policy scores.
+// Places, people, groups and plans have no scoring category yet; they are
+// kept for the report, the follow-up search and the narrator.
+var captionKinds = map[string]string{
+	domain.CaptionEvent:     "event_label",
+	domain.CaptionSchool:    "education",
+	domain.CaptionHobby:     "hobby",
+	domain.CaptionWorkplace: "workplace",
+}
+
+// captionClues turns the useful details read from the subject's own posts
+// into clues of their profile, with the post as evidence.
+func captionClues(c domain.Case) []clues.Clue {
+	var out []clues.Clue
+	for _, f := range c.CaptionFacts {
+		kind, ok := captionKinds[f.Kind]
+		if !f.Useful || !ok {
+			continue
+		}
+		out = append(out, clues.Clue{CandidateID: f.CandidateID, Kind: kind, Value: f.Value, Quote: f.Quote, Rule: "caption-" + f.Source, Scope: clues.ScopeProfile, EvidenceIDs: []string{f.EvidenceID}})
+	}
+	return out
+}

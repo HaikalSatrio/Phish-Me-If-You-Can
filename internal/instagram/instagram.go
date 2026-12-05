@@ -46,6 +46,11 @@ type Post struct {
 	Mentions          []string `json:"caption_mentions"`
 	Hashtags          []string `json:"caption_hashtags"`
 	ClaimStatus       string   `json:"claim_status"`
+	// Location is the place the account tagged on the post, as Instagram
+	// names it; TaggedUsers are the accounts tagged in the photo.
+	Location    string   `json:"location,omitempty"`
+	LocationID  string   `json:"location_id,omitempty"`
+	TaggedUsers []string `json:"tagged_users,omitempty"`
 }
 type Failure struct {
 	Type    string `json:"type"`
@@ -77,7 +82,14 @@ type Report struct {
 	StopReason     string  `json:"stop_reason"`
 	// SkippedPosts counts grid posts published by other accounts
 	// (collaborations); they are not attributed to this account.
-	SkippedPosts    int       `json:"skipped_other_publishers,omitempty"`
+	SkippedPosts int `json:"skipped_other_publishers,omitempty"`
+	// UnreadPosts counts posts whose timeline entry lacked the caption in a
+	// long collection, which does not spend a request per post on them.
+	UnreadPosts int `json:"unread_posts,omitempty"`
+	// NextCursor is where a long collection stopped, so the next one can
+	// continue with older posts; ResumedFrom is the cursor it started at.
+	NextCursor      string    `json:"next_cursor,omitempty"`
+	ResumedFrom     string    `json:"resumed_from,omitempty"`
 	Scope           string    `json:"scope"`
 	MediaDownloaded bool      `json:"media_downloaded"`
 	Profile         *Profile  `json:"profile,omitempty"`
@@ -85,14 +97,26 @@ type Report struct {
 	Requests        []Receipt `json:"requests"`
 	Error           *Failure  `json:"error,omitempty"`
 }
+
+// SampleLimit is the most posts an ordinary collection reads one by one;
+// MaxPosts bounds a long collection, which reads whole timeline pages.
+const (
+	SampleLimit = 12
+	MaxPosts    = 1000
+	pageSize    = 12
+)
+
 type Client struct {
-	do       func(*http.Request) (*http.Response, error)
-	http     *http.Client
-	base     string
-	interval time.Duration
-	last     time.Time
-	requests []Receipt
-	tokens   url.Values
+	// After continues a long collection at a cursor from an earlier one.
+	After       string
+	maxRequests int
+	do          func(*http.Request) (*http.Response, error)
+	http        *http.Client
+	base        string
+	interval    time.Duration
+	last        time.Time
+	requests    []Receipt
+	tokens      url.Values
 }
 
 // New uses the caller's guarded transport and budget/cooldown implementation.
@@ -104,17 +128,25 @@ func New(client *http.Client, do func(*http.Request) (*http.Response, error)) *C
 	return c
 }
 
+// SetMaxRequests sets how many requests this collection may send. A long
+// collection needs one per timeline page of twelve posts.
+func (c *Client) SetMaxRequests(n int) {
+	if n > 0 {
+		c.maxRequests = n
+	}
+}
+
 func newClient() *Client {
 	jar, _ := cookiejar.New(nil)
 	return &Client{
 		http: &http.Client{Timeout: 20 * time.Second, Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-		base: "https://www.instagram.com", interval: 3 * time.Second, requests: []Receipt{},
+		base: "https://www.instagram.com", interval: 3 * time.Second, requests: []Receipt{}, maxRequests: 20,
 	}
 }
 
 // No automatic retries, redirects, credentials, cookie imports, or TLS overrides.
 func (c *Client) request(ctx context.Context, method, path string, form url.Values) ([]byte, error) {
-	if len(c.requests) >= 20 {
+	if len(c.requests) >= c.maxRequests {
 		return nil, fmt.Errorf("request budget exceeded")
 	}
 	if wait := time.Until(c.last.Add(c.interval)); wait > 0 {
@@ -399,6 +431,23 @@ func parsePostNode(node map[string]any, code string, timeline bool) (Post, error
 		p.Caption = &text
 		p.Mentions, p.Hashtags = captionTags(text)
 	}
+	if loc := object(node["location"]); loc != nil {
+		p.Location = strings.TrimSpace(norm.NFC.String(stringValue(loc["name"])))
+		if p.Location != "" {
+			p.LocationID = scalarID(loc["pk"])
+			if p.LocationID == "" {
+				p.LocationID = scalarID(loc["id"])
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, tag := range array(object(node["usertags"])["in"]) {
+		name := strings.ToLower(stringValue(object(object(tag)["user"])["username"]))
+		if UsernamePattern.MatchString(name) && !seen[name] {
+			seen[name] = true
+			p.TaggedUsers = append(p.TaggedUsers, name)
+		}
+	}
 	return p, nil
 }
 
@@ -484,9 +533,15 @@ func (c *Client) Collect(ctx context.Context, username string, limit int) (r Rep
 		r.StopReason = "error"
 		r.Error = &Failure{Type: "CollectionError", Message: err.Error()}
 	}
-	if !UsernamePattern.MatchString(username) || limit < 1 || limit > 12 {
-		fail(fmt.Errorf("invalid username or post limit (1..12)"))
+	if !UsernamePattern.MatchString(username) || limit < 1 || limit > MaxPosts {
+		fail(fmt.Errorf("invalid username or post limit (1..%d)", MaxPosts))
 		return
+	}
+	// A long collection reads whole timeline pages and never one post at a
+	// time, so it can stop at a page boundary and resume there later.
+	long := limit > SampleLimit
+	if long {
+		r.Scope = "public timeline pages in source order, newest first; resumable; completeness not verified"
 	}
 	body, err := c.request(ctx, "GET", "/"+username+"/", nil)
 	if err != nil {
@@ -505,6 +560,17 @@ func (c *Client) Collect(ctx context.Context, username string, limit int) (r Rep
 		return
 	}
 	stage, r.PostsStatus = "posts", "ATTEMPTING"
+	if c.After != "" && long && pageID != "" {
+		r.ResumedFrom = c.After
+		data, err := c.graphql(ctx, "28904005159232689", map[string]any{"id": pageID, "__relay_internal__pv__PolarisSEOIsCrawlerrelayprovider": false, "after": c.After, "before": nil, "first": pageSize, "last": nil})
+		if err != nil {
+			r.NextCursor = c.After
+			fail(err)
+			return
+		}
+		timeline = object(object(data["node"])["polaris_ordered_timeline_connection"])
+		timelineReceipt = c.requests[len(c.requests)-1]
+	}
 	if timeline == nil {
 		fail(fmt.Errorf("public profile has no embedded timeline; not evidence of zero posts"))
 		return
@@ -536,6 +602,9 @@ func (c *Client) Collect(ctx context.Context, username string, limit int) (r Rep
 			post, err := parsePostNode(node, code, true)
 			if err == nil {
 				post.Receipt = timelineReceipt
+			} else if long {
+				r.UnreadPosts++
+				continue
 			} else {
 				data, err := c.graphql(ctx, "27128499623469141", map[string]any{"shortcode": code, "__relay_internal__pv__PolarisAIGMMediaWebLabelEnabledrelayprovider": false})
 				if err != nil {
@@ -562,7 +631,7 @@ func (c *Client) Collect(ctx context.Context, username string, limit int) (r Rep
 				return
 			}
 			r.Posts = append(r.Posts, post)
-			if len(r.Posts) >= limit {
+			if !long && len(r.Posts) >= limit {
 				r.PostsStatus, r.StopReason = "SUCCESS", "sample_limit"
 				return
 			}
@@ -571,6 +640,11 @@ func (c *Client) Collect(ctx context.Context, username string, limit int) (r Rep
 		hasNext, known := pageInfo["has_next_page"].(bool)
 		if !known {
 			fail(fmt.Errorf("pagination state missing; completeness unknown"))
+			return
+		}
+		if long && len(r.Posts) >= limit && hasNext {
+			r.PostsStatus, r.StopReason = "SUCCESS", "sample_limit"
+			r.NextCursor = stringValue(pageInfo["end_cursor"])
 			return
 		}
 		if !hasNext {
@@ -586,8 +660,12 @@ func (c *Client) Collect(ctx context.Context, username string, limit int) (r Rep
 			return
 		}
 		cursors[cursor] = true
-		data, err := c.graphql(ctx, "28904005159232689", map[string]any{"id": pageID, "__relay_internal__pv__PolarisSEOIsCrawlerrelayprovider": false, "after": cursor, "before": nil, "first": 12, "last": nil})
+		data, err := c.graphql(ctx, "28904005159232689", map[string]any{"id": pageID, "__relay_internal__pv__PolarisSEOIsCrawlerrelayprovider": false, "after": cursor, "before": nil, "first": pageSize, "last": nil})
 		if err != nil {
+			if long {
+				// Keep what was read and say where to pick up again.
+				r.NextCursor = cursor
+			}
 			fail(err)
 			return
 		}

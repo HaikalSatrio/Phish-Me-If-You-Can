@@ -178,3 +178,22 @@ func TestWidelyPublishedDetailsAreCommonKnowledge(t *testing.T) {
 		t.Fatalf("a hobby in three newspapers still counts: %+v", r.DerivedFacts)
 	}
 }
+
+// A useful detail read from the subject's own post becomes a clue of their
+// profile with the post as evidence; a vague one, or a place, does not.
+func TestUsefulCaptionDetailsBecomeProfileClues(t *testing.T) {
+	fact := func(kind, value string, useful bool) domain.CaptionFact {
+		return domain.CaptionFact{ID: "cap-" + value, CandidateID: "ig", EvidenceID: "ig-post", PostURL: "https://www.instagram.com/p/K1/", Kind: kind, Value: value, Quote: "latihan " + value, Useful: useful, Source: domain.CaptionFromModel}
+	}
+	c := domain.Case{CaptionFacts: []domain.CaptionFact{fact("hobby", "panjat tebing", true), fact("workplace", "Kedai Kopi Contoh", true), fact("hobby", "rebahan", false), fact("place", "Senayan", true)}}
+	got := map[string]string{}
+	for _, cl := range captionClues(c) {
+		if cl.Rule != "caption-model" || cl.Scope != "profile" || len(cl.EvidenceIDs) != 1 || cl.EvidenceIDs[0] != "ig-post" {
+			t.Fatalf("caption clue without its post: %+v", cl)
+		}
+		got[cl.Value] = cl.Kind
+	}
+	if len(got) != 2 || got["panjat tebing"] != "hobby" || got["Kedai Kopi Contoh"] != "workplace" {
+		t.Fatalf("caption clues = %v", got)
+	}
+}

@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -169,6 +170,42 @@ func (s *Server) deepenCollection(w http.ResponseWriter, input deepenRequest, c 
 			return
 		}
 	}
+	if accounts := instagramSeeds(c, ids); len(accounts) > 0 {
+		in.InstagramPosts, in.InstagramAfter = s.deepPosts(), accounts
+	}
 	audit := Audit{Action: "deepen", Parent: parent, Seeds: ids, Note: strings.TrimSpace(input.OtherInformation), Scope: fmt.Sprintf("Public relevant pages linked from %d saved candidates; respect robots, access controls, request limits and deadline", len(ids)), Authorization: input.Authorization, At: time.Now().UTC().Format(time.RFC3339)}
 	s.launch(w, in, audit, &c)
+}
+
+// instagramSeeds returns the confirmed Instagram profiles among the seeds,
+// each with the cursor where its last long read stopped, or "" to start
+// from the newest post. A Deep Search reads their posts at length and
+// continues an earlier read that ran out of pages.
+func instagramSeeds(c domain.Case, ids []string) map[string]string {
+	seeds := map[string]bool{}
+	for _, id := range ids {
+		seeds[id] = true
+	}
+	out := map[string]string{}
+	for _, cand := range c.Candidates {
+		platform, username, ok := profile.Account(cand.ProfileURL)
+		if !seeds[cand.ID] || !ok || platform != "instagram" {
+			continue
+		}
+		username = strings.ToLower(username)
+		cursor, latest := "", ""
+		for _, e := range c.Evidence {
+			if e.CandidateID != cand.ID || e.Type != "instagram_collection" || e.SupersededBy != "" || len(e.Sources) == 0 {
+				continue
+			}
+			var read struct {
+				NextCursor string `json:"next_cursor"`
+			}
+			if json.Unmarshal([]byte(e.Value), &read) == nil && e.Sources[0].ObservedAt >= latest {
+				latest, cursor = e.Sources[0].ObservedAt, read.NextCursor
+			}
+		}
+		out[username] = cursor
+	}
+	return out
 }

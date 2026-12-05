@@ -69,6 +69,8 @@ type Job struct {
 	// Merge is set when a deeper search was added to its parent snapshot.
 	Merge *MergeSummary `json:"merge,omitempty"`
 	Note  string        `json:"note,omitempty"`
+	// Stage names the part of a long search that is running.
+	Stage string `json:"stage,omitempty"`
 }
 
 type View struct {
@@ -81,6 +83,7 @@ type View struct {
 	Report         domain.Report         `json:"report"`
 	Briefing       report.Briefing       `json:"briefing"`
 	Facts          []report.FactRow      `json:"facts"`
+	Posts          *report.PostReading   `json:"posts,omitempty"`
 	Graph          graph.Graph           `json:"graph"`
 	ConfirmedGraph graph.Graph           `json:"confirmed_graph"`
 	Profile        dossier.Report        `json:"profile"`
@@ -291,7 +294,7 @@ func (s *Server) view(id string, c domain.Case) (View, error) {
 	if s.policy.Remediation != nil {
 		threshold = s.policy.Remediation.ScenarioThreshold
 	}
-	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Facts: report.ReviewFacts(c, r), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c), DeeperClues: deeperClues(c)}, nil
+	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Facts: report.ReviewFacts(c, r), Posts: report.Posts(c), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c), DeeperClues: deeperClues(c)}, nil
 }
 
 func isDemo(id string, c domain.Case) bool {
@@ -793,7 +796,24 @@ func (s *Server) deepen(w http.ResponseWriter, r *http.Request) {
 	if in.Site != "" {
 		scope += " (site " + in.Site + ")"
 	}
-	s.launch(w, in, Audit{Action: "deepen", Parent: parent, Scope: scope, Authorization: input.Authorization, Request: &request}, &c)
+	audit := Audit{Action: "deepen", Parent: parent, Scope: scope, Authorization: input.Authorization, Request: &request}
+	// A confirmed Instagram profile gets the long read of its posts, which
+	// needs the larger budget and deadline of a seeded Deep Search.
+	if accounts := instagramSeeds(c, []string{seed.ID}); len(accounts) > 0 {
+		in.InstagramPosts, in.InstagramAfter = s.deepPosts(), accounts
+		audit.Seeds = []string{seed.ID}
+	}
+	s.launch(w, in, audit, &c)
+}
+
+// deepPosts is how many posts one Deep Search reads from a confirmed
+// Instagram profile.
+func (s *Server) deepPosts() int {
+	options := collector.InstagramOptions{MaxPosts: 3}
+	if s.config.Instagram != nil {
+		options = *s.config.Instagram
+	}
+	return options.DeepPosts()
 }
 
 // deeperInput turns a confirmed candidate into the clues of a new search: its
@@ -885,8 +905,12 @@ func (s *Server) launch(w http.ResponseWriter, in search.Input, audit Audit, par
 		}
 		var c domain.Case
 		if err == nil {
+			if in.InstagramPosts > 0 {
+				s.setStage(job, "reading the Instagram posts and searching public sources")
+			}
 			c, err = search.Run(ctx, client, in, config, nil)
 		}
+		found := c
 		var merge *MergeSummary
 		note := ""
 		if err == nil && parent != nil {
@@ -895,6 +919,9 @@ func (s *Server) launch(w http.ResponseWriter, in search.Input, audit Audit, par
 			} else {
 				note = mergeErr.Error() + ". The results were saved as a separate snapshot."
 			}
+		}
+		if err == nil && merge != nil && in.InstagramPosts > 0 && ctx.Err() == nil {
+			c, note = s.deepenFromPosts(ctx, client, job, in, config, audit, c, found, merge)
 		}
 		if err == nil {
 			err = storage.WriteNew(filepath.Join(s.options.DataDir, id+".json"), c)

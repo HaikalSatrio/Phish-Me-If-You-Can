@@ -15,13 +15,32 @@ import (
 
 type InstagramOptions struct {
 	MaxPosts int `json:"max_posts"`
+	// DeepMaxPosts bounds one long read, asked for by a Deep Search from a
+	// confirmed profile. Zero uses DefaultDeepPosts.
+	DeepMaxPosts int `json:"deep_max_posts,omitempty"`
 }
 
+// DefaultDeepPosts is how many posts one Deep Search reads from a confirmed
+// Instagram profile: twenty timeline pages, a little over a minute at the
+// request interval. Longer histories continue in the next Deep Search.
+const DefaultDeepPosts = 240
+
 func (o InstagramOptions) Validate() error {
-	if o.MaxPosts < 1 || o.MaxPosts > 12 {
-		return fmt.Errorf("instagram.max_posts must be 1..12")
+	if o.MaxPosts < 1 || o.MaxPosts > ig.SampleLimit {
+		return fmt.Errorf("instagram.max_posts must be 1..%d", ig.SampleLimit)
+	}
+	if o.DeepMaxPosts < 0 || o.DeepMaxPosts > ig.MaxPosts {
+		return fmt.Errorf("instagram.deep_max_posts must be 0..%d", ig.MaxPosts)
 	}
 	return nil
+}
+
+// DeepPosts is the effective bound of one long read.
+func (o InstagramOptions) DeepPosts() int {
+	if o.DeepMaxPosts > 0 {
+		return o.DeepMaxPosts
+	}
+	return DefaultDeepPosts
 }
 
 type Instagram struct {
@@ -60,7 +79,14 @@ func (i *Instagram) Collect(ctx context.Context, q Query) Result {
 		r.Events = []Event{{"instagram:input", "BLOCKED", "Valid exact username, budget, and max_posts (1..12) required"}}
 		return r
 	}
-	ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
+	limit, deadline := i.options.MaxPosts, 75*time.Second
+	if q.InstagramPosts > 0 {
+		// A long read: one request per page of twelve, at the access
+		// interval, plus the profile and the anonymous bootstrap.
+		limit = min(q.InstagramPosts, i.options.DeepPosts())
+		deadline = time.Duration(limit/12+4) * 4 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, deadline)
 	defer cancel()
 	if accessFrom(ctx) == nil {
 		ctx = WithAccess(ctx, &AccessOptions{StateDir: "data/access-state", MinIntervalMS: 3000}, q.Budget)
@@ -77,7 +103,11 @@ func (i *Instagram) Collect(ctx context.Context, q Query) Result {
 		}
 		return doAccess(&client, req)
 	})
-	report := collect.Collect(ctx, username, i.options.MaxPosts)
+	if limit > ig.SampleLimit {
+		collect.SetMaxRequests(limit/12 + 4)
+		collect.After = q.InstagramAfter[strings.ToLower(username)]
+	}
+	report := collect.Collect(ctx, username, limit)
 	after, accessEvents, _ := AccessSnapshot(ctx)
 	r.Access = accessEvents[len(previousEvents):]
 	r.Requests = after - before

@@ -325,3 +325,87 @@ func TestCollaborationPostsAreSkipped(t *testing.T) {
 		t.Fatalf("post from another publisher attributed: %+v", r.Posts[0])
 	}
 }
+
+// fullPage builds a timeline page whose nodes carry everything a long
+// collection needs, so it never asks for a post on its own.
+func fullPage(prefix string, n int, next bool, cursor string) string {
+	edges := []any{}
+	for i := 0; i < n; i++ {
+		node := map[string]any{
+			"code": fmt.Sprintf("%s%d", prefix, i), "taken_at": json.Number("1740322502"),
+			"user":    map[string]any{"id": "opaque-page-id", "username": "testuser"},
+			"caption": map[string]any{"text": fmt.Sprintf("Post %s%d bareng @teman_baik", prefix, i)},
+		}
+		if i == 0 {
+			node["location"] = map[string]any{"pk": json.Number("2134"), "name": "Pantai Kuta, Bali"}
+			node["usertags"] = map[string]any{"in": []any{map[string]any{"user": map[string]any{"username": "Sahabat.Lama"}}}}
+		}
+		edges = append(edges, map[string]any{"node": node})
+	}
+	b, _ := json.Marshal(map[string]any{"edges": edges, "page_info": map[string]any{"has_next_page": next, "end_cursor": cursor}})
+	return string(b)
+}
+
+// An account with hundreds of posts is read a page at a time, up to a
+// limit, and the next collection continues with older posts.
+func TestLongCollectionStopsAtAPageAndResumes(t *testing.T) {
+	afters := []string{}
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/testuser/":
+			fmt.Fprint(w, profileHTML(false, `,"polaris_ordered_timeline_connection":`+fullPage("A", 12, true, "c1")))
+		case "/":
+			fmt.Fprint(w, `"LSD",[],{"token":"fixture"};"IG_USER_EIMU":"0"`)
+		case "/api/graphql":
+			r.ParseForm()
+			if r.Form.Get("doc_id") != "28904005159232689" {
+				t.Fatal("a long collection asked for a single post")
+			}
+			var v struct {
+				After string `json:"after"`
+			}
+			json.Unmarshal([]byte(r.Form.Get("variables")), &v)
+			afters = append(afters, v.After)
+			switch v.After {
+			case "c1":
+				fmt.Fprint(w, `{"data":{"node":{"polaris_ordered_timeline_connection":`+fullPage("B", 12, true, "c2")+`}}}`)
+			case "c2":
+				fmt.Fprint(w, `{"data":{"node":{"polaris_ordered_timeline_connection":`+fullPage("C", 5, false, "")+`}}}`)
+			default:
+				t.Fatalf("unexpected cursor %q", v.After)
+			}
+		default:
+			t.Fatal("unexpected request")
+		}
+	}
+	c := testClient(t, handler)
+	r := c.Collect(context.Background(), "testuser", 20)
+	if r.Error != nil || len(r.Posts) != 24 || r.StopReason != "sample_limit" || r.NextCursor != "c2" {
+		t.Fatalf("long collection did not stop at the page boundary: posts=%d stop=%s next=%q err=%+v", len(r.Posts), r.StopReason, r.NextCursor, r.Error)
+	}
+	first := r.Posts[0]
+	if first.Location != "Pantai Kuta, Bali" || first.LocationID != "2134" || !reflect.DeepEqual(first.TaggedUsers, []string{"sahabat.lama"}) {
+		t.Fatalf("place or tagged account lost: %+v", first)
+	}
+	if r.Posts[1].Location != "" || len(r.Posts[1].TaggedUsers) != 0 {
+		t.Fatalf("a post without a place got one: %+v", r.Posts[1])
+	}
+
+	c = testClient(t, handler)
+	c.After = r.NextCursor
+	r = c.Collect(context.Background(), "testuser", 20)
+	if r.Error != nil || len(r.Posts) != 5 || r.Posts[0].URL != "https://www.instagram.com/p/C0/" || r.StopReason != "source_end" || r.NextCursor != "" || r.ResumedFrom != "c2" {
+		t.Fatalf("resume did not continue with older posts: posts=%d stop=%s next=%q err=%+v", len(r.Posts), r.StopReason, r.NextCursor, r.Error)
+	}
+	if !reflect.DeepEqual(afters, []string{"c1", "c2"}) {
+		t.Fatalf("pages requested: %v", afters)
+	}
+
+	// A request cap that runs out mid-way keeps what was read and the cursor.
+	c = testClient(t, handler)
+	c.SetMaxRequests(2)
+	r = c.Collect(context.Background(), "testuser", 100)
+	if len(r.Posts) != 12 || r.PostsStatus != "PARTIAL" || r.NextCursor != "c1" {
+		t.Fatalf("a cut-short collection lost its place: posts=%d status=%s next=%q", len(r.Posts), r.PostsStatus, r.NextCursor)
+	}
+}

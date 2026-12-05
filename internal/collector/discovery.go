@@ -193,6 +193,11 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 		}
 		attempted[key] = true
 		anchor.DiscoverAccounts, anchor.Name = q.DiscoverAccounts, q.Name
+		// Only the pages the operator chose get the long Instagram read;
+		// accounts found along the way keep the short sample.
+		if !anchor.Derived {
+			anchor.InstagramPosts, anchor.InstagramAfter = q.InstagramPosts, q.InstagramAfter
+		}
 		part := d.collectAnchor(ctx, anchor, q.Budget-r.Requests)
 		if q.Focused {
 			r.Research = append(r.Research, domain.ResearchStep{Action: "fetch_seed", URL: anchor.URL, Reason: "inspect supplied public page before expanding to linked sources", Status: part.Status, Requests: part.Requests})

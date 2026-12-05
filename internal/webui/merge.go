@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -60,7 +61,7 @@ func mergeDeeper(parent, found domain.Case, parentID string, now time.Time) (dom
 		for _, alias := range e.Aliases {
 			evidenceIDs[alias] = true
 		}
-		existing[e.CandidateID+"\x00"+e.Type+"\x00"+strings.ToLower(strings.Join(strings.Fields(e.Value), " "))] = true
+		existing[evidenceKey(e)] = true
 	}
 	for _, e := range found.Evidence {
 		if added[e.CandidateID] {
@@ -69,11 +70,14 @@ func mergeDeeper(parent, found domain.Case, parentID string, now time.Time) (dom
 			continue
 		}
 		// New observations about a parent candidate: plain facts only, since
-		// derived records would have to agree with the parent's claims.
-		if !known[e.CandidateID] || e.Status != "OBSERVED" || len(e.SupportingIDs) > 0 || e.SupersededBy != "" || strings.HasPrefix(e.Type, "instagram_") {
+		// derived records would have to agree with the parent's claims. Posts
+		// from a long Instagram read are new observations too; a post read
+		// again is recognised by its address.
+		instagram := strings.HasPrefix(e.Type, "instagram_")
+		if !known[e.CandidateID] || e.Status != "OBSERVED" || len(e.SupportingIDs) > 0 || e.SupersededBy != "" || instagram && e.Type != "instagram_post" && e.Type != "instagram_collection" {
 			continue
 		}
-		key := e.CandidateID + "\x00" + e.Type + "\x00" + strings.ToLower(strings.Join(strings.Fields(e.Value), " "))
+		key := evidenceKey(e)
 		if existing[key] {
 			continue
 		}
@@ -191,4 +195,20 @@ func observedBy(items []domain.Evidence, r domain.CollectionReceipt) bool {
 		}
 	}
 	return false
+}
+
+// evidenceKey is what two observations of one candidate share when they say
+// the same thing. An Instagram post is the same post at the same address,
+// even when a later read adds its place or tagged accounts.
+func evidenceKey(e domain.Evidence) string {
+	value := strings.ToLower(strings.Join(strings.Fields(e.Value), " "))
+	if e.Type == "instagram_post" {
+		var post struct {
+			URL string `json:"url"`
+		}
+		if json.Unmarshal([]byte(e.Value), &post) == nil && post.URL != "" {
+			value = post.URL
+		}
+	}
+	return e.CandidateID + "\x00" + e.Type + "\x00" + value
 }

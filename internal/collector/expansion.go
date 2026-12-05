@@ -4,6 +4,11 @@ import "strings"
 
 const maxSearchPhrases = 4
 
+// maxTopicPhrases bounds the extra phrases built from details the subject's
+// own posts revealed, so a long post history cannot turn one Deep Search
+// into dozens of queries.
+const maxTopicPhrases = 6
+
 func shortContextName(q Query) bool {
 	return q.Username == "" && q.Email == "" && len(strings.Fields(MatchName(q.Name))) == 1 && (strings.TrimSpace(q.Company) != "" || len(q.Organizations) > 0 || ValidSite(q.Site))
 }
@@ -57,14 +62,16 @@ func searchPhrases(q Query) []string {
 		site = strings.ToLower(q.Site)
 	}
 	contextFirst := shortContextName(q)
-	if (q.Focused || contextFirst) && (company != "" || site != "" || len(q.Organizations) > 0 || location != "") {
+	if (q.Focused || contextFirst) && (company != "" || site != "" || len(q.Organizations) > 0 || location != "" || len(q.Topics) > 0) {
 		if primary == name && q.Email == "" {
 			// "Mira Mira" is how a one-word name is often recorded; pages
 			// about the person usually just say "Mira".
 			base = quoteTerm(MatchName(name))
 		}
 		phrases := []string{}
-		if q.Focused && username == "" && q.Email == "" && len(strings.Fields(MatchName(name))) >= 3 {
+		// A follow-up search for what the subject's posts revealed has
+		// already searched the bare name.
+		if q.Focused && username == "" && q.Email == "" && len(q.Topics) == 0 && len(strings.Fields(MatchName(name))) >= 3 {
 			phrases = append(phrases, base)
 		}
 		if company != "" {
@@ -79,14 +86,25 @@ func searchPhrases(q Query) []string {
 		if location != "" {
 			phrases = append(phrases, base+" "+quoteTerm(location))
 		}
+		limit := maxSearchPhrases
+		topics := 0
+		for _, topic := range q.Topics {
+			topic = sanitizeTerm(topic)
+			if topic == "" || topics == maxTopicPhrases {
+				continue
+			}
+			topics++
+			phrases = append(phrases, base+" "+quoteTerm(topic))
+		}
+		limit += topics
 		if contextFirst && !q.Focused {
 			if len(phrases) >= maxSearchPhrases {
 				phrases = phrases[:maxSearchPhrases-1]
 			}
 			phrases = append(phrases, base)
 		}
-		if len(phrases) > maxSearchPhrases {
-			phrases = phrases[:maxSearchPhrases]
+		if len(phrases) > limit {
+			phrases = phrases[:limit]
 		}
 		return phrases
 	}

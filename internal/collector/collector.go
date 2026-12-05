@@ -27,6 +27,15 @@ type Query struct {
 	Focused bool
 	// Site adds a "site:" phrase, e.g. the institution domain of a chosen page.
 	Site string
+	// InstagramPosts asks for a long read of an Instagram profile given as a
+	// URL: up to this many posts, a timeline page at a time. Zero reads the
+	// usual short sample. InstagramAfter continues each username's read at
+	// the cursor where an earlier one stopped.
+	InstagramPosts int
+	InstagramAfter map[string]string
+	// Topics are details the subject's own posts revealed, such as places
+	// and events; each becomes a "name" "topic" search phrase.
+	Topics []string
 }
 
 type Profile struct {

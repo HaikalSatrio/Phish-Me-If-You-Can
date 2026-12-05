@@ -255,6 +255,7 @@ function renderBriefing() {
   $("briefOutcome").hidden = !b.outcome;
   $("briefStepsBlock").hidden = !steps.children.length && !b.outcome;
   renderFacts();
+  renderPosts();
 }
 
 // A detail's saved answer, from its status in the view.
@@ -321,6 +322,46 @@ function factRow(f) {
   li.append(choices);
   return li;
 }
+function renderPosts() {
+  const posts = state.view?.posts;
+  const groups = clear($("postsGroups"));
+  $("postsBlock").hidden = !posts?.groups?.length;
+  if (!posts?.groups?.length) return;
+  $("postsStatus").textContent =
+    `${posts.status} Each detail was copied from your own posts; a scammer who reads them could mention it to sound like someone who knows you.`;
+  for (const g of posts.groups) {
+    groups.append(node("h4", "posts-title", g.title));
+    const list = node("ul", "posts-list");
+    for (const item of g.items) {
+      const row = node("li", "posts-row");
+      const head = node("div", "brief-row-head");
+      head.append(node("strong", "", item.value));
+      if (item.relation) head.append(node("span", "muted", item.relation));
+      head.append(
+        node("span", "muted", item.posts > 1 ? `${item.posts} posts` : "1 post"),
+      );
+      row.append(head);
+      if (item.use) row.append(node("p", "", item.use));
+      if (item.quote) {
+        const source = node("p", "fact-quote");
+        source.append(document.createTextNode(`“${item.quote}” · `));
+        const link = node("a", "", item.date ? `post of ${item.date}` : "post");
+        link.href = item.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        source.append(link);
+        row.append(source);
+      }
+      list.append(row);
+    }
+    groups.append(list);
+  }
+  $("postsUnused").hidden = !posts.unused;
+  $("postsUnused").textContent = posts.unused
+    ? `${posts.unused} other details from the posts were judged too vague to help a scammer; they are kept in the snapshot.`
+    : "";
+}
+
 function renderFacts() {
   const facts = state.view?.facts || [];
   const ask = clear($("factAsk"));
@@ -2045,7 +2086,7 @@ function watchJob(job) {
   const start = Date.parse(job.started_at) || Date.now();
   const tick = () => {
     $("jobElapsed").textContent =
-      `${Math.max(0, Math.floor((Date.now() - start) / 1000))} seconds - waiting for sources`;
+      `${Math.max(0, Math.floor((Date.now() - start) / 1000))} seconds - ${state.jobStage || "waiting for sources"}`;
   };
   tick();
   state.timer = setInterval(tick, 1000);
@@ -2093,6 +2134,7 @@ async function pollJob(id) {
     setTimeout(() => pollJob(id), 3000);
     return;
   }
+  state.jobStage = job.stage || "";
   if (job.status === "running") {
     setTimeout(() => pollJob(id), 1000);
     return;

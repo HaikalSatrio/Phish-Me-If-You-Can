@@ -444,6 +444,9 @@ func Normalize(c domain.Case) (domain.Case, error) {
 		}
 		previousFactReview = at
 	}
+	if err := validCaptions(c); err != nil {
+		return c, err
+	}
 	for _, candidate := range c.Candidates {
 		for field, claims := range map[string][]domain.SummaryClaim{"role": candidate.RoleClaims, "company": candidate.CompanyClaims, "education": candidate.EducationClaims} {
 			for _, claim := range claims {
@@ -476,4 +479,48 @@ func Normalize(c domain.Case) (domain.Case, error) {
 		}
 	}
 	return c, nil
+}
+
+// validCaptions checks that every caption fact points at a post of a known
+// candidate, has a known kind and source, and quotes the text it came from.
+func validCaptions(c domain.Case) error {
+	candidates := map[string]bool{}
+	for _, v := range c.Candidates {
+		candidates[v.ID] = true
+	}
+	posts := map[string]string{}
+	for _, e := range c.Evidence {
+		if e.Type == "instagram_post" {
+			posts[e.ID] = e.CandidateID
+		}
+	}
+	kinds := map[string]bool{}
+	for _, k := range domain.CaptionKinds {
+		kinds[k] = true
+	}
+	ids := map[string]bool{}
+	for _, f := range c.CaptionFacts {
+		switch {
+		case f.ID == "" || ids[f.ID]:
+			return fmt.Errorf("caption fact without a unique id")
+		case !candidates[f.CandidateID] || posts[f.EvidenceID] != f.CandidateID:
+			return fmt.Errorf("caption fact %s does not point at a post of its candidate", f.ID)
+		case !kinds[f.Kind]:
+			return fmt.Errorf("caption fact %s has unknown kind %q", f.ID, f.Kind)
+		case f.Source != domain.CaptionFromLocationTag && f.Source != domain.CaptionFromTag && f.Source != domain.CaptionFromModel:
+			return fmt.Errorf("caption fact %s has unknown source %q", f.ID, f.Source)
+		case strings.TrimSpace(f.Value) == "" || len(f.Value) > 200 || strings.TrimSpace(f.Quote) == "" || len(f.Quote) > 500 || len(f.Relation) > 120 || len(f.Use) > 300 || f.PostURL == "":
+			return fmt.Errorf("caption fact %s is empty or too long", f.ID)
+		}
+		ids[f.ID] = true
+	}
+	for _, read := range c.CaptionReads {
+		if !candidates[read.CandidateID] || read.Status == "" || read.Posts < 0 || read.Read < 0 || read.Facts < 0 || len(read.Note) > 1000 {
+			return fmt.Errorf("invalid caption reading for %s", read.CandidateID)
+		}
+		if _, err := recordedTime(read.At); err != nil {
+			return fmt.Errorf("invalid caption reading time for %s", read.CandidateID)
+		}
+	}
+	return nil
 }
