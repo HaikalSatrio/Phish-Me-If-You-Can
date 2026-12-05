@@ -7,6 +7,39 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 )
 
+// Closing a channel prerequisite hides every present contact category, not
+// just one, because the person stays reachable while any channel remains.
+func TestRemediationClosesChannelOnlyWhenAllContactsHidden(t *testing.T) {
+	p := domain.Policy{
+		Version:       "v",
+		Weights:       map[string]float64{"discoverability": 1, "linkability": 1, "contactability": 1, "context_richness": 1, "scenario_support": 1},
+		ContactTypes:  []string{"email", "phone"},
+		ContextTypes:  []string{"hobby"},
+		Scenarios:     map[string][]string{"community_event": {"hobby", ChannelToken}},
+		Remediation:   &domain.RemediationPolicy{ScenarioThreshold: 0.5, DefaultCost: 1},
+	}
+	players := []player{
+		{id: "hobby", candidate: "a", category: "hobby", source: "derived", evidence: []string{"e1"}},
+		{id: "mail", candidate: "a", category: "email", source: "derived", evidence: []string{"e2"}},
+		{id: "phone", candidate: "a", category: "phone", source: "derived", evidence: []string{"e3"}},
+	}
+	var r domain.Report
+	remediate(&r, p, players)
+	m := r.Remediation
+	if m == nil || len(m.Options) == 0 {
+		t.Fatal("expected a remediation option")
+	}
+	for _, o := range m.Options {
+		hidden := map[string]bool{}
+		for _, cat := range o.Categories {
+			hidden[cat] = true
+		}
+		if !hidden["email"] || !hidden["phone"] || !hidden["hobby"] {
+			t.Fatalf("cut does not close every channel: %+v", o.Categories)
+		}
+	}
+}
+
 func remediationGame(t *testing.T) ([]player, domain.Policy) {
 	t.Helper()
 	_, p := derivedFixture(t)

@@ -19,6 +19,44 @@ func sum(list []domain.Attribution) float64 {
 
 func near(a, b, tolerance float64) bool { return math.Abs(a-b) <= tolerance }
 
+// The channel prerequisite means "reachable by any contact channel", so a
+// phone or messaging account satisfies it even when no email is public.
+func TestChannelPrerequisiteCountsAnyContact(t *testing.T) {
+	p := domain.Policy{
+		Version:       "v",
+		Weights:       map[string]float64{"discoverability": 1, "linkability": 1, "contactability": 1, "context_richness": 1, "scenario_support": 1},
+		ContactTypes:  []string{"email", "phone", "messaging_account"},
+		ContextTypes:  []string{"hobby"},
+		Scenarios:     map[string][]string{"community_event": {"hobby", ChannelToken}},
+	}
+	players := []player{
+		{id: "hobby", category: "hobby", observed: true, disc: 0.5, link: 0.5},
+		{id: "phone", category: "phone", observed: true, disc: 0.5, link: 0.5},
+		{id: "dm", category: "messaging_account", observed: true, disc: 0.5, link: 0.5},
+	}
+	g := newGame(players, p)
+
+	hobby := g.empty()
+	hobby.add(0)
+	if got := hobby.support(0); got != 0.5 {
+		t.Fatalf("channel should be unmet without any contact: %v", got)
+	}
+
+	phone := g.empty()
+	phone.add(0)
+	phone.add(1)
+	if got := phone.support(0); got != 1.0 {
+		t.Fatalf("channel should be met by a phone alone: %v", got)
+	}
+
+	dm := g.empty()
+	dm.add(0)
+	dm.add(2)
+	if got := dm.support(0); got != 1.0 {
+		t.Fatalf("channel should be met by a messaging account alone: %v", got)
+	}
+}
+
 // Efficiency: fact and account attributions each add up to the PES.
 func TestAttributionsSumToPES(t *testing.T) {
 	for name, load := range map[string]func(*testing.T) (domain.Case, domain.Policy){"observed": fixture, "derived": derivedFixture} {

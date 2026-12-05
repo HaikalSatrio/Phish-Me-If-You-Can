@@ -9,6 +9,12 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/pagekind"
 )
 
+// ChannelToken is the scenario prerequisite name that means "reachable through
+// any contact channel": email, phone, or a messaging account. A policy uses it
+// in place of one contact type so a person reached by WhatsApp or DM is not
+// treated as unreachable just because no email is public.
+const ChannelToken = "channel"
+
 // outletPage is the text of one encyclopedia or news page that names the
 // subject, folded the way clue values are.
 type outletPage struct {

@@ -239,6 +239,22 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	for _, id := range scenarioIDs {
 		s := domain.Scenario{ID: id, Met: []string{}, Missing: []string{}, EvidenceIDs: []string{}}
 		for _, t := range p.Scenarios[id] {
+			if t == ChannelToken {
+				// The channel prerequisite is met by any public contact
+				// channel; list the ones present, or the channel as missing.
+				met := false
+				for _, contact := range p.ContactTypes {
+					if len(byType[contact]) > 0 {
+						met = true
+						s.Met = append(s.Met, contact)
+						s.EvidenceIDs = append(s.EvidenceIDs, byType[contact]...)
+					}
+				}
+				if !met {
+					s.Missing = append(s.Missing, t)
+				}
+				continue
+			}
 			if len(byType[t]) == 0 {
 				s.Missing = append(s.Missing, t)
 			} else {

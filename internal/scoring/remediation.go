@@ -46,6 +46,16 @@ func remediate(r *domain.Report, p domain.Policy, players []player) {
 		}
 		out.OpenScenarios = append(out.OpenScenarios, id)
 		for _, k := range g.scenarios[i] {
+			if k == channelIndex {
+				// Closing a channel prerequisite hides every present contact
+				// category, so all of them are cuttable, not one.
+				for _, contact := range g.contact {
+					if all.count[contact] > 0 {
+						candidates[contact] = true
+					}
+				}
+				continue
+			}
 			if all.count[k] > 0 {
 				candidates[k] = true
 			}

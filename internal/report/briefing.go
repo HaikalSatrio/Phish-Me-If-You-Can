@@ -129,6 +129,7 @@ var bucketOf = map[string]string{
 // missingNoun names, for a closed scam type, what the scammer does not know.
 var missingNoun = map[string]string{
 	"email": "your email address", "phone": "your phone number", "messaging_account": "a way to message you",
+	"channel": "a way to reach you",
 	"workplace": "where you work", "employment": "where you work", "role": "your job title",
 	"professional_relationship": "who you work with", "education": "where you study",
 	"hobby": "your interests", "community": "your communities", "public_event": "events you attend",

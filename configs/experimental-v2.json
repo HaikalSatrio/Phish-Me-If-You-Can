@@ -15,9 +15,9 @@
   "contact_types": ["email", "phone", "messaging_account"],
   "context_types": ["workplace", "role", "professional_relationship", "hobby", "public_event", "education"],
   "scenarios": {
-    "work_related_request": ["workplace", "professional_relationship", "email", "public_event"],
-    "community_event": ["hobby", "public_event", "email"],
-    "campus_request": ["education", "public_event", "email"]
+    "work_related_request": ["workplace", "professional_relationship", "channel", "public_event"],
+    "community_event": ["hobby", "public_event", "channel"],
+    "campus_request": ["education", "public_event", "channel"]
   },
   "remediation": {
     "scenario_threshold": 0.5,

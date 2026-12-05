@@ -77,6 +77,7 @@ var categories = map[string]string{
 	"workplace": "Workplace", "professional_relationship": "Professional relationship",
 	"messaging_account": "Messaging account", "community": "Online community",
 	"identifier": "ID number", "birth_info": "Birth details",
+	"channel": "A way to reach you",
 }
 
 var scenarioNames = map[string][2]string{

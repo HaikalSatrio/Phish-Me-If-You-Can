@@ -24,6 +24,11 @@ const (
 	sampledOrderings = 5000
 )
 
+// channelIndex marks the ChannelToken prerequisite in a game's scenario list.
+// It never matches a fact category; support resolves it against every contact
+// category instead of one.
+const channelIndex = -1
+
 // player is one scored fact.
 type player struct {
 	id, candidate, category, value, source string
@@ -67,6 +72,10 @@ func newGame(players []player, p domain.Policy) *game {
 	for _, id := range ids {
 		s := []int{}
 		for _, t := range p.Scenarios[id] {
+			if t == ChannelToken {
+				s = append(s, channelIndex)
+				continue
+			}
 			s = append(s, index(t))
 		}
 		g.scenarios = append(g.scenarios, s)
@@ -137,15 +146,30 @@ func (c *coalition) value() float64 {
 }
 
 // support is the fraction of scenario i's prerequisites the coalition meets.
+// The channel prerequisite counts as met when any contact category is present.
 func (c *coalition) support(i int) float64 {
 	s := c.g.scenarios[i]
 	met := 0
 	for _, k := range s {
-		if c.count[k] > 0 {
+		if k == channelIndex {
+			if c.hasContact() {
+				met++
+			}
+		} else if c.count[k] > 0 {
 			met++
 		}
 	}
 	return float64(met) / float64(len(s))
+}
+
+// hasContact reports whether any contact category has a fact in the coalition.
+func (c *coalition) hasContact() bool {
+	for _, k := range c.g.contact {
+		if c.count[k] > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // shapley returns each group's Shapley value, where a group is a set of
