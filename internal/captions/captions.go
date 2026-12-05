@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -161,6 +162,72 @@ func Topics(facts []domain.CaptionFact, max int) []string {
 		out = append(out, byValue[key].value)
 	}
 	return out
+}
+
+// OwnerName returns the fullest name the owner states for themselves in their
+// own posts: a person fact the caption model read whose relation marks it as
+// the owner ("I'm Haikal Satrio Dewandaru"). It must extend the subject rather
+// than merely repeat it, so a single first name in the search can grow into a
+// legal name for the next search. It is empty when no post states one.
+func OwnerName(facts []domain.CaptionFact, subject string) string {
+	if strings.Join(strings.Fields(subject), " ") == "" {
+		return ""
+	}
+	best := ""
+	for _, f := range facts {
+		if f.Kind != domain.CaptionPerson || f.Source != domain.CaptionFromModel || !domain.SelfRelation(f.Relation) {
+			continue
+		}
+		value := strings.TrimSpace(f.Value)
+		if !extendsName(value, subject) {
+			continue
+		}
+		if len(strings.Fields(value)) > len(strings.Fields(best)) {
+			best = value
+		}
+	}
+	return best
+}
+
+// selfIntro matches a caption that states the owner's own name, in English or
+// Indonesian: "I'm Haikal Satrio Dewandaru", "nama saya Haikal Satrio", "my
+// name is Haikal Satrio". The captured name must be capitalized, so phrases
+// such as "I'm so happy" are ignored.
+var selfIntro = regexp.MustCompile(`(?i:\b(?:i'm|i am|my name is|nama saya|namaku|nama lengkap saya|saya adalah|saya bernama|aku adalah|aku bernama))\s+([A-Z][A-Za-z'.-]*(?:\s+[A-Z][A-Za-z'.-]*){1,5})`)
+
+// SelfStatedName scans the posts' captions for a self-introduction that names
+// the owner and returns the fullest name that extends the subject. It is
+// deterministic and quote-grounded, unlike the caption model's person facts,
+// which may or may not label the owner themself.
+func SelfStatedName(posts []Post, subject string) string {
+	if strings.Join(strings.Fields(subject), " ") == "" {
+		return ""
+	}
+	best := ""
+	for _, p := range posts {
+		for _, m := range selfIntro.FindAllStringSubmatch(p.Caption, -1) {
+			name := strings.TrimSpace(m[1])
+			if !extendsName(name, subject) {
+				continue
+			}
+			if len(strings.Fields(name)) > len(strings.Fields(best)) {
+				best = name
+			}
+		}
+	}
+	return best
+}
+
+// extendsName reports whether name begins with the subject's tokens and has
+// more of them, so a caption states the owner's fuller name rather than
+// repeating it or naming someone who shares a first name.
+func extendsName(name, subject string) bool {
+	subject = strings.ToLower(strings.Join(strings.Fields(subject), " "))
+	if subject == "" {
+		return false
+	}
+	name = strings.ToLower(strings.Join(strings.Fields(name), " "))
+	return name != subject && strings.HasPrefix(name, subject+" ")
 }
 
 // clip cuts a string to at most n bytes without splitting a character.

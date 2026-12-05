@@ -75,6 +75,12 @@ func Posts(c domain.Case) *PostReading {
 			out.Unused++
 			continue
 		}
+		// The owner's own name, read from a caption such as "I'm Haikal
+		// Satrio Dewandaru", is identity material used to widen the next
+		// search, not a person close to them.
+		if f.Kind == domain.CaptionPerson && domain.SelfRelation(f.Relation) {
+			continue
+		}
 		key := strings.ToLower(strings.Join(strings.Fields(f.Value), " "))
 		if groups[f.Kind] == nil {
 			groups[f.Kind] = map[string]*entry{}

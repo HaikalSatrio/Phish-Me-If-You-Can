@@ -205,6 +205,34 @@ func TestDerivedCluesFillContextForAcceptedIdentities(t *testing.T) {
 	}
 }
 
+// Location, an organization label and an ID number read from an accepted
+// profile's own text reach derived_facts now that the policy maps their kinds.
+func TestLocationOrganizationAndIdentifierAreDerivedFacts(t *testing.T) {
+	c, p := derivedFixture(t)
+	for i := range c.Evidence {
+		if c.Evidence[i].ID == "kevin-bio" {
+			c.Evidence[i].Value = "Kevin Example 2502490501 · Hobi: Bouldering · Pendidikan: SMA Negeri 8 Jakarta · Lokasi: Bekasi · Bekerja di: PT Contoh"
+		}
+	}
+	r, err := Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range r.DerivedFacts {
+		got[f.Category] = f.Value
+	}
+	if got["location"] != "Bekasi" {
+		t.Fatalf("labeled location not counted: %+v", got)
+	}
+	if got["workplace"] != "PT Contoh" {
+		t.Fatalf("labeled organization not counted as workplace: %+v", got)
+	}
+	if got["identifier"] != "2502490501" {
+		t.Fatalf("number next to the name not counted as identifier: %+v", got)
+	}
+}
+
 func TestDerivedCluePolicyValidation(t *testing.T) {
 	_, p := derivedFixture(t)
 	original := *p.DerivedClues

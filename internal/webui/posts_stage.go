@@ -31,9 +31,10 @@ func (s *Server) setStage(job *Job, stage string) {
 // readCaptions reads the posts of the confirmed Instagram profiles among the
 // seeds: places and tagged accounts from Instagram's own fields, and the
 // captions the local model has not read before. Every detail is kept in the
-// snapshot, useful or not. It returns the useful details worth searching
-// the web for next to the name.
-func (s *Server) readCaptions(ctx context.Context, c *domain.Case, seeds []string) []string {
+// snapshot, useful or not. It returns the useful details worth searching the
+// web for next to the name, and a fuller name the owner stated for themselves
+// in a caption, if one extends the search name.
+func (s *Server) readCaptions(ctx context.Context, c *domain.Case, seeds []string) ([]string, string) {
 	chosen := map[string]bool{}
 	for _, id := range seeds {
 		chosen[id] = true
@@ -43,12 +44,14 @@ func (s *Server) readCaptions(ctx context.Context, c *domain.Case, seeds []strin
 		subject = c.Search.Name
 	}
 	var read []domain.CaptionFact
+	var allPosts []captions.Post
 	for _, cand := range c.Candidates {
 		platform, _, ok := profile.Account(cand.ProfileURL)
 		if !chosen[cand.ID] || cand.Decision != "CONFIRM" || !ok || platform != "instagram" {
 			continue
 		}
 		posts := captions.Posts(*c, cand.ID)
+		allPosts = append(allPosts, posts...)
 		facts := captions.FromTags(posts)
 		readCtx, cancel := context.WithTimeout(ctx, captionDeadline)
 		modelFacts, run := captions.Read(readCtx, s.options.Narrator, subject, cand.ID, captions.Unread(*c, posts))
@@ -63,7 +66,14 @@ func (s *Server) readCaptions(ctx context.Context, c *domain.Case, seeds []strin
 			read = append(read, f)
 		}
 	}
-	return captions.Topics(read, postTopics)
+	owner := captions.OwnerName(read, subject)
+	// A caption that literally states the owner's name is a stronger source
+	// than the caption model's person facts, which do not always label the
+	// owner themself. Prefer the fullest name either way.
+	if self := captions.SelfStatedName(allPosts, subject); len(strings.Fields(self)) > len(strings.Fields(owner)) {
+		owner = self
+	}
+	return captions.Topics(read, postTopics), owner
 }
 
 func noteSuffix(note string) string {
@@ -80,7 +90,7 @@ func noteSuffix(note string) string {
 // snapshot. It returns the case and a note when the follow-up could not run.
 func (s *Server) deepenFromPosts(ctx context.Context, client collector.Collector, job *Job, in search.Input, config search.Config, audit Audit, c, found domain.Case, merge *MergeSummary) (domain.Case, string) {
 	s.setStage(job, "reading what the Instagram posts reveal")
-	topics := s.readCaptions(ctx, &c, audit.Seeds)
+	topics, owner := s.readCaptions(ctx, &c, audit.Seeds)
 	if len(topics) == 0 || ctx.Err() != nil {
 		return c, ""
 	}
@@ -94,7 +104,11 @@ func (s *Server) deepenFromPosts(ctx context.Context, client collector.Collector
 	s.setStage(job, fmt.Sprintf("searching the web for %s", strings.Join(topics, ", ")))
 	follow := config
 	follow.RequestBudget = left
-	more, err := search.Run(ctx, client, search.Input{Provider: in.Provider, Name: in.Name, Focused: true, Topics: topics}, follow, nil)
+	names := []string{}
+	if owner != "" {
+		names = append(names, owner)
+	}
+	more, err := search.Run(ctx, client, search.Input{Provider: in.Provider, Name: in.Name, Focused: true, Topics: topics, Names: names}, follow, nil)
 	if err != nil {
 		return c, "The posts were read, but the web search for what they reveal did not run: " + err.Error()
 	}
