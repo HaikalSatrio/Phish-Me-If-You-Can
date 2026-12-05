@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	ig "github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/instagram"
 	"golang.org/x/text/unicode/norm"
 )
@@ -95,8 +96,18 @@ func profileText(p Profile) string {
 // whose display name differs from the legal name, so this is the only way to
 // reach them without a username. A profile is kept only when its own name,
 // bio or sampled captions name the subject; the handle alone proves nothing.
+//
+// A Deep Search from confirmed pages checks too, with the full name those
+// pages carry: a search for "haikal" cannot guess a handle, but the confirmed
+// LinkedIn profile of "Haikal Satrio" can, and without it the account is
+// found only when a search engine happens to list one of its posts. It does
+// not check when a confirmed page is already an Instagram account, and a
+// plain search for one URL stays about that page.
 func (d *Discovery) checkNameHandles(ctx context.Context, q Query, r *Result, attempted map[string]bool, seen map[string]int) {
-	if d.page == nil || q.Username != "" || q.URL != "" || q.Focused || q.Purpose != "" || q.Platform != "" && q.Platform != "all" && q.Platform != "instagram" {
+	if d.page == nil || q.Username != "" || q.Purpose != "" || q.Platform != "" && q.Platform != "all" && q.Platform != "instagram" {
+		return
+	}
+	if q.Focused && (q.URL == "" || seedsInstagram(q)) || !q.Focused && q.URL != "" {
 		return
 	}
 	for _, p := range r.Profiles {
@@ -121,6 +132,9 @@ func (d *Discovery) checkNameHandles(ctx context.Context, q Query, r *Result, at
 		}
 		attempted[key] = true
 		part := d.page.Collect(ctx, Query{URL: raw, Name: q.Name, Budget: budget, Limit: 1})
+		if q.Focused {
+			r.Research = append(r.Research, domain.ResearchStep{Action: "check_handle", URL: raw, Reason: "Instagram handle built from the confirmed name; kept only if the profile names the subject", Status: part.Status, Requests: part.Requests})
+		}
 		r.Requests += part.Requests
 		r.Access = append(r.Access, part.Access...)
 		if part.Status == "BLOCKED" {
@@ -191,4 +205,20 @@ func recoverProfileURL(raw, title, content string) string {
 		}
 	}
 	return raw
+}
+
+// seedsInstagram reports whether a Deep Search starts from an Instagram
+// account, whose own profile is read instead of guessed.
+func seedsInstagram(q Query) bool {
+	for _, a := range q.Accounts {
+		if strings.EqualFold(a.Platform, "instagram") {
+			return true
+		}
+	}
+	for _, raw := range append([]string{q.URL}, q.URLs...) {
+		if platform, _, ok := AccountRoute(raw); ok && platform == "instagram" {
+			return true
+		}
+	}
+	return false
 }

@@ -98,6 +98,32 @@ func TestCheckNameHandles(t *testing.T) {
 		t.Fatalf("unexpected handle checks: %v", *asked)
 	}
 
+	// A Deep Search from a confirmed LinkedIn profile guesses from the full
+	// name it carries; one from an Instagram account, a follow-up search
+	// without a seed page, and a plain search for one URL do not.
+	linkedin := "https://id.linkedin.com/in/haikal-satrio-49366b26b"
+	page, asked = instagram(map[string]string{"haikal_satrio": `{"caption":"Haikal Satrio at Binus"}`})
+	d = Discovery{page: page}
+	deep := Query{Name: "Haikal Satrio", Focused: true, URL: linkedin, URLs: []string{linkedin}, Accounts: []domain.AccountClue{{Platform: "linkedin", Username: "haikal-satrio-49366b26b"}}, Limit: 80, Budget: 100}
+	r = Result{}
+	d.checkNameHandles(context.Background(), deep, &r, map[string]bool{}, map[string]int{})
+	if len(*asked) != 1 || len(r.Profiles) != 1 || r.Profiles[0].URL != "https://www.instagram.com/haikal_satrio/" {
+		t.Fatalf("deep search from LinkedIn: asked=%v profiles=%+v", *asked, r.Profiles)
+	}
+	page, asked = instagram(nil)
+	d = Discovery{page: page}
+	fromInstagram := deep
+	fromInstagram.URL, fromInstagram.URLs = "https://www.instagram.com/haikal_satrio/", []string{"https://www.instagram.com/haikal_satrio/"}
+	fromInstagram.Accounts = []domain.AccountClue{{Platform: "instagram", Username: "haikal_satrio"}}
+	followUp := Query{Name: "Haikal Satrio", Focused: true, Topics: []string{"Binus"}, Limit: 80, Budget: 40}
+	onePage := Query{Name: "Haikal Satrio", URL: linkedin, Limit: 3, Budget: 40}
+	for _, skip := range []Query{fromInstagram, followUp, onePage} {
+		d.checkNameHandles(context.Background(), skip, &Result{}, map[string]bool{}, map[string]int{})
+	}
+	if len(*asked) != 0 {
+		t.Fatalf("unexpected handle checks: %v", *asked)
+	}
+
 	// A network failure is not read as "no profile", and stops the checks.
 	unreachable := &anchorPage{response: func(q Query) Result {
 		return Result{Status: "FAILED", Requests: 1, Access: []domain.AccessEvent{{Outcome: "NETWORK_ERROR"}}}

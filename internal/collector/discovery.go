@@ -291,7 +291,9 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 			}
 		}
 	}
-	d.checkNameHandles(ctx, q, &r, attempted, seen)
+	if !q.Focused {
+		d.checkNameHandles(ctx, q, &r, attempted, seen)
+	}
 	if biography {
 		d.findBiography(ctx, q, &r, seen, unavailable)
 	}
@@ -348,6 +350,9 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 	}
 	d.followResearchLinks(ctx, q, &r, attempted, seen, maxSteps)
 	if q.Focused {
+		// The confirmed pages and their links come first; guessed handles
+		// get only what is left of the budget.
+		d.checkNameHandles(ctx, q, &r, attempted, seen)
 		pending := map[string]bool{}
 		for _, p := range focusedProfiles(r.Profiles, q) {
 			for _, link := range researchLinks(p) {
