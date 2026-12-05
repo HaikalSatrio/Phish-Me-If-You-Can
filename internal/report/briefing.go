@@ -340,11 +340,15 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			b.Next = "Go through the pages we found and mark the ones that are really yours, then save your review."
 		case r.Coverage < r.MinimumCoverage:
 			b.Next = fmt.Sprintf("Only %d%% of the searches finished, which is too few to judge. Run the search again later.", percent(r.Coverage))
+			facts := exposedFacts(c, r)
 			var open []string
-			b.Messages, open = messages(r, exposedFacts(c, r), threshold)
+			b.Messages, open = messages(r, facts, threshold)
 			if len(open) > 0 {
 				b.Next += " The scam messages below are based only on the pages read so far."
 			}
+			// Surface what was already found even though no score can be
+			// claimed: the details are real, only their effect is unknown.
+			b.Findings, b.Steps, b.Outcome = unscoredFindings(facts, cards)
 		case len(widely) > 0:
 			b.Next = "Everything we found about you on the pages you confirmed is already widely published, so none of it gives a scammer an edge. Confirm more of your pages if you have them, especially personal ones."
 		default:
@@ -520,6 +524,111 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 		b.Outcome = "Nothing urgent to hide right now. Check again if you post new personal details."
 	}
 	return b
+}
+
+// unscoredFindings lists the details that were already found when the
+// coverage gate blocks a score. It reuses the same buckets as a scored report
+// but ranks direct contact first, never labels a detail's effect (no score
+// was calculated), and gives one action without a score estimate. It exists so
+// an incomplete search still tells the person what is public about them
+// instead of showing nothing.
+func unscoredFindings(facts []domain.Attribution, cards map[string]identity.ReviewCard) ([]Finding, []Step, string) {
+	totals := map[string]*findingTotals{}
+	var order []string
+	for _, f := range facts {
+		value := clean(f.Value)
+		if value == "" {
+			continue
+		}
+		bk := bucketFor(f.Category)
+		t := totals[bk.key]
+		if t == nil {
+			t = &findingTotals{bucket: bk, seen: map[string]bool{}, idSeen: map[string]bool{}}
+			totals[bk.key] = t
+			order = append(order, bk.key)
+		}
+		if k := bk.dedupe(value); !t.seen[k] {
+			t.seen[k] = true
+			t.values = append(t.values, value)
+		}
+		if !t.idSeen[f.CandidateID] {
+			t.idSeen[f.CandidateID] = true
+			t.ids = append(t.ids, f.CandidateID)
+		}
+	}
+	// No Shapley values exist without a score, so rank direct contact first
+	// and keep the natural bucket order after that.
+	rank := map[string]int{}
+	for i, b := range buckets {
+		rank[b.key] = i
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		ci, cj := totals[order[i]].bucket.contact, totals[order[j]].bucket.contact
+		if ci != cj {
+			return ci
+		}
+		return rank[order[i]] < rank[order[j]]
+	})
+
+	var findings []Finding
+	contactKey := ""
+	for _, key := range order {
+		t := totals[key]
+		if t.bucket.contact && contactKey == "" {
+			contactKey = key
+		}
+		values := t.values
+		more := ""
+		if len(values) > 3 {
+			more = fmt.Sprintf(" and %d more", len(values)-3)
+			values = values[:3]
+		}
+		title := t.bucket.title
+		if len(t.values) > 1 && t.bucket.plural != "" {
+			title = t.bucket.plural
+		}
+		findings = append(findings, Finding{Kind: key, Title: title, Values: strings.Join(values, ", ") + more, Why: t.bucket.why, Where: "Found on " + whereFound(t.ids, cards) + "."})
+		if len(findings) == 4 {
+			break
+		}
+	}
+
+	var steps []Step
+	name := accountNamer(cards)
+	places := func(ids []string) []Place {
+		out := []Place{}
+		seen := map[string]bool{}
+		for _, id := range ids {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			kind, _ := sourceKind(cards[id].URL)
+			out = append(out, Place{Name: name(id), Kind: kind, URL: cards[id].URL})
+		}
+		return out
+	}
+	if contactKey != "" {
+		t := totals[contactKey]
+		title := t.bucket.title
+		if len(t.values) > 1 && t.bucket.plural != "" {
+			title = t.bucket.plural
+		}
+		steps = append(steps, Step{
+			Text:   fmt.Sprintf("Remove %s from %s, or make %s private.", strings.ToLower(title[:1])+title[1:], pages(len(t.ids)), them(len(t.ids))),
+			Reason: "Strangers then can't contact you directly with a scam.",
+			Places: places(t.ids),
+		})
+	}
+
+	outcome := ""
+	switch {
+	case len(steps) > 0:
+		outcome = "Hiding your contact details is worth doing first, even though the search is still too incomplete to estimate a score."
+	case len(findings) > 0:
+		outcome = "The search is incomplete so there's no score yet, but these details are already public."
+	}
+	return findings, steps, outcome
 }
 
 func pages(n int) string {

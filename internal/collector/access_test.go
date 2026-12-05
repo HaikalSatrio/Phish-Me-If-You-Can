@@ -46,6 +46,25 @@ func TestAccess429SurvivesNewSessionAndDoesNotRetry(t *testing.T) {
 	}
 }
 
+func TestAccess999CooldownsAndDoesNotRetry(t *testing.T) {
+	opts := &AccessOptions{StateDir: t.TempDir(), MaxRetries: 2}
+	calls := 0
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { calls++; return accessResponse(999, ""), nil })}
+	first := WithAccess(context.Background(), opts, 5)
+	response, err := doAccess(client, accessRequest(first))
+	if err != nil || response.StatusCode != 999 || calls != 1 {
+		t.Fatalf("unexpected first request: %v %d", err, calls)
+	}
+	closeAccessResponse(response)
+	second := WithAccess(context.Background(), opts, 5)
+	_, err = doAccess(client, accessRequest(second))
+	var blocked *accessError
+	count, events, _ := AccessSnapshot(second)
+	if !errors.As(err, &blocked) || calls != 1 || count != 0 || len(events) != 1 || events[0].Outcome != "DEFERRED" {
+		t.Fatalf("HTTP 999 restriction ignored: %v %+v", err, events)
+	}
+}
+
 func TestAccessRetryCountsAgainstActualBudget(t *testing.T) {
 	for _, budget := range []int{1, 2} {
 		ctx := WithAccess(context.Background(), &AccessOptions{StateDir: t.TempDir(), MaxRetries: 1}, budget)

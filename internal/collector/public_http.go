@@ -176,6 +176,9 @@ func readPublicOnce(ctx context.Context, client *http.Client, raw string, header
 	if resp.StatusCode == 401 {
 		return nil, "BLOCKED", "HTTP 401 authentication required", "", ""
 	}
+	if resp.StatusCode == 999 {
+		return nil, "BLOCKED", "HTTP 999 access restriction (bot detection); retry later", "", ""
+	}
 	if resp.StatusCode == 403 || (resp.StatusCode >= 300 && resp.StatusCode < 400) {
 		return nil, "BLOCKED", fmt.Sprintf("HTTP %d; access restriction or redirect not followed", resp.StatusCode), "", ""
 	}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
 )
 
 func briefingCase() (domain.Case, domain.Report) {
@@ -118,6 +119,33 @@ func TestBriefingExplainsMissingScore(t *testing.T) {
 	r.Coverage, r.MinimumCoverage = 0.4, 0.75
 	if b := Brief(c, r, 0); !strings.Contains(b.Next, "Only 40% of the searches finished") {
 		t.Errorf("coverage reason: %q", b.Next)
+	}
+}
+
+func TestUnscoredFindingsRanksContactFirstWithoutImpact(t *testing.T) {
+	cards := map[string]identity.ReviewCard{
+		"ig":  {CandidateID: "ig", Title: "@mira", URL: "https://www.instagram.com/mira/"},
+		"fb1": {CandidateID: "fb1", Title: "Minat - Facebook", URL: "https://www.facebook.com/groups/1/posts/2/"},
+	}
+	facts := []domain.Attribution{
+		{Category: "hobby", Value: "Pokémon", CandidateID: "ig"},
+		{Category: "phone", Value: "0822-2988-3567", CandidateID: "fb1"},
+		{Category: "education", Value: "BINUS University", CandidateID: "ig"},
+	}
+	findings, steps, outcome := unscoredFindings(facts, cards)
+	if len(findings) == 0 || findings[0].Kind != "phone" {
+		t.Fatalf("contact first: %+v", findings)
+	}
+	for _, f := range findings {
+		if f.Impact != "" || f.ImpactKey != "" {
+			t.Errorf("impact claimed without a score: %+v", f)
+		}
+	}
+	if len(steps) != 1 || !strings.HasPrefix(steps[0].Text, "Remove your phone number") {
+		t.Errorf("contact step: %+v", steps)
+	}
+	if outcome == "" {
+		t.Errorf("outcome missing")
 	}
 }
 

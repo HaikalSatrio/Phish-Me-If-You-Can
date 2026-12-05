@@ -358,6 +358,14 @@ func doAccess(client *http.Client, req *http.Request) (*http.Response, error) {
 			if strings.Contains(req.URL.Hostname(), "duckduckgo.com") {
 				cooldownAccess(ctx, req.URL.String(), 15*time.Minute, "search challenge response")
 			}
+		case 999:
+			// LinkedIn (and a few others) answer bot detection with the
+			// non-standard 999. It is a persistent restriction, not a
+			// transient failure, so cool the host down instead of letting
+			// every later attempt re-hit it and waste the session budget.
+			// Output does not drop: a blocked host returns no data anyway,
+			// and the freed budget flows to sources that actually respond.
+			cooldownAccess(ctx, req.URL.String(), 15*time.Minute, "HTTP 999 access restriction (bot detection)")
 		case 502, 503, 504:
 			delay := retryAfter(response.Header.Get("Retry-After"), time.Second+time.Duration(rand.IntN(300))*time.Millisecond)
 			cooldownAccess(ctx, req.URL.String(), delay, "temporary upstream failure")
