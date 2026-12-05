@@ -200,10 +200,8 @@ function renderBriefing() {
   for (const f of b.findings || []) {
     const li = node("li");
     const head = node("div", "brief-row-head");
-    head.append(
-      node("strong", "", f.title),
-      node("span", `badge impact-${f.impact_key}`, `${f.impact} effect`),
-    );
+    head.append(node("strong", "", f.title));
+    if (f.impact) head.append(node("span", `badge impact-${f.impact_key}`, `${f.impact} effect`));
     li.append(
       head,
       node("p", "brief-values", f.values),

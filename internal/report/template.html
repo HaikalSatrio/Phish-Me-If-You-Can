@@ -138,7 +138,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   <p class="small muted">The kinds of information that make you easiest to target, most important first.</p>
   <ul class="findings">
     {{range .Findings}}<li>
-      <div class="finding-head"><strong>{{.Title}}</strong><span class="badge impact-{{.ImpactKey}}">{{.Impact}} effect</span></div>
+      <div class="finding-head"><strong>{{.Title}}</strong>{{if .Impact}}<span class="badge impact-{{.ImpactKey}}">{{.Impact}} effect</span>{{end}}</div>
       <p class="finding-values">{{.Values}}</p>
       <p>{{.Why}}</p>
       <p class="small muted">{{.Where}}</p>
