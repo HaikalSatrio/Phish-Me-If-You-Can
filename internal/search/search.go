@@ -86,6 +86,9 @@ type Input struct {
 	DiscoverAccountsSet                                        bool
 	Name, Username, Company, Location, Provider, Platform, URL string
 	Accounts                                                   []domain.AccountClue
+	URLs                                                       []string
+	Names                                                      []string
+	Emails                                                     []string
 	// Focused drops the bare-name query when context clues exist, so a search
 	// that continues from a confirmed candidate stays on that person.
 	Focused bool
@@ -223,7 +226,7 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.SessionTimeoutSeconds)*time.Second)
 	defer cancel()
 	ctx = collector.WithAccess(ctx, cfg.Access, cfg.RequestBudget-s.RequestsUsed)
-	r := c.Collect(ctx, collector.Query{Name: s.Name, Username: s.Username, Email: s.Email, Organizations: s.Organizations, DiscoverAccounts: s.DiscoverAccounts, Accounts: s.Accounts, Company: s.Company, Location: s.Location, URL: s.URL, Platform: s.Platform, Focused: in.Focused, Site: in.Site, Limit: cfg.CandidateLimit, Budget: cfg.RequestBudget - s.RequestsUsed})
+	r := c.Collect(ctx, collector.Query{Name: s.Name, Names: in.Names, Emails: in.Emails, URLs: in.URLs, Username: s.Username, Email: s.Email, Organizations: s.Organizations, DiscoverAccounts: s.DiscoverAccounts, Accounts: s.Accounts, Company: s.Company, Location: s.Location, URL: s.URL, Platform: s.Platform, Focused: in.Focused, Site: in.Site, Limit: cfg.CandidateLimit, Budget: cfg.RequestBudget - s.RequestsUsed})
 	if requests, access, enabled := collector.AccessSnapshot(ctx); enabled {
 		// Browser subprocesses have their own accounting; ordinary HTTP collectors use this transport.
 		if s.Provider != "google" {

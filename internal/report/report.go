@@ -36,6 +36,7 @@ type Authorization struct {
 }
 
 type Input struct {
+	Embedded      bool
 	ID            string
 	Demo          bool
 	Case          domain.Case
@@ -268,6 +269,7 @@ type option struct {
 }
 
 type view struct {
+	Embedded                                          bool
 	ID, Subject, Generated, Policy, Engine, InputHash string
 	Demo                                              bool
 	Status, PES, PESNote, Coverage, MinimumCoverage   string
@@ -429,6 +431,7 @@ func build(in Input) view {
 	v := view{
 		ID:              in.ID,
 		Subject:         clean(in.Case.Target.Name),
+		Embedded:        in.Embedded,
 		Generated:       in.GeneratedAt.UTC().Format("2 Jan 2006 15:04 UTC"),
 		Policy:          r.PolicyVersion,
 		Engine:          r.EngineVersion,

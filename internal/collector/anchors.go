@@ -3,6 +3,8 @@ package collector
 import (
 	"context"
 	"strings"
+
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 )
 
 type discoveryAnchor struct {
@@ -13,6 +15,46 @@ type discoveryAnchor struct {
 }
 
 func discoveryQueries(q Query) []Query {
+	out := primaryDiscoveryQueries(q)
+	seen := map[string]bool{strings.ToLower(q.Name): true}
+	for _, name := range q.Names {
+		if seen[strings.ToLower(name)] || !plausiblePersonName(name) {
+			continue
+		}
+		seen[strings.ToLower(name)] = true
+		next := q
+		next.Name, next.Username, next.Platform, next.Accounts, next.Names, next.URLs = name, "", "", nil, nil, nil
+		out = append(out, next)
+	}
+	for _, raw := range q.Emails {
+		email, err := domain.NormalizeEmailClue(raw)
+		if err != nil || email == "" || seen[email] {
+			continue
+		}
+		seen[email] = true
+		next := q
+		next.Name, next.Username, next.Platform, next.Email = "", "", "", email
+		next.Accounts, next.Names, next.Emails = nil, nil, nil
+		out = append(out, next)
+	}
+	return out
+}
+
+func primaryDiscoveryQueries(q Query) []Query {
+	if q.Focused {
+		seen := map[string]bool{}
+		for _, a := range q.Accounts {
+			seen[a.Platform+":"+strings.ToLower(a.Username)] = true
+		}
+		accounts := append([]domain.AccountClue(nil), q.Accounts...)
+		for _, raw := range q.URLs {
+			if platform, handle, ok := AccountRoute(raw); ok && !seen[platform+":"+strings.ToLower(handle)] {
+				accounts = append(accounts, domain.AccountClue{Platform: platform, Username: handle})
+				seen[platform+":"+strings.ToLower(handle)] = true
+			}
+		}
+		q.Accounts = accounts
+	}
 	if len(q.Accounts) == 0 {
 		if q.Name == "" && q.Username == "" && q.Email == "" {
 			return nil
@@ -38,6 +80,11 @@ func discoveryAnchors(q Query) []discoveryAnchor {
 	out := []discoveryAnchor{}
 	if q.URL != "" {
 		out = append(out, discoveryAnchor{URL: q.URL, Platform: q.Platform})
+	}
+	for _, raw := range q.URLs {
+		if raw != q.URL {
+			out = append(out, discoveryAnchor{URL: raw})
+		}
 	}
 	for _, query := range discoveryQueries(q) {
 		if query.Username == "" || query.Platform == "" || query.Platform == "all" {

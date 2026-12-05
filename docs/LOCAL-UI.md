@@ -56,7 +56,7 @@ Uji alur input tanpa jaringan dapat dijalankan dengan `node --test tests/ui-stor
 
 The landing page includes a local Three.js scene: a starfield with real depth and an input-driven camera journey. The planet and orbital ring have been removed. Each Enter advances the camera to a new spatial stop as the next input enters with a depth transition. Escape reverses the route and restores the previous answer. Typing adds a brief response to the stars; focusing the input adds a subtle highlight. The gray search input stays above the decorative canvas, without a border or focus glow. The canvas does not capture pointer or keyboard input and is hidden on the results view.
 
-Animation is capped at 30 fps and pixel ratio 1.5. Rendering pauses in hidden tabs and on the results view. Reduced motion renders a static scene. Without WebGL2, or if initialization fails, the regular search interface remains available. No CDN requests, downloaded textures, or third-party runtime scripts are required.
+Animation is capped at 30 fps and pixel ratio 1.5. Rendering pauses in hidden tabs. Results retain the spatial scene at a fourth camera stop. Reduced motion renders a static scene. Without WebGL2, or if initialization fails, the regular search interface remains available. No CDN requests, downloaded textures, or third-party runtime scripts are required.
 
 Source lives in `ui/`; the prebuilt `web/ambient.js` is committed so the Go server can run without Node. Rebuild after changing the scene:
 
@@ -73,3 +73,37 @@ The scene receives step numbers and focus/typing activity only, without input va
 Initial UI look: typography, spacing, restrained glass styling, dark review dialogs, and labeled clue summaries are consolidated in `web/experience.css`; `web/app.css` retains the case and evidence workspace styles. The input action is disabled until the local session is ready and a required clue is present. Optional clues remain skippable. The review shows only the fields that were provided.
 
 The glass input uses a lighter translucent surface and dark text. The custom circular clear control replaces the native search cancel icon; it clears only the current answer and does not advance the flow.
+
+## Backend flow and recovery
+
+Search requests validate authorization, account clues, company/location text, and the optional `site` hint before creating a job or calling a collector. Company/location whitespace is normalized; line breaks, control characters, and values longer than 150 bytes are rejected. The effective domain hint is validated and forwarded to the collector. `site` adds search context; it does not restrict every collection request to that domain.
+
+A search writes its audit record before collection. Its terminal status is saved separately as `<id>.job.json`, alongside the immutable result snapshot. `GET /api/jobs/{id}` can recover this status after a restart without starting collection:
+
+| Persisted state | API result after restart |
+| --- | --- |
+| Finished job with a valid snapshot | Original terminal status and snapshot ID |
+| Cancelled or failed job | Original cancellation or failure |
+| Older snapshot without job metadata | Recovered snapshot with a note that the original job status is unknown |
+| Search audit without a result | `interrupted`; start a new search explicitly |
+| Job references a missing or invalid snapshot | `error`; no usable snapshot ID is advertised |
+
+Snapshots, audit records, and job metadata are atomic individually, not a cross-file transaction. A failure to persist terminal metadata adds a job note. Graceful shutdown on Ctrl+C or SIGTERM rejects new jobs, cancels active work, waits for the workers to save their available result/status, and shuts down HTTP. A forced process kill can still leave an interrupted search.
+
+The synthetic backend integration test covers search ? pending identities/claims ? claim review ? identity confirmation ? scoring ? HTML export, with authorization carried through review parents. Accepting a claim alone does not bypass identity review. Tests do not contact the fixture URLs or perform live collection.
+
+## Context-first matching and inline results
+
+A one-word name with a company, organization, or domain clue now searches that context before the bare-name fallback. DuckDuckGo and Bing use the same first phrase as SearXNG. The exact-title Wikipedia fallback and broad biography expansion are skipped for these ambiguous contextual searches. Dictionary/name-meaning results are filtered from this candidate flow; multiword identity queries retain their existing fallback behavior.
+
+When a supported individual profile title expands the given name and the collected source repeats the affiliation, the candidate may be ranked likely for review. It stays PENDING: neither the supplied institution nor a first-name match confirms account ownership. The full name must come from source evidence; it is not completed from an expected answer or user history. These changes improve query selection and review ordering, not guaranteed live recall.
+
+Reports now render in the existing workspace after a saved identity confirmation. View report / Review sources switches between the report and evidence without opening another tab. The report iframe has a fixed same-origin case endpoint and is sandboxed without script permissions. Report CSP permits embedding only by the same origin; third-party frames and scripts remain blocked. A saved confirmed profile name personalizes the case heading, while unconfirmed searches display the original name and affiliation clue.
+
+## Selected-profile search defaults and continuous presentation
+
+The case API exposes `deeper_clues` for each candidate. Both the dialog and backend derive these from the selected candidate: a source display name or supported profile title, an account handle from a recognized profile URL, and the selected candidate context when available. The previous search name is a fallback only when no usable source name exists, and the dialog labels that fallback as a name clue. Old input handles are never substituted for the selected account. Post URLs and ordinary pages without a recognized profile route do not invent a username.
+
+The detected platform/username is read-only in the dialog and derived again by the backend; the request cannot silently replace it with a different handle. Source names remain search clues, not independent verification of identity. A saved identity confirmation and explicit authorization are still required before deeper collection starts.
+
+Landing, source review, and inline reports now share the dark neutral glass palette. The results retain a search bar and the Three.js scene, with restrained depth on cards. Embedded reports use a transparent background so the same spatial scene remains behind the report; downloaded reports retain a standalone background and a light print stylesheet.

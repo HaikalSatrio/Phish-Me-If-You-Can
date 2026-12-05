@@ -48,6 +48,9 @@ func partialProfileName(q Query, raw, title string) bool {
 }
 
 func relevantSearchResult(q Query, raw, title, snippet string) bool {
+	if shortContextName(q) && genericNameResult(q.Name, raw, title) {
+		return false
+	}
 	if !emailClueMatches(q.Email, title+" "+snippet) {
 		return false
 	}
@@ -68,6 +71,32 @@ func relevantSearchResult(q Query, raw, title, snippet string) bool {
 		}
 	}
 	return !directoryResult(raw) && (relevantResult(q, title+" "+snippet+" "+raw) || partialProfileName(q, raw, title))
+}
+
+func genericNameResult(name, raw, title string) bool {
+	if _, individual := profile.NameFromTitle(raw, title); individual {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	t := " " + searchWords(title) + " "
+	for _, phrase := range []string{"name meaning", "meaning of the name", "baby names", "origin and meaning"} {
+		if strings.Contains(t, " "+phrase+" ") {
+			return true
+		}
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	if host == "behindthename.com" || host == "nameberry.com" || host == "en.wiktionary.org" {
+		return true
+	}
+	if host == "en.wikipedia.org" {
+		topic := strings.TrimPrefix(strings.ToLower(u.Path), "/wiki/")
+		want := strings.ReplaceAll(searchWords(name), " ", "_")
+		return topic == want || strings.HasPrefix(topic, want+"_(")
+	}
+	return false
 }
 
 func conflictingLeadingName(q Query, raw, title, snippet string) bool {

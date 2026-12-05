@@ -121,9 +121,8 @@ func TestDemoReviewAndImportPreserveOriginal(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	w = request(s, "GET", "/api/cases/"+reviewed.ID+"/download", nil, false)
-	var exported domain.Case
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &exported) != nil || exported.Candidates[0].Decision != "CONFIRM" || w.Header().Get("Content-Disposition") == "" {
-		t.Fatal("export failed")
+	if w.Code != 404 {
+		t.Fatal("removed JSON export route is still available")
 	}
 	if w = request(s, "POST", "/api/import", map[string]string{"unknown": "value"}, true); w.Code != 400 {
 		t.Fatal("unknown input accepted")
@@ -349,7 +348,7 @@ func TestReportFollowsReviewBackToSearchAuthorization(t *testing.T) {
 	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || !strings.Contains(body, "their own") || !strings.Contains(body, "Mira Example") {
 		t.Fatalf("report: %d %s", w.Code, body)
 	}
-	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || strings.Contains(csp, "script-src") {
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "frame-ancestors 'self'") || strings.Contains(csp, "script-src") {
 		t.Fatalf("report policy: %s", csp)
 	}
 	if w.Header().Get("Content-Disposition") != "" {
@@ -358,6 +357,14 @@ func TestReportFollowsReviewBackToSearchAuthorization(t *testing.T) {
 	w = request(s, "GET", "/api/cases/"+reviewed+"/report?download=1", nil, false)
 	if !strings.Contains(w.Header().Get("Content-Disposition"), "pmiyc-report-"+reviewed+".html") {
 		t.Fatal("download should name the file")
+	}
+	w = request(s, "GET", "/api/cases/"+reviewed+"/report?embedded=1", nil, false)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `class="embedded-report"`) {
+		t.Fatal("inline report did not use the transparent workspace theme")
+	}
+	w = request(s, "GET", "/api/cases/"+reviewed+"/report?embedded=1&download=1", nil, false)
+	if strings.Contains(w.Body.String(), `class="embedded-report"`) {
+		t.Fatal("downloaded report should retain a standalone background")
 	}
 	if w = request(s, "GET", "/api/cases/demo/report", nil, false); w.Code != 200 || strings.Contains(w.Body.String(), "No authorization record") {
 		t.Fatal("the demo report should not ask for an authorization record")

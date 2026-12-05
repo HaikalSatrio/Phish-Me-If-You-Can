@@ -56,6 +56,8 @@ type Server struct {
 	jobs    map[string]*Job
 	cancels map[string]context.CancelFunc
 	active  chan struct{}
+	closing bool
+	workers sync.WaitGroup
 }
 
 type Job struct {
@@ -83,10 +85,13 @@ type View struct {
 	ConfirmedGraph graph.Graph           `json:"confirmed_graph"`
 	Profile        dossier.Report        `json:"profile"`
 	// Relevance orders candidates for review; it is not an identity decision.
-	Relevance map[string]Relevance `json:"relevance"`
+	Relevance   map[string]Relevance   `json:"relevance"`
+	DeeperClues map[string]DeeperClues `json:"deeper_clues"`
 }
 
 type Audit struct {
+	Note          string         `json:"note,omitempty"`
+	Seeds         []string       `json:"seeds,omitempty"`
 	Action        string         `json:"action"`
 	At            string         `json:"at"`
 	Parent        string         `json:"parent,omitempty"`
@@ -168,7 +173,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/bootstrap", s.bootstrap)
 	mux.HandleFunc("GET /api/cases", s.list)
 	mux.HandleFunc("GET /api/cases/{id}", s.get)
-	mux.HandleFunc("GET /api/cases/{id}/download", s.download)
+	mux.HandleFunc("GET /api/cases/{id}/output", s.output)
+	mux.HandleFunc("POST /api/cases/{id}/scenarios", s.output)
 	mux.HandleFunc("GET /api/cases/{id}/report", s.exportReport)
 	mux.HandleFunc("POST /api/cases/{id}/review", s.review)
 	mux.HandleFunc("POST /api/cases/{id}/relations", s.reviewRelations)
@@ -285,7 +291,7 @@ func (s *Server) view(id string, c domain.Case) (View, error) {
 	if s.policy.Remediation != nil {
 		threshold = s.policy.Remediation.ScenarioThreshold
 	}
-	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Facts: report.ReviewFacts(c, r), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c)}, nil
+	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Facts: report.ReviewFacts(c, r), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c), DeeperClues: deeperClues(c)}, nil
 }
 
 func isDemo(id string, c domain.Case) bool {
@@ -354,16 +360,6 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string]any{"cases": entries, "warnings": warnings})
 }
 
-func (s *Server) download(w http.ResponseWriter, r *http.Request) {
-	c, err := s.read(r.PathValue("id"))
-	if err != nil {
-		problem(w, 404, "Snapshot not found.")
-		return
-	}
-	w.Header().Set("Content-Disposition", `attachment; filename="pmiyc-case-`+r.PathValue("id")+`.json"`)
-	reply(w, 200, c)
-}
-
 // exportReport renders the snapshot as a self-contained HTML report. It
 // carries its own policy: inline styles only, no scripts or remote loads.
 func (s *Server) exportReport(w http.ResponseWriter, r *http.Request) {
@@ -378,7 +374,7 @@ func (s *Server) exportReport(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, err.Error())
 		return
 	}
-	in := report.Input{ID: id, Demo: isDemo(id, c), Case: c, Report: scored, Policy: s.policy, GeneratedAt: time.Now()}
+	in := report.Input{ID: id, Demo: isDemo(id, c), Case: c, Report: scored, Policy: s.policy, GeneratedAt: time.Now(), Embedded: r.URL.Query().Get("embedded") == "1" && r.URL.Query().Get("download") != "1"}
 	if !in.Demo {
 		in.Authorization = s.authorization(id)
 	}
@@ -401,7 +397,7 @@ func (s *Server) exportReport(w http.ResponseWriter, r *http.Request) {
 		problem(w, 500, "Could not build the report.")
 		return
 	}
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'self'; form-action 'none'")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if r.URL.Query().Get("download") == "1" {
 		w.Header().Set("Content-Disposition", `attachment; filename="pmiyc-report-`+id+`.html"`)
@@ -629,8 +625,9 @@ func parseQuery(raw, platform string) (search.Input, error) {
 	if len(raw) > 150 || strings.ContainsAny(raw, "\r\n") {
 		return in, fmt.Errorf("Names must fit within 150 bytes on one line.")
 	}
-	in.Name = raw
-	return in, nil
+	name, err := normalizeContextClue(raw)
+	in.Name = name
+	return in, err
 }
 
 func (s *Server) startSearch(w http.ResponseWriter, r *http.Request) {
@@ -648,7 +645,22 @@ func (s *Server) startSearch(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, err.Error())
 		return
 	}
-	in.Company, in.Location, in.DiscoverAccounts = input.Company, input.Location, input.DiscoverAccounts
+	in.Company, err = normalizeContextClue(input.Company)
+	if err != nil {
+		problem(w, 422, err.Error())
+		return
+	}
+	in.Location, err = normalizeContextClue(input.Location)
+	if err != nil {
+		problem(w, 422, err.Error())
+		return
+	}
+	in.Site = strings.ToLower(strings.TrimSpace(input.Site))
+	if in.Site != "" && !collector.ValidSite(in.Site) {
+		problem(w, 422, "Site must be a domain such as example.ac.id, without https:// or a path.")
+		return
+	}
+	in.DiscoverAccounts = input.DiscoverAccounts
 	in.Organizations, err = domain.NormalizeOrganizations(input.Organizations)
 	if err != nil {
 		problem(w, 422, err.Error())
@@ -659,10 +671,7 @@ func (s *Server) startSearch(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, err.Error())
 		return
 	}
-	if len(input.Company) > 150 || len(input.Location) > 150 {
-		problem(w, 422, "Company or location clue is too long.")
-		return
-	}
+	input.Company, input.Location, input.Site = in.Company, in.Location, in.Site
 	s.launch(w, in, Audit{Action: "search", Scope: strings.TrimSpace(input.Query), Authorization: input.Authorization, Request: &input}, nil)
 }
 
@@ -671,9 +680,11 @@ func authorized(confirmed bool, basis string) bool {
 }
 
 type deepenRequest struct {
-	CandidateID   string `json:"candidate_id"`
-	Authorized    bool   `json:"authorized"`
-	Authorization string `json:"authorization"`
+	OtherInformation string   `json:"other_information,omitempty"`
+	CandidateIDs     []string `json:"candidate_ids,omitempty"`
+	CandidateID      string   `json:"candidate_id"`
+	Authorized       bool     `json:"authorized"`
+	Authorization    string   `json:"authorization"`
 	// Optional clues edited by the operator. A missing field keeps the clue
 	// of the parent search; an empty string removes it.
 	Name     *string `json:"name,omitempty"`
@@ -710,6 +721,10 @@ func (s *Server) deepen(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, "Sample results cannot start a public search.")
 		return
 	}
+	if input.CandidateID == "" || len(input.CandidateIDs) > 0 {
+		s.deepenCollection(w, input, c, parent)
+		return
+	}
 	var seed *domain.Candidate
 	for i := range c.Candidates {
 		if c.Candidates[i].ID == input.CandidateID {
@@ -736,18 +751,18 @@ func (s *Server) deepen(w http.ResponseWriter, r *http.Request) {
 		if clue.value == nil {
 			continue
 		}
-		v := strings.Join(strings.Fields(*clue.value), " ")
-		if len(v) > 150 || strings.ContainsAny(*clue.value, "\r\n") {
-			problem(w, 422, "Name, company, and location clues must fit within 150 bytes on one line.")
+		v, err := normalizeContextClue(*clue.value)
+		if err != nil {
+			problem(w, 422, err.Error())
 			return
 		}
 		*clue.target = v
 	}
 	unit := ""
 	if input.Unit != nil {
-		unit = strings.Join(strings.Fields(*input.Unit), " ")
-		if len(unit) > 150 || strings.ContainsAny(*input.Unit, "\r\n") {
-			problem(w, 422, "The role or unit clue must fit within 150 bytes on one line.")
+		unit, err = normalizeContextClue(*input.Unit)
+		if err != nil {
+			problem(w, 422, err.Error())
 			return
 		}
 		if unit != "" && !strings.EqualFold(unit, in.Company) {
@@ -792,7 +807,7 @@ func deeperInput(c domain.Case, seed domain.Candidate) (search.Input, error) {
 	}
 	in.URL = seed.ProfileURL
 	in.Site = collector.SiteScope(seed.ProfileURL)
-	if platform, handle, ok := profile.Account(seed.ProfileURL); ok {
+	if platform, handle, ok := collector.AccountRoute(seed.ProfileURL); ok {
 		if accounts, err := collector.NormalizeAccounts([]domain.AccountClue{{Platform: platform, Username: handle}}); err == nil {
 			in.Accounts = accounts
 		}
@@ -800,6 +815,15 @@ func deeperInput(c domain.Case, seed domain.Candidate) (search.Input, error) {
 	if c.Search != nil {
 		in.Name, in.Company, in.Location = c.Search.Name, c.Search.Company, c.Search.Location
 		in.Organizations = append([]string(nil), c.Search.Organizations...)
+	}
+	if name := candidateName(c, seed); name != "" {
+		in.Name = name
+	}
+	if value, err := normalizeContextClue(seed.Company); err == nil && evidence.Informative(value) {
+		in.Company = value
+	}
+	if value, err := normalizeContextClue(seed.Location); err == nil && evidence.Informative(value) {
+		in.Location = value
 	}
 	if in.Name == "" && profile.DisplayName(c.Target.Name) {
 		in.Name = c.Target.Name
@@ -811,6 +835,12 @@ func deeperInput(c domain.Case, seed domain.Candidate) (search.Input, error) {
 // written. Only one job runs at a time. With a parent snapshot, the results
 // are merged into a copy of it.
 func (s *Server) launch(w http.ResponseWriter, in search.Input, audit Audit, parent *domain.Case) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closing {
+		problem(w, 503, "The server is shutting down. Start a new search after it restarts.")
+		return
+	}
 	select {
 	case s.active <- struct{}{}:
 	default:
@@ -824,29 +854,38 @@ func (s *Server) launch(w http.ResponseWriter, in search.Input, audit Audit, par
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	config := s.config
+	if len(audit.Seeds) > 0 {
+		config.RequestBudget = 100
+		config.SessionTimeoutSeconds = 600
+	}
 	job := &Job{ID: id, Status: "running", StartedAt: time.Now().UTC().Format(time.RFC3339)}
 	audit.At = job.StartedAt
-	audit.Rules = fmt.Sprintf("Read-only public sources; budget=%d requests; deadline=%ds; linked accounts=%t; no login/CAPTCHA bypass", s.config.RequestBudget, s.config.SessionTimeoutSeconds, in.DiscoverAccounts)
+	audit.Rules = fmt.Sprintf("Read-only public sources; budget=%d requests; deadline=%ds; linked accounts=%t; no login/CAPTCHA bypass", config.RequestBudget, config.SessionTimeoutSeconds, in.DiscoverAccounts)
 	if err := storage.WriteNew(filepath.Join(s.options.DataDir, id+".audit.json"), audit); err != nil {
 		cancel()
 		<-s.active
 		problem(w, 500, err.Error())
 		return
 	}
-	s.mu.Lock()
 	s.jobs[id] = job
 	s.cancels[id] = cancel
-	s.mu.Unlock()
+	s.workers.Add(1)
 	reply(w, 202, *job)
 	go func() {
+		defer s.workers.Done()
 		defer func() { cancel(); <-s.active }()
-		client, err := s.options.Factory()
+		var client collector.Collector
+		err := ctx.Err()
+		if err == nil {
+			client, err = s.options.Factory()
+		}
 		if err == nil && client == nil {
 			err = fmt.Errorf("collector is unavailable")
 		}
 		var c domain.Case
 		if err == nil {
-			c, err = search.Run(ctx, client, in, s.config, nil)
+			c, err = search.Run(ctx, client, in, config, nil)
 		}
 		var merge *MergeSummary
 		note := ""
@@ -871,26 +910,38 @@ func (s *Server) launch(w http.ResponseWriter, in search.Input, audit Audit, par
 		if ctx.Err() != nil {
 			job.Status = "cancelled"
 		}
+		if err := storage.WriteNew(filepath.Join(s.options.DataDir, id+".job.json"), job); err != nil {
+			job.Note = strings.TrimSpace(job.Note + " Search status could not be persisted; check saved cases after restarting.")
+		}
 	}()
 }
 
 func (s *Server) Close() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.closing = true
 	for _, cancel := range s.cancels {
 		cancel()
 	}
+	s.mu.Unlock()
+	s.workers.Wait()
 }
 
 func (s *Server) job(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	job, ok := s.jobs[r.PathValue("id")]
-	if !ok {
-		problem(w, 404, "Search not found.")
-		return
+	if ok {
+		copy := *job
+		s.mu.Unlock()
+		reply(w, 200, copy)
+	} else {
+		s.mu.Unlock()
+		job, err := s.savedJob(r.PathValue("id"))
+		if err != nil {
+			problem(w, 404, "Search not found.")
+			return
+		}
+		reply(w, 200, job)
 	}
-	reply(w, 200, *job)
 }
 
 func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {

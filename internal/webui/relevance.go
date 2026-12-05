@@ -6,6 +6,7 @@ import (
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/profile"
 )
 
 // Relevance is a review aid that orders candidates by how many search clues
@@ -124,6 +125,12 @@ func relevance(c domain.Case) map[string]Relevance {
 		if p.LinkedFrom != "" && confirmedPages[pageKey(p.LinkedFrom)] {
 			context = true
 			r.Reasons = append(r.Reasons, "Linked from a confirmed page")
+		}
+		if !named && context && len(strings.Fields(name)) == 1 {
+			if full, ok := profile.NameFromTitle(p.ProfileURL, p.Label); ok && strings.HasPrefix(words(full), words(name)+" ") {
+				named = true
+				r.Reasons = append(r.Reasons, "Profile title expands the supplied first name to "+full+"; ownership still needs review")
+			}
 		}
 		switch {
 		case named && context:

@@ -49,3 +49,17 @@ func TestRelevanceRanksPagesThatRepeatNameAndContext(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstNameAndAffiliationSupportAFullProfileNameForReview(t *testing.T) {
+	c := domain.Case{Target: domain.Target{Name: "Mira"}, Search: &domain.SearchSession{Name: "Mira", Company: "Orbit University"}, Candidates: []domain.Candidate{
+		{ID: "match", ProfileURL: "https://www.linkedin.com/in/mira-demo", Label: "Mira Anindya Putri - Orbit University", Decision: "PENDING"},
+		{ID: "other", ProfileURL: "https://www.linkedin.com/in/mira-other", Label: "Mira Other Person - Pine Labs", Decision: "PENDING"},
+	}}
+	got := relevance(c)
+	if got["match"].Level != "likely" || got["other"].Level == "likely" {
+		t.Fatalf("context did not distinguish full-name candidates: %+v", got)
+	}
+	if c.Candidates[0].Decision != "PENDING" {
+		t.Fatal("relevance ranking confirmed identity")
+	}
+}
