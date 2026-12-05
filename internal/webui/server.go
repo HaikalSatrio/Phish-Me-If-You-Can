@@ -21,7 +21,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/captions"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/dossier"
@@ -848,8 +847,15 @@ func deeperInput(c domain.Case, seed domain.Candidate) (search.Input, error) {
 		known = append(known, c.Search.Name)
 	}
 	for _, name := range known {
-		if in.Name != "" && captions.ExtendsName(name, in.Name) {
+		if in.Name != "" && completesName(name, in.Name) {
 			in.Name = name
+		}
+	}
+	// A confirmed candidate that did not state a fuller name itself still
+	// shares the fuller name a confirmed sibling page stated for the subject.
+	if seed.Decision == "CONFIRM" {
+		if owner := knownOwnerName(c); owner != "" && (in.Name == "" || completesName(owner, in.Name)) {
+			in.Name = owner
 		}
 	}
 	if value, err := normalizeContextClue(seed.Company); err == nil && evidence.Informative(value) {
