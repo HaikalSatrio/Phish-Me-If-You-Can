@@ -51,6 +51,10 @@ var postTitles = map[string]string{
 // maxPostItems keeps each group readable; the snapshot keeps every detail.
 const maxPostItems = 8
 
+// identityKind groups a self-stated name, which is identity material rather
+// than a detail about someone close to the subject.
+const identityKind = "identity"
+
 // Posts summarises the details read from the confirmed Instagram profiles'
 // posts. It returns nil when no posts were read.
 func Posts(c domain.Case) *PostReading {
@@ -77,22 +81,24 @@ func Posts(c domain.Case) *PostReading {
 		}
 		// The owner's own name, read from a caption such as "I'm Haikal
 		// Satrio Dewandaru", is identity material used to widen the next
-		// search, not a person close to them.
+		// search, not a person close to them. Show it on its own so the
+		// report says the subject's own posts named them.
+		kind := f.Kind
 		if f.Kind == domain.CaptionPerson && domain.SelfRelation(f.Relation) {
-			continue
+			kind = identityKind
 		}
 		key := strings.ToLower(strings.Join(strings.Fields(f.Value), " "))
-		if groups[f.Kind] == nil {
-			groups[f.Kind] = map[string]*entry{}
+		if groups[kind] == nil {
+			groups[kind] = map[string]*entry{}
 		}
-		e, ok := groups[f.Kind][key]
+		e, ok := groups[kind][key]
 		if !ok {
 			date := f.PublishedAt
 			if len(date) >= 10 {
 				date = date[:10]
 			}
 			e = &entry{item: PostItem{Value: f.Value, Relation: f.Relation, Use: f.Use, Quote: f.Quote, URL: f.PostURL, Date: date}, posts: map[string]bool{}}
-			groups[f.Kind][key] = e
+			groups[kind][key] = e
 		}
 		// A model reading says more than a bare tag; prefer its words.
 		if f.Source == domain.CaptionFromModel && e.item.Use == "" {
@@ -100,12 +106,16 @@ func Posts(c domain.Case) *PostReading {
 		}
 		e.posts[f.PostURL] = true
 	}
-	for _, kind := range domain.CaptionKinds {
+	for _, kind := range append([]string{identityKind}, domain.CaptionKinds...) {
 		entries := groups[kind]
 		if len(entries) == 0 {
 			continue
 		}
-		g := PostGroup{Kind: kind, Title: postTitles[kind]}
+		title := postTitles[kind]
+		if kind == identityKind {
+			title = "Your own name in your posts"
+		}
+		g := PostGroup{Kind: kind, Title: title}
 		for _, e := range entries {
 			e.item.Posts = len(e.posts)
 			g.Items = append(g.Items, e.item)

@@ -1326,7 +1326,9 @@ function openDeeperSearch(card) {
   $("deeperNameLabel").textContent =
     defaults.name_origin === "candidate"
       ? "Name from selected profile"
-      : "Name clue";
+      : defaults.name_origin === "posts"
+        ? "Name from your own posts"
+        : "Name clue";
   $("deeperUsername").value = defaults.username
     ? `${defaults.platform}:@${defaults.username}`
     : "No profile handle found";

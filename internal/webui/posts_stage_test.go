@@ -81,7 +81,7 @@ func TestDeepSearchReadsPostsAndSearchesWhatTheyReveal(t *testing.T) {
 			user := "pmiyc_demo_mira_7421"
 			caption := func(text string) *string { return &text }
 			posts := []ig.Post{
-				{URL: "https://www.instagram.com/p/AAA/", PublishedAt: "2026-11-20T10:00:00Z", Caption: caption("Juara 2 di TECHCOMFEST 2026! Makasih semua"), Location: "Universitas Contoh"},
+				{URL: "https://www.instagram.com/p/AAA/", PublishedAt: "2026-11-20T10:00:00Z", Caption: caption("I'm Mira Example Putri. Juara 2 di TECHCOMFEST 2026! Makasih semua"), Location: "Universitas Contoh"},
 				{URL: "https://www.instagram.com/p/BBB/", PublishedAt: "2026-11-10T10:00:00Z", Caption: caption("Ngopi sore bareng Dina di kafe favorit"), TaggedUsers: []string{"dina.example"}},
 			}
 			p := collector.Profile{Key: "demo-instagram", Platform: "instagram", URL: igURL, SourceURL: igURL, Login: user, Name: "Mira Example", FactSources: map[string]collector.FactSource{}}
@@ -119,13 +119,19 @@ func TestDeepSearchReadsPostsAndSearchesWhatTheyReveal(t *testing.T) {
 	if first.InstagramPosts != collector.DefaultDeepPosts || first.InstagramAfter == nil {
 		t.Fatalf("the confirmed profile did not get a long read: %+v", first)
 	}
-	if follow.InstagramPosts != 0 || len(follow.URLs) != 0 || follow.Name != "Mira Example" || !sameSet(follow.Topics, "TECHCOMFEST 2026", "Universitas Contoh") {
-		t.Fatalf("follow-up search: topics %v urls %v posts %d", follow.Topics, follow.URLs, follow.InstagramPosts)
+	if follow.InstagramPosts != 0 || len(follow.URLs) != 0 || follow.Name != "Mira Example Putri" || !sameSet(follow.Names, "Mira Example") || !sameSet(follow.Topics, "TECHCOMFEST 2026", "Universitas Contoh") {
+		t.Fatalf("follow-up search: name %q names %v topics %v urls %v posts %d", follow.Name, follow.Names, follow.Topics, follow.URLs, follow.InstagramPosts)
 	}
 
 	result, err := s.read(job.CaseID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if result.Target.Name != "Mira Example Putri" {
+		t.Fatalf("the fuller name the posts state was not adopted: %q", result.Target.Name)
+	}
+	if !strings.Contains(job.Stage, "Mira Example Putri") {
+		t.Fatalf("the stage does not name the fuller name: %q", job.Stage)
 	}
 	kinds := map[string]string{}
 	for _, f := range result.CaptionFacts {
@@ -154,8 +160,19 @@ func TestDeepSearchReadsPostsAndSearchesWhatTheyReveal(t *testing.T) {
 	for _, f := range view.Report.DerivedFacts {
 		counted = counted || f.Value == "TECHCOMFEST 2026" && f.Category == "public_event"
 	}
-	if !counted || view.Posts == nil || len(view.Posts.Groups) == 0 {
-		t.Fatalf("caption facts missing from the score or the view: derived %+v posts %+v", view.Report.DerivedFacts, view.Posts)
+	named := false
+	if view.Posts != nil {
+		for _, g := range view.Posts.Groups {
+			if g.Title != "Your own name in your posts" {
+				continue
+			}
+			for _, it := range g.Items {
+				named = named || it.Value == "Mira Example Putri"
+			}
+		}
+	}
+	if !counted || view.Posts == nil || len(view.Posts.Groups) == 0 || !named {
+		t.Fatalf("caption facts missing from the score, the view, or the name group: derived %+v posts %+v", view.Report.DerivedFacts, view.Posts)
 	}
 }
 

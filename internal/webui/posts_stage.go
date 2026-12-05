@@ -44,19 +44,23 @@ func (s *Server) readCaptions(ctx context.Context, c *domain.Case, seeds []strin
 		subject = c.Search.Name
 	}
 	var read []domain.CaptionFact
-	var allPosts []captions.Post
 	for _, cand := range c.Candidates {
 		platform, _, ok := profile.Account(cand.ProfileURL)
 		if !chosen[cand.ID] || cand.Decision != "CONFIRM" || !ok || platform != "instagram" {
 			continue
 		}
 		posts := captions.Posts(*c, cand.ID)
-		allPosts = append(allPosts, posts...)
 		facts := captions.FromTags(posts)
 		readCtx, cancel := context.WithTimeout(ctx, captionDeadline)
 		modelFacts, run := captions.Read(readCtx, s.options.Narrator, subject, cand.ID, captions.Unread(*c, posts))
 		cancel()
 		facts = append(facts, modelFacts...)
+		// A caption that literally states the owner's own name is a stronger
+		// source than the model's person facts, which do not always label the
+		// owner themself. Read it from the caption text, not the model answer.
+		if stated, ok := captions.SelfStatedFact(posts, subject); ok {
+			facts = append(facts, stated)
+		}
 		c.CaptionFacts = captions.Merge(c.CaptionFacts, facts)
 		c.CaptionReads = append(c.CaptionReads, run)
 		fmt.Printf("Captions %s: %d posts, %d captions read, %d details, %s, %.1fs%s\n", cand.ID, run.Posts, run.Read, len(facts), run.Status, float64(run.DurationMS)/1000, noteSuffix(run.Note))
@@ -66,14 +70,7 @@ func (s *Server) readCaptions(ctx context.Context, c *domain.Case, seeds []strin
 			read = append(read, f)
 		}
 	}
-	owner := captions.OwnerName(read, subject)
-	// A caption that literally states the owner's name is a stronger source
-	// than the caption model's person facts, which do not always label the
-	// owner themself. Prefer the fullest name either way.
-	if self := captions.SelfStatedName(allPosts, subject); len(strings.Fields(self)) > len(strings.Fields(owner)) {
-		owner = self
-	}
-	return captions.Topics(read, postTopics), owner
+	return captions.Topics(read, postTopics), captions.OwnerName(read, subject)
 }
 
 func noteSuffix(note string) string {
@@ -101,20 +98,42 @@ func (s *Server) deepenFromPosts(ctx context.Context, client collector.Collector
 	if left < 4 {
 		return c, "The posts were read, but no request budget was left to search the web for what they reveal. Run Deep Search again."
 	}
-	s.setStage(job, fmt.Sprintf("searching the web for %s", strings.Join(topics, ", ")))
 	follow := config
 	follow.RequestBudget = left
+	name := in.Name
 	names := []string{}
+	stage := fmt.Sprintf("searching the web for %s", strings.Join(topics, ", "))
 	if owner != "" {
-		names = append(names, owner)
+		// The owner's own posts state a fuller name than the clue this search
+		// started from. Adopt it as the subject's name, so the report, the
+		// narrator and later Deep Searches use it instead of the short clue,
+		// and make it the primary name of the follow-up search.
+		if captions.ExtendsName(owner, c.Target.Name) {
+			c.Target.Name = owner
+		}
+		if name == "" || captions.ExtendsName(owner, name) {
+			if name != "" && !strings.EqualFold(name, owner) {
+				names = append(names, name)
+			}
+			name = owner
+		} else if !strings.EqualFold(name, owner) {
+			names = append(names, owner)
+		}
+		stage = fmt.Sprintf("searching the web for %s with %s", name, strings.Join(topics, ", "))
 	}
-	more, err := search.Run(ctx, client, search.Input{Provider: in.Provider, Name: in.Name, Focused: true, Topics: topics, Names: names}, follow, nil)
+	s.setStage(job, stage)
+	more, err := search.Run(ctx, client, search.Input{Provider: in.Provider, Name: name, Focused: true, Topics: topics, Names: names}, follow, nil)
 	if err != nil {
 		return c, "The posts were read, but the web search for what they reveal did not run: " + err.Error()
 	}
 	merged, summary, err := mergeDeeper(c, more, audit.Parent, time.Now())
 	if err != nil {
 		return c, "The posts were read, but the web search for what they reveal could not be added: " + err.Error()
+	}
+	if owner != "" && merged.Search != nil && !strings.Contains(merged.Search.Scope, owner) {
+		// Keep the discovery with the snapshot, so the report and later
+		// searches can explain where the fuller name came from.
+		merged.Search.Scope = strings.TrimSpace(merged.Search.Scope) + " The subject's own posts state the fuller name " + owner + "."
 	}
 	merge.NewCandidates += summary.NewCandidates
 	merge.NewEvidence += summary.NewEvidence

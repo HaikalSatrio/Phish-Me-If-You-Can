@@ -38,6 +38,9 @@ const (
 	CaptionFromLocationTag = "location_tag"
 	CaptionFromTag         = "tagged_account"
 	CaptionFromModel       = "model"
+	// CaptionFromSelfStated is a name the owner states for themself in the
+	// caption text, read without the model.
+	CaptionFromSelfStated = "self_stated"
 )
 
 // CaptionFact is one detail of the account owner's life read from one of

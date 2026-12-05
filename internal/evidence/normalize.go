@@ -507,7 +507,7 @@ func validCaptions(c domain.Case) error {
 			return fmt.Errorf("caption fact %s does not point at a post of its candidate", f.ID)
 		case !kinds[f.Kind]:
 			return fmt.Errorf("caption fact %s has unknown kind %q", f.ID, f.Kind)
-		case f.Source != domain.CaptionFromLocationTag && f.Source != domain.CaptionFromTag && f.Source != domain.CaptionFromModel:
+		case f.Source != domain.CaptionFromLocationTag && f.Source != domain.CaptionFromTag && f.Source != domain.CaptionFromModel && f.Source != domain.CaptionFromSelfStated:
 			return fmt.Errorf("caption fact %s has unknown source %q", f.ID, f.Source)
 		case strings.TrimSpace(f.Value) == "" || len(f.Value) > 200 || strings.TrimSpace(f.Quote) == "" || len(f.Quote) > 500 || len(f.Relation) > 120 || len(f.Use) > 300 || f.PostURL == "":
 			return fmt.Errorf("caption fact %s is empty or too long", f.ID)
