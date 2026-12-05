@@ -148,3 +148,23 @@ func TestOwnerNameGrowsTheSearchNameFromASelfStatedCaption(t *testing.T) {
 		t.Fatalf("no facts means no owner name: %q", got)
 	}
 }
+
+func TestSelfStatedNameReadsTheOwnerFromTheCaptionText(t *testing.T) {
+	posts := []Post{
+		{Caption: "I'm Haikal Satrio Dewandaru and this is my graduation 🎓"},
+		{Caption: "nama saya Haikal, senang kenalan"},
+		{Caption: "I'm so happy today"},
+		{Caption: "Senang bisa ikut TECHCOMFEST 2026"},
+	}
+	if got := SelfStatedName(posts, "haikal"); got != "Haikal Satrio Dewandaru" {
+		t.Fatalf("self-stated name not read: %q", got)
+	}
+	// A phrase that is not a capitalized name yields nothing.
+	if got := SelfStatedName([]Post{{Caption: "I'm so happy today"}}, "haikal"); got != "" {
+		t.Fatalf("lowercase self phrase misread as a name: %q", got)
+	}
+	// A name that does not extend the subject is not the owner.
+	if got := SelfStatedName([]Post{{Caption: "I'm Dina Putri and this is my brother"}}, "haikal"); got != "" {
+		t.Fatalf("a different name must not be read as the owner: %q", got)
+	}
+}

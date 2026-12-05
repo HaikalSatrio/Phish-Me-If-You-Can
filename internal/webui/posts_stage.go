@@ -44,12 +44,14 @@ func (s *Server) readCaptions(ctx context.Context, c *domain.Case, seeds []strin
 		subject = c.Search.Name
 	}
 	var read []domain.CaptionFact
+	var allPosts []captions.Post
 	for _, cand := range c.Candidates {
 		platform, _, ok := profile.Account(cand.ProfileURL)
 		if !chosen[cand.ID] || cand.Decision != "CONFIRM" || !ok || platform != "instagram" {
 			continue
 		}
 		posts := captions.Posts(*c, cand.ID)
+		allPosts = append(allPosts, posts...)
 		facts := captions.FromTags(posts)
 		readCtx, cancel := context.WithTimeout(ctx, captionDeadline)
 		modelFacts, run := captions.Read(readCtx, s.options.Narrator, subject, cand.ID, captions.Unread(*c, posts))
@@ -64,7 +66,14 @@ func (s *Server) readCaptions(ctx context.Context, c *domain.Case, seeds []strin
 			read = append(read, f)
 		}
 	}
-	return captions.Topics(read, postTopics), captions.OwnerName(read, subject)
+	owner := captions.OwnerName(read, subject)
+	// A caption that literally states the owner's name is a stronger source
+	// than the caption model's person facts, which do not always label the
+	// owner themself. Prefer the fullest name either way.
+	if self := captions.SelfStatedName(allPosts, subject); len(strings.Fields(self)) > len(strings.Fields(owner)) {
+		owner = self
+	}
+	return captions.Topics(read, postTopics), owner
 }
 
 func noteSuffix(note string) string {
