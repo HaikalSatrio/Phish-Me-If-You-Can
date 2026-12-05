@@ -322,6 +322,10 @@ type ScenarioSeed struct {
 
 type FactSeed struct {
 	Category, Label, Value, Account string
+	// Where names the kind of page the value was published on, such as
+	// "Instagram post". It tells the narrator what a stranger searching the
+	// name would plausibly have read.
+	Where string
 }
 
 // NarrationSeeds returns the subject, the open scenarios and the scored
@@ -362,6 +366,7 @@ func NarrationSeeds(in Input) (subject string, scenarios []ScenarioSeed, facts [
 		return subject, nil, nil
 	}
 	name := accountNamer(cardMap(in.Case))
+	cards := cardMap(in.Case)
 	{
 		// The same value usually appears on several confirmed accounts or in
 		// several snippets. Give the narrator one row per value so repeated
@@ -372,16 +377,24 @@ func NarrationSeeds(in Input) (subject string, scenarios []ScenarioSeed, facts [
 			if value == "" {
 				continue
 			}
+			kind, _ := sourceKind(cards[f.CandidateID].URL)
 			key := f.Category + "|" + strings.ToLower(value)
 			if i, ok := index[key]; ok {
 				account := name(f.CandidateID)
 				if account != "" && !strings.Contains(facts[i].Account, account) {
 					facts[i].Account += ", " + account
 				}
+				if kind != "" && !strings.Contains(facts[i].Where, kind) {
+					if facts[i].Where == "" {
+						facts[i].Where = kind
+					} else {
+						facts[i].Where += ", " + kind
+					}
+				}
 				continue
 			}
 			index[key] = len(facts)
-			facts = append(facts, FactSeed{Category: f.Category, Label: category(f.Category), Value: value, Account: name(f.CandidateID)})
+			facts = append(facts, FactSeed{Category: f.Category, Label: category(f.Category), Value: value, Account: name(f.CandidateID), Where: kind})
 		}
 	}
 	return subject, scenarios, facts

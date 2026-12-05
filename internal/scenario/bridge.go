@@ -18,7 +18,7 @@ func Narrate(ctx context.Context, cfg Config, in report.Input) (map[string]repor
 	}
 	facts := make([]Fact, 0, len(factSeeds))
 	for _, f := range factSeeds {
-		facts = append(facts, Fact{Category: f.Category, Label: f.Label, Value: f.Value, Account: f.Account})
+		facts = append(facts, Fact{Category: f.Category, Label: f.Label, Value: f.Value, Account: f.Account, Where: f.Where})
 	}
 	raw, trace := Generate(ctx, cfg, subject, scenarios, facts)
 	out := make(map[string]report.Narrative, len(raw))
