@@ -175,11 +175,11 @@ func OwnerName(facts []domain.CaptionFact, subject string) string {
 	}
 	best := ""
 	for _, f := range facts {
-		if f.Kind != domain.CaptionPerson || f.Source != domain.CaptionFromModel || !domain.SelfRelation(f.Relation) {
+		if f.Kind != domain.CaptionPerson || (f.Source != domain.CaptionFromModel && f.Source != domain.CaptionFromSelfStated) || !domain.SelfRelation(f.Relation) {
 			continue
 		}
 		value := strings.TrimSpace(f.Value)
-		if !extendsName(value, subject) {
+		if !ExtendsName(value, subject) {
 			continue
 		}
 		if len(strings.Fields(value)) > len(strings.Fields(best)) {
@@ -193,35 +193,47 @@ func OwnerName(facts []domain.CaptionFact, subject string) string {
 // Indonesian: "I'm Haikal Satrio Dewandaru", "nama saya Haikal Satrio", "my
 // name is Haikal Satrio". The captured name must be capitalized, so phrases
 // such as "I'm so happy" are ignored.
-var selfIntro = regexp.MustCompile(`(?i:\b(?:i'm|i am|my name is|nama saya|namaku|nama lengkap saya|saya adalah|saya bernama|aku adalah|aku bernama))\s+([A-Z][A-Za-z'.-]*(?:\s+[A-Z][A-Za-z'.-]*){1,5})`)
+var selfIntro = regexp.MustCompile(`(?i:\b(?:i'm|i am|my name is|nama saya|namaku|nama lengkap saya|saya adalah|saya bernama|aku adalah|aku bernama))\s+([A-Z][A-Za-z'-]*(?:\s+[A-Z][A-Za-z'-]*){1,5})`)
 
-// SelfStatedName scans the posts' captions for a self-introduction that names
-// the owner and returns the fullest name that extends the subject. It is
-// deterministic and quote-grounded, unlike the caption model's person facts,
-// which may or may not label the owner themself.
-func SelfStatedName(posts []Post, subject string) string {
+// SelfStatedFact scans the posts' captions for a self-introduction that names
+// the owner and returns the fullest name that extends the subject, as a fact
+// quoted from the caption. It is deterministic, unlike the caption model's
+// person facts, which may or may not label the owner themself.
+func SelfStatedFact(posts []Post, subject string) (domain.CaptionFact, bool) {
 	if strings.Join(strings.Fields(subject), " ") == "" {
-		return ""
+		return domain.CaptionFact{}, false
 	}
-	best := ""
+	var best domain.CaptionFact
+	found := false
 	for _, p := range posts {
 		for _, m := range selfIntro.FindAllStringSubmatch(p.Caption, -1) {
-			name := strings.TrimSpace(m[1])
-			if !extendsName(name, subject) {
+			name := strings.Trim(strings.TrimSpace(m[1]), ".,;:")
+			if !ExtendsName(name, subject) {
 				continue
 			}
-			if len(strings.Fields(name)) > len(strings.Fields(best)) {
-				best = name
+			if found && len(strings.Fields(name)) <= len(strings.Fields(best.Value)) {
+				continue
 			}
+			best = fact(p, domain.CaptionPerson, name, "identity", strings.TrimSpace(m[0]), true, "A scammer can use your full name to sound like someone who knows you.", domain.CaptionFromSelfStated)
+			found = true
 		}
 	}
-	return best
+	return best, found
 }
 
-// extendsName reports whether name begins with the subject's tokens and has
+// SelfStatedName returns just the name from SelfStatedFact, or "".
+func SelfStatedName(posts []Post, subject string) string {
+	f, ok := SelfStatedFact(posts, subject)
+	if !ok {
+		return ""
+	}
+	return f.Value
+}
+
+// ExtendsName reports whether name begins with the subject's tokens and has
 // more of them, so a caption states the owner's fuller name rather than
 // repeating it or naming someone who shares a first name.
-func extendsName(name, subject string) bool {
+func ExtendsName(name, subject string) bool {
 	subject = strings.ToLower(strings.Join(strings.Fields(subject), " "))
 	if subject == "" {
 		return false

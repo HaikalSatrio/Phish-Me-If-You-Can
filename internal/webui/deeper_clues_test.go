@@ -6,6 +6,23 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 )
 
+func TestDeeperCluesPreferTheFullerNameTheSubjectStated(t *testing.T) {
+	seed := domain.Candidate{ID: "ig", DisplayName: "Mira Example", ProfileURL: "https://www.instagram.com/mira/", Decision: "CONFIRM"}
+	c := domain.Case{Target: domain.Target{Name: "Mira Example Putri"}, Search: &domain.SearchSession{Name: "Mira Example"}, Candidates: []domain.Candidate{seed}}
+	c.CaptionFacts = []domain.CaptionFact{{CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Mira Example Putri", Relation: "identity", Source: domain.CaptionFromModel, Useful: true}}
+	in, err := deeperInput(c, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Name != "Mira Example Putri" {
+		t.Fatalf("known fuller name was dropped: %q", in.Name)
+	}
+	shown := deeperClues(c)[seed.ID]
+	if shown.Name != "Mira Example Putri" || shown.NameOrigin != "posts" {
+		t.Fatalf("dialog does not say the name came from the posts: %+v", shown)
+	}
+}
+
 func TestDeeperCluesUseSelectedIdentityInsteadOfOriginalInput(t *testing.T) {
 	c := domain.Case{Target: domain.Target{Name: "Mira"}, Search: &domain.SearchSession{Name: "Mira", Username: "old-input", Company: "Old Company", Location: "Old City"}}
 	seed := domain.Candidate{ID: "selected", DisplayName: "Mira Anindya Putri", ProfileURL: "https://github.com/mira-observed", Company: "Orbit Labs", Location: "Test City", Decision: "CONFIRM"}

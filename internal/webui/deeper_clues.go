@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/captions"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/evidence"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/profile"
@@ -82,14 +83,22 @@ func candidateName(c domain.Case, seed domain.Candidate) string {
 
 func deeperClues(c domain.Case) map[string]DeeperClues {
 	out := map[string]DeeperClues{}
+	owner := knownOwnerName(c)
 	for _, seed := range c.Candidates {
 		in, err := deeperInput(c, seed)
 		if err != nil {
 			continue
 		}
 		clue := DeeperClues{Name: in.Name, Company: in.Company, Location: in.Location, Site: in.Site, NameOrigin: "search"}
-		if candidateName(c, seed) != "" {
+		candidate := candidateName(c, seed)
+		if candidate != "" {
 			clue.NameOrigin = "candidate"
+		}
+		// A confirmed profile whose own posts state a fuller name offers that
+		// name, so the next Deep Search does not start again from the short
+		// display name.
+		if owner != "" && seed.Decision == "CONFIRM" && (clue.Name == "" || strings.EqualFold(owner, clue.Name) || captions.ExtendsName(owner, clue.Name)) {
+			clue.Name, clue.NameOrigin = owner, "posts"
 		}
 		if len(in.Accounts) > 0 {
 			clue.Username, clue.Platform = in.Accounts[0].Username, in.Accounts[0].Platform
@@ -97,4 +106,24 @@ func deeperClues(c domain.Case) map[string]DeeperClues {
 		out[seed.ID] = clue
 	}
 	return out
+}
+
+// knownOwnerName is the fullest name the subject stated in the posts of their
+// confirmed profiles, or "" when no such name was read.
+func knownOwnerName(c domain.Case) string {
+	subject := c.Target.Name
+	if c.Search != nil && c.Search.Name != "" {
+		subject = c.Search.Name
+	}
+	confirmed := map[string]bool{}
+	for _, cand := range c.Candidates {
+		confirmed[cand.ID] = cand.Decision == "CONFIRM"
+	}
+	var facts []domain.CaptionFact
+	for _, f := range c.CaptionFacts {
+		if confirmed[f.CandidateID] {
+			facts = append(facts, f)
+		}
+	}
+	return captions.OwnerName(facts, subject)
 }

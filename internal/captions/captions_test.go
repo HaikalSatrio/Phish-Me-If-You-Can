@@ -159,6 +159,10 @@ func TestSelfStatedNameReadsTheOwnerFromTheCaptionText(t *testing.T) {
 	if got := SelfStatedName(posts, "haikal"); got != "Haikal Satrio Dewandaru" {
 		t.Fatalf("self-stated name not read: %q", got)
 	}
+	f, ok := SelfStatedFact(posts, "haikal")
+	if !ok || f.Source != domain.CaptionFromSelfStated || f.Kind != domain.CaptionPerson || f.Relation != "identity" || !strings.Contains(f.Quote, "I'm Haikal Satrio Dewandaru") {
+		t.Fatalf("self-stated name not kept as a quoted fact: %+v %v", f, ok)
+	}
 	// A phrase that is not a capitalized name yields nothing.
 	if got := SelfStatedName([]Post{{Caption: "I'm so happy today"}}, "haikal"); got != "" {
 		t.Fatalf("lowercase self phrase misread as a name: %q", got)
@@ -166,5 +170,9 @@ func TestSelfStatedNameReadsTheOwnerFromTheCaptionText(t *testing.T) {
 	// A name that does not extend the subject is not the owner.
 	if got := SelfStatedName([]Post{{Caption: "I'm Dina Putri and this is my brother"}}, "haikal"); got != "" {
 		t.Fatalf("a different name must not be read as the owner: %q", got)
+	}
+	// Sentence punctuation after the name is not part of it.
+	if got := SelfStatedName([]Post{{Caption: "I'm Haikal Satrio. See you there!"}}, "haikal"); got != "Haikal Satrio" {
+		t.Fatalf("sentence punctuation kept in the name: %q", got)
 	}
 }

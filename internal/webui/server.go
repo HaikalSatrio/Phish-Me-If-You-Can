@@ -21,6 +21,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/captions"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/dossier"
@@ -838,6 +839,18 @@ func deeperInput(c domain.Case, seed domain.Candidate) (search.Input, error) {
 	}
 	if name := candidateName(c, seed); name != "" {
 		in.Name = name
+	}
+	// A fuller name read from the subject's own posts outranks a shorter
+	// candidate display name, so a later Deep Search does not regress to the
+	// short form the collection first started from.
+	known := []string{c.Target.Name}
+	if c.Search != nil && c.Search.Name != "" {
+		known = append(known, c.Search.Name)
+	}
+	for _, name := range known {
+		if in.Name != "" && captions.ExtendsName(name, in.Name) {
+			in.Name = name
+		}
 	}
 	if value, err := normalizeContextClue(seed.Company); err == nil && evidence.Informative(value) {
 		in.Company = value
