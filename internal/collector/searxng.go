@@ -79,6 +79,26 @@ type SearXNG struct {
 	opts     SearXNGOptions
 }
 
+type searchResult struct {
+	URL, Title, Content string
+}
+
+type searchResponse struct {
+	Results      []searchResult
+	Unresponsive []json.RawMessage `json:"unresponsive_engines"`
+	RequestURL   string            `json:"-"`
+}
+
+// unquotePhrase returns the same words without quotes, which is the fallback a
+// search engine needs when a quoted exact phrase has no match in its index but
+// the words themselves do. It returns "" when the phrase has no quotes.
+func unquotePhrase(phrase string) string {
+	if !strings.Contains(phrase, `"`) {
+		return ""
+	}
+	return strings.Join(strings.Fields(strings.ReplaceAll(phrase, `"`, " ")), " ")
+}
+
 // The trusted service URL comes from operator configuration, never a search result.
 func NewSearXNG(raw string, timeout time.Duration) (*SearXNG, error) {
 	return NewSearXNGWithOptions(raw, timeout, SearXNGOptions{})
@@ -105,6 +125,98 @@ func NewSearXNGWithOptions(raw string, timeout time.Duration, opts SearXNGOption
 	}
 	u.Path = strings.TrimRight(u.Path, "/") + "/search"
 	return &SearXNG{client: client, endpoint: u.String(), opts: opts.normalized()}, nil
+}
+
+func (s *SearXNG) queryValues(phrase string, page int, suffix string) url.Values {
+	values := url.Values{
+		"q":          {phrase + suffix},
+		"format":     {"json"},
+		"categories": {"general"},
+		"safesearch": {strconv.Itoa(s.opts.SafeSearch)},
+	}
+	if s.opts.Language != "" {
+		values.Set("language", s.opts.Language)
+	}
+	if len(s.opts.Engines) > 0 {
+		// SearXNG unions explicit engines with category engines when both are sent.
+		values.Del("categories")
+		values.Set("engines", strings.Join(s.opts.Engines, ","))
+	}
+	if s.opts.TimeRange != "" {
+		values.Set("time_range", s.opts.TimeRange)
+	}
+	if page > 1 {
+		values.Set("pageno", strconv.Itoa(page))
+	}
+	return values
+}
+
+// fetch returns one bounded SearXNG JSON page. sent reports whether the request
+// reached the client; false means the URL itself was invalid.
+func (s *SearXNG) fetch(ctx context.Context, phrase string, page int, suffix string) (searchResponse, int, bool, error) {
+	var data searchResponse
+	data.RequestURL = s.endpoint + "?" + s.queryValues(phrase, page, suffix).Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, data.RequestURL, nil)
+	if err != nil {
+		return data, 0, false, err
+	}
+	req.Header.Set("Accept", "application/json")
+	response, err := doAccess(s.client, req)
+	if err != nil {
+		return data, 0, true, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 200 {
+		return data, response.StatusCode, true, fmt.Errorf("SearXNG HTTP %d", response.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, (2<<20)+1))
+	if err != nil || len(body) > 2<<20 || json.Unmarshal(body, &data) != nil {
+		return data, response.StatusCode, true, fmt.Errorf("expected bounded SearXNG JSON response; enable JSON output")
+	}
+	return data, response.StatusCode, true, nil
+}
+
+// addResults turns one page of search hits into profiles. It reports how many
+// were usable, how many were discarded because their URL was a cloaked link
+// without a public host, and how many were unrelated or off-platform.
+func (s *SearXNG) addResults(r *Result, q Query, data searchResponse, seen map[string]int, phraseStart, phraseCap int) (added, droppedHostless, droppedOther int) {
+	for _, item := range data.Results {
+		item.URL = recoverProfileURL(item.URL, item.Title, item.Content)
+		u, err := cleanURL(item.URL)
+		if err != nil {
+			if cloakedURL(item.URL) {
+				droppedHostless++
+			} else {
+				droppedOther++
+			}
+			continue
+		}
+		if !relevantSearchResult(q, item.URL, item.Title, item.Content) {
+			droppedOther++
+			continue
+		}
+		platform := platformFor(u.Hostname())
+		if q.Platform == "all" && platform == "web" {
+			droppedOther++
+			continue
+		}
+		if q.Platform != "" && q.Platform != "all" && platform != q.Platform {
+			droppedOther++
+			continue
+		}
+		profile := indexedProfile(q, u.String(), data.RequestURL, item.Title, item.Content)
+		if at, exists := seen[u.String()]; exists {
+			mergeProfileFacts(&r.Profiles[at], profile)
+			continue
+		}
+		if len(r.Profiles)-phraseStart >= phraseCap {
+			break
+		}
+		seen[u.String()] = len(r.Profiles)
+		r.Profiles = append(r.Profiles, profile)
+		added++
+	}
+	return added, droppedHostless, droppedOther
 }
 
 func (s *SearXNG) Collect(ctx context.Context, q Query) Result {
@@ -146,6 +258,30 @@ func (s *SearXNG) Collect(ctx context.Context, q Query) Result {
 	}
 	seen := map[string]int{}
 	parsedAny := false
+	cloaked := 0
+	upstreamUnavailable := false
+	fetchOne := func(phrase string, page int) (searchResponse, bool) {
+		data, statusCode, sent, err := s.fetch(ctx, phrase, page, suffix)
+		if !sent {
+			r.Events = append(r.Events, Event{op, "FAILED", "Invalid service URL"})
+			return data, false
+		}
+		r.Requests++
+		if err != nil {
+			if statusCode == 0 {
+				status, detail := networkFailure(err)
+				r.Status = status
+				r.Events = append(r.Events, Event{op, status, "SearXNG service unavailable: " + detail})
+			} else {
+				if statusCode == 401 || statusCode == 403 || statusCode == 429 {
+					r.Status = "BLOCKED"
+				}
+				r.Events = append(r.Events, Event{op, r.Status, fmt.Sprintf("SearXNG HTTP %d; enable JSON output in search.formats, and check service access limits", statusCode)})
+			}
+			return data, false
+		}
+		return data, true
+	}
 phraseLoop:
 	for index, phrase := range phrases {
 		// Give every phrase its own collection allowance. A broad primary
@@ -156,64 +292,16 @@ phraseLoop:
 			if ctx.Err() != nil || r.Requests >= q.Budget || len(r.Profiles)-phraseStart >= phraseCap {
 				break
 			}
-			values := url.Values{
-				"q":          {phrase + suffix},
-				"format":     {"json"},
-				"categories": {"general"},
-				"safesearch": {strconv.Itoa(s.opts.SafeSearch)},
-			}
-			if s.opts.Language != "" {
-				values.Set("language", s.opts.Language)
-			}
-			if len(s.opts.Engines) > 0 {
-				// SearXNG unions explicit engines with category engines when both are sent.
-				values.Del("categories")
-				values.Set("engines", strings.Join(s.opts.Engines, ","))
-			}
-			if s.opts.TimeRange != "" {
-				values.Set("time_range", s.opts.TimeRange)
-			}
-			if page > 1 {
-				values.Set("pageno", strconv.Itoa(page))
-			}
-			raw := s.endpoint + "?" + values.Encode()
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
-			if err != nil {
-				r.Events = append(r.Events, Event{op, "FAILED", "Invalid service URL"})
+			data, ok := fetchOne(phrase, page)
+			if !ok {
 				return r
 			}
-			req.Header.Set("Accept", "application/json")
-			response, err := doAccess(s.client, req)
-			r.Requests++
-			if err != nil {
-				status, detail := networkFailure(err)
-				r.Status = status
-				r.Events = append(r.Events, Event{op, status, "SearXNG service unavailable: " + detail})
-				return r
-			}
-			if response.StatusCode != 200 {
-				if response.StatusCode == 401 || response.StatusCode == 403 || response.StatusCode == 429 {
-					r.Status = "BLOCKED"
-				}
-				response.Body.Close()
-				r.Events = append(r.Events, Event{op, r.Status, fmt.Sprintf("SearXNG HTTP %d; enable JSON output in search.formats, and check service access limits", response.StatusCode)})
-				return r
-			}
-			body, err := io.ReadAll(io.LimitReader(response.Body, (2<<20)+1))
-			response.Body.Close()
-			var data struct {
-				Results      []struct{ URL, Title, Content string }
-				Unresponsive []json.RawMessage `json:"unresponsive_engines"`
-			}
-			if err != nil || len(body) > 2<<20 || json.Unmarshal(body, &data) != nil {
-				r.Events = append(r.Events, Event{op, "FAILED", "Expected bounded SearXNG JSON response; enable JSON output"})
-				return r
-			}
-			if len(data.Results) == 0 && len(data.Unresponsive) > 0 {
-				// SearXNG manages per-engine suspension. Do not block the healthy local
-				// service or other engines because one upstream failed for this query.
-				// Keep trying the remaining phrase variants: a broad name query can be
-				// suspended while a company or location variant still returns results.
+			added, droppedHostless, droppedOther := s.addResults(&r, q, data, seen, phraseStart, phraseCap)
+			cloaked += droppedHostless
+			if added == 0 && len(data.Results) == 0 && len(data.Unresponsive) > 0 {
+				upstreamUnavailable = true
+				// SearXNG manages per-engine suspension. Do not block the healthy
+				// local service because one upstream failed for this query.
 				details := []string{}
 				for _, raw := range data.Unresponsive {
 					var pair []string
@@ -231,38 +319,45 @@ phraseLoop:
 				if q.Company == "" && q.Location == "" && len(q.Organizations) == 0 {
 					break phraseLoop
 				}
-				// Skip the remaining pages of this phrase and try the next hint
-				// variant, which may use a different engine or query path.
 				break
 			}
 			parsedAny = true
-			added := 0
-			for _, item := range data.Results {
-				item.URL = recoverProfileURL(item.URL, item.Title, item.Content)
-				u, err := cleanURL(item.URL)
-				if err != nil || !relevantSearchResult(q, item.URL, item.Title, item.Content) {
-					continue
-				}
-				platform := platformFor(u.Hostname())
-				if q.Platform == "all" && platform == "web" {
-					continue
-				}
-				if q.Platform != "" && q.Platform != "all" && platform != q.Platform {
-					continue
-				}
-				profile := indexedProfile(q, u.String(), raw, item.Title, item.Content)
-				if at, exists := seen[u.String()]; exists {
-					mergeProfileFacts(&r.Profiles[at], profile)
-					continue
-				}
-				if len(r.Profiles)-phraseStart >= phraseCap {
-					break
-				}
-				seen[u.String()] = len(r.Profiles)
-				r.Profiles = append(r.Profiles, profile)
-				added++
+			detail := fmt.Sprintf("%d relevant links", added)
+			if droppedHostless > 0 {
+				detail += fmt.Sprintf("; %d discarded without a host (engine URL cloaking)", droppedHostless)
 			}
-			r.Events = append(r.Events, Event{op, "SUCCESS", fmt.Sprintf("%d relevant links; %d upstream engines unavailable (phrase %d/%d, page %d). No matches do not establish account absence.", added, len(data.Unresponsive), index+1, len(phrases), page)})
+			if droppedOther > 0 {
+				detail += fmt.Sprintf("; %d outside the query or platform", droppedOther)
+			}
+			if len(data.Unresponsive) > 0 {
+				detail += fmt.Sprintf("; %d upstream engines unavailable (phrase %d/%d, page %d)", len(data.Unresponsive), index+1, len(phrases), page)
+			}
+			detail += ". No matches do not establish account absence."
+			r.Events = append(r.Events, Event{op, "SUCCESS", detail})
+		}
+	}
+	// A quoted exact phrase can return an empty page while the words themselves
+	// are indexed. Retry the primary phrase unquoted before declaring the
+	// subject absent, but do not spend a request after an upstream failure.
+	if len(r.Profiles) == 0 && !upstreamUnavailable && r.Requests < q.Budget {
+		if fallback := unquotePhrase(phrases[0]); fallback != "" && fallback != phrases[0] {
+			data, ok := fetchOne(fallback, 1)
+			if !ok {
+				return r
+			}
+			parsedAny = true
+			added, droppedHostless, droppedOther := s.addResults(&r, q, data, seen, 0, phraseCap)
+			cloaked += droppedHostless
+			if added > 0 {
+				detail := fmt.Sprintf("%d relevant links", added)
+				if droppedHostless > 0 {
+					detail += fmt.Sprintf("; %d discarded without a host (engine URL cloaking)", droppedHostless)
+				}
+				if droppedOther > 0 {
+					detail += fmt.Sprintf("; %d outside the query or platform", droppedOther)
+				}
+				r.Events = append(r.Events, Event{op, "SUCCESS", "Fallback search for the exact phrase without quotes: " + detail})
+			}
 		}
 	}
 	rankResults(r.Profiles, q)
@@ -270,6 +365,9 @@ phraseLoop:
 	switch {
 	case len(r.Profiles) > 0:
 		r.Status = "SUCCESS"
+	case cloaked > 0:
+		r.Status = "FAILED"
+		r.Events = append(r.Events, Event{op, "FAILED", fmt.Sprintf("%d result(s) were discarded because the upstream engine returned URLs without a host (URL cloaking) and no destination could be opened. Configure an engine that returns destination URLs.", cloaked)})
 	case parsedAny:
 		r.Status = "EMPTY"
 	}

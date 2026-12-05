@@ -109,6 +109,37 @@ func publicIP(a netip.Addr) bool {
 	return true
 }
 
+// publicHostname reports whether a URL host names a public destination. A
+// search engine that cloaks result links can return either an empty host
+// ("http:///go/v1/...") or a bare first path segment as the host
+// ("http://go/v1/..."). Neither can be fetched, so a host without a dot is
+// not a public hostname.
+func publicHostname(host string) bool {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if host == "" {
+		return false
+	}
+	if a, err := netip.ParseAddr(host); err == nil {
+		return publicIP(a)
+	}
+	return strings.Contains(host, ".")
+}
+
+// cloakedURL reports whether raw looks like a search engine's redirect
+// envelope rather than a destination: a hostless HTTP(S) link whose path is
+// a tracking prefix such as /go/v1/. Brave adopted this after 2026-11-11 and
+// the destination is encrypted, so the link cannot be resolved server side.
+func cloakedURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	if u.Hostname() == "" {
+		return true
+	}
+	return !publicHostname(u.Hostname()) && !strings.Contains(u.Hostname(), ":")
+}
+
 func cleanURL(raw string) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || (u.Port() != "" && u.Port() != "443" && u.Port() != "80") {
@@ -118,8 +149,8 @@ func cleanURL(raw string) (*url.URL, error) {
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") {
 		return nil, fmt.Errorf("local URLs are not supported")
 	}
-	if a, err := netip.ParseAddr(host); err == nil && !publicIP(a) {
-		return nil, fmt.Errorf("non-public address")
+	if !publicHostname(host) {
+		return nil, fmt.Errorf("URL has no public host")
 	}
 	u.Fragment = ""
 	return u, nil

@@ -192,7 +192,9 @@ var titledProfiles = []struct {
 }
 
 func recoverProfileURL(raw, title, content string) string {
-	if u, err := url.Parse(raw); err == nil && u.Hostname() != "" {
+	// A cloaked link ("http:///go/v1/..." or "http://go/v1/...") parses with
+	// no public host; its title may still name the platform account.
+	if u, err := url.Parse(raw); err == nil && publicHostname(u.Hostname()) {
 		return raw
 	}
 	for _, text := range []string{title, content} {

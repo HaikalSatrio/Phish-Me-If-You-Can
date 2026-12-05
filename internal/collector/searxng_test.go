@@ -227,6 +227,55 @@ func TestSearXNGHintPhraseRunsAfterUpstreamFailure(t *testing.T) {
 	}
 }
 
+func TestSearXNGCloakedLinksFailVisibly(t *testing.T) {
+	for _, body := range []string{
+		`{"results":[{"url":"http:///go/v1/encrypted","title":"Mira Example"},{"url":"http:///go/v1/other","title":"Mira Example"}],"unresponsive_engines":[]}`,
+		`{"results":[{"url":"http://go/v1/encrypted","title":"Mira Example"}],"unresponsive_engines":[]}`,
+	} {
+		s, _ := NewSearXNG("http://127.0.0.1:8888", time.Second)
+		s.client = mockClient(body, "application/json", 200)
+		r := s.Collect(context.Background(), Query{Name: "Mira", Budget: 2, Limit: 5})
+		if r.Status != "FAILED" || len(r.Profiles) != 0 || len(r.Events) == 0 {
+			t.Fatalf("cloaked link silently emptied the search: %+v", r)
+		}
+		found := false
+		for _, event := range r.Events {
+			if strings.Contains(event.Detail, "without a host") && strings.Contains(event.Detail, "cloaking") {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("cloaked links were not reported: %+v", r.Events)
+		}
+	}
+}
+
+func TestSearXNGRetriesQuotedPhraseWithoutQuotes(t *testing.T) {
+	var queries []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		query := req.URL.Query().Get("q")
+		queries = append(queries, query)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(query, `"`) {
+			w.Write([]byte(`{"results":[],"unresponsive_engines":[]}`))
+			return
+		}
+		w.Write([]byte(`{"results":[{"url":"https://example.org/mira-example","title":"Mira Example","content":"Engineer"}],"unresponsive_engines":[]}`))
+	}))
+	defer s.Close()
+	c, err := NewSearXNG(s.URL, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := c.Collect(context.Background(), Query{Name: "Mira Example", Budget: 4, Limit: 5})
+	if r.Status != "SUCCESS" || len(r.Profiles) != 1 || r.Requests != 2 {
+		t.Fatalf("unquoted retry did not recover the result: %+v", r)
+	}
+	if len(queries) != 2 || queries[0] != `"Mira Example"` || queries[1] != "Mira Example" {
+		t.Fatalf("unexpected retry queries: %q", queries)
+	}
+}
+
 func TestSearXNGEngineSuspensionDoesNotBlockWholeService(t *testing.T) {
 	calls := 0
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
