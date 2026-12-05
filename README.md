@@ -112,3 +112,7 @@ npm ci && npm run build:visual && npm run test:ui
 go test ./... && go vet ./...
 python -m unittest discover -s scripts -p "test_*.py" -v
 ```
+
+## Lisensi
+
+Copyright 2026 HaikalSatrio. Dirilis di bawah [Apache License 2.0](LICENSE). Komponen pihak ketiga yang disertakan membawa lisensinya sendiri (lihat `third_party/` dan `web/vendor/`).
