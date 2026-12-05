@@ -57,12 +57,13 @@ func searchPhrases(q Query) []string {
 	}
 	company := sanitizeTerm(q.Company)
 	location := sanitizeTerm(q.Location)
+	role := sanitizeTerm(q.Role)
 	site := ""
 	if ValidSite(q.Site) {
 		site = strings.ToLower(q.Site)
 	}
 	contextFirst := shortContextName(q)
-	if (q.Focused || contextFirst) && (company != "" || site != "" || len(q.Organizations) > 0 || location != "" || len(q.Topics) > 0) {
+	if (q.Focused || contextFirst) && (company != "" || site != "" || len(q.Organizations) > 0 || location != "" || len(q.Topics) > 0 || role != "") {
 		if primary == name && q.Email == "" {
 			// "Mira Mira" is how a one-word name is often recorded; pages
 			// about the person usually just say "Mira".
@@ -70,12 +71,23 @@ func searchPhrases(q Query) []string {
 		}
 		phrases := []string{}
 		// A follow-up search for what the subject's posts revealed has
-		// already searched the bare name.
-		if q.Focused && username == "" && q.Email == "" && len(q.Topics) == 0 && len(strings.Fields(MatchName(name))) >= 3 {
+		// already searched the bare name. When the collection knows both the
+		// company and the role, run the full name alone too: a name-only
+		// query reaches pages that a name-plus-employer query misses.
+		fullNameOnly := q.Focused && username == "" && q.Email == "" && len(q.Topics) == 0 &&
+			(len(strings.Fields(MatchName(name))) >= 3 || (company != "" && role != ""))
+		if fullNameOnly {
 			phrases = append(phrases, base)
 		}
 		if company != "" {
+			if role != "" {
+				// The role a page states often differs from its employer
+				// wording, so search the two clues together as well as apart.
+				phrases = append(phrases, base+" "+quoteTerm(company)+" "+quoteTerm(role))
+			}
 			phrases = append(phrases, base+" "+quoteTerm(company))
+		} else if role != "" {
+			phrases = append(phrases, base+" "+quoteTerm(role))
 		}
 		if site != "" {
 			phrases = append(phrases, base+" site:"+site)

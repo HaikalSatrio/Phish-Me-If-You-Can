@@ -89,6 +89,10 @@ type Input struct {
 	URLs                                                       []string
 	Names                                                      []string
 	Emails                                                     []string
+	// Role is the position a confirmed candidate's page states. A Deep
+	// Search uses it with the company so both the name alone and the
+	// name-with-company-and-role pages are searched.
+	Role string
 	// Focused drops the bare-name query when context clues exist, so a search
 	// that continues from a confirmed candidate stays on that person.
 	Focused bool
@@ -110,6 +114,7 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	}
 	in.Name = strings.TrimSpace(in.Name)
 	in.Username = strings.TrimPrefix(strings.TrimSpace(in.Username), "@")
+	in.Role = strings.TrimSpace(in.Role)
 	var clueErr error
 	in.Email, clueErr = domain.NormalizeEmailClue(in.Email)
 	if clueErr != nil {
@@ -119,7 +124,7 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	if clueErr != nil {
 		return domain.Case{}, clueErr
 	}
-	if len(in.Name) > 150 || len(in.Company) > 150 || len(in.Location) > 150 || len(in.Username) > 250 || len(in.URL) > 4096 {
+	if len(in.Name) > 150 || len(in.Company) > 150 || len(in.Location) > 150 || len(in.Role) > 150 || len(in.Username) > 250 || len(in.URL) > 4096 {
 		return domain.Case{}, fmt.Errorf("search clues must be at most 150 bytes")
 	}
 	in.Site = strings.ToLower(strings.TrimSpace(in.Site))
@@ -231,7 +236,7 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.SessionTimeoutSeconds)*time.Second)
 	defer cancel()
 	ctx = collector.WithAccess(ctx, cfg.Access, cfg.RequestBudget-s.RequestsUsed)
-	r := c.Collect(ctx, collector.Query{Name: s.Name, Names: in.Names, Emails: in.Emails, URLs: in.URLs, Username: s.Username, Email: s.Email, Organizations: s.Organizations, DiscoverAccounts: s.DiscoverAccounts, Accounts: s.Accounts, Company: s.Company, Location: s.Location, URL: s.URL, Platform: s.Platform, Focused: in.Focused, Site: in.Site, InstagramPosts: in.InstagramPosts, InstagramAfter: in.InstagramAfter, Topics: in.Topics, Limit: cfg.CandidateLimit, Budget: cfg.RequestBudget - s.RequestsUsed})
+	r := c.Collect(ctx, collector.Query{Name: s.Name, Names: in.Names, Emails: in.Emails, URLs: in.URLs, Username: s.Username, Email: s.Email, Organizations: s.Organizations, DiscoverAccounts: s.DiscoverAccounts, Accounts: s.Accounts, Company: s.Company, Location: s.Location, Role: in.Role, URL: s.URL, Platform: s.Platform, Focused: in.Focused, Site: in.Site, InstagramPosts: in.InstagramPosts, InstagramAfter: in.InstagramAfter, Topics: in.Topics, Limit: cfg.CandidateLimit, Budget: cfg.RequestBudget - s.RequestsUsed})
 	if requests, access, enabled := collector.AccessSnapshot(ctx); enabled {
 		// Browser subprocesses have their own accounting; ordinary HTTP collectors use this transport.
 		if s.Provider != "google" {

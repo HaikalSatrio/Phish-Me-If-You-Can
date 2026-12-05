@@ -260,6 +260,7 @@ func (s *SearXNG) Collect(ctx context.Context, q Query) Result {
 	parsedAny := false
 	cloaked := 0
 	upstreamUnavailable := false
+	fallbackTried := map[string]bool{}
 	fetchOne := func(phrase string, page int) (searchResponse, bool) {
 		data, statusCode, sent, err := s.fetch(ctx, phrase, page, suffix)
 		if !sent {
@@ -296,6 +297,21 @@ phraseLoop:
 			if !ok {
 				return r
 			}
+			retriedWithoutQuotes := false
+			if page == 1 && len(data.Results) == 0 && len(data.Unresponsive) == 0 {
+				// A quoted exact phrase can miss an index entry while the same
+				// words unquoted match. Retry each phrase, not just the primary
+				// one, so the company-and-role variant is not lost to quoting.
+				if fallback := unquotePhrase(phrase); fallback != "" && fallback != phrase && r.Requests < q.Budget {
+					fallbackTried[phrase] = true
+					alternate, sent := fetchOne(fallback, 1)
+					if !sent {
+						return r
+					}
+					data = alternate
+					retriedWithoutQuotes = true
+				}
+			}
 			added, droppedHostless, droppedOther := s.addResults(&r, q, data, seen, phraseStart, phraseCap)
 			cloaked += droppedHostless
 			if added == 0 && len(data.Results) == 0 && len(data.Unresponsive) > 0 {
@@ -329,6 +345,9 @@ phraseLoop:
 			if droppedOther > 0 {
 				detail += fmt.Sprintf("; %d outside the query or platform", droppedOther)
 			}
+			if retriedWithoutQuotes {
+				detail += "; matched the words without exact quotes"
+			}
 			if len(data.Unresponsive) > 0 {
 				detail += fmt.Sprintf("; %d upstream engines unavailable (phrase %d/%d, page %d)", len(data.Unresponsive), index+1, len(phrases), page)
 			}
@@ -339,7 +358,7 @@ phraseLoop:
 	// A quoted exact phrase can return an empty page while the words themselves
 	// are indexed. Retry the primary phrase unquoted before declaring the
 	// subject absent, but do not spend a request after an upstream failure.
-	if len(r.Profiles) == 0 && !upstreamUnavailable && r.Requests < q.Budget {
+	if len(r.Profiles) == 0 && !upstreamUnavailable && r.Requests < q.Budget && !fallbackTried[phrases[0]] {
 		if fallback := unquotePhrase(phrases[0]); fallback != "" && fallback != phrases[0] {
 			data, ok := fetchOne(fallback, 1)
 			if !ok {

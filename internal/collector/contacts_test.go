@@ -84,6 +84,32 @@ func TestSiteScope(t *testing.T) {
 	}
 }
 
+func TestFocusedPhrasesRunNameAloneAndWithCompanyAndRole(t *testing.T) {
+	q := Query{Name: "Mira Example", Company: "Orbit University", Role: "Data Science Student", Focused: true}
+	phrases := searchPhrases(q)
+	joined := strings.Join(phrases, " | ")
+	if !strings.Contains(joined, `"Mira Example" "Orbit University" "Data Science Student"`) {
+		t.Fatalf("company and role phrase missing: %v", phrases)
+	}
+	nameIndex, roleIndex, companyIndex := -1, -1, -1
+	for i, phrase := range phrases {
+		switch {
+		case phrase == `"Mira Example"`:
+			nameIndex = i
+		case phrase == `"Mira Example" "Orbit University" "Data Science Student"`:
+			roleIndex = i
+		case phrase == `"Mira Example" "Orbit University"`:
+			companyIndex = i
+		}
+	}
+	if nameIndex < 0 || roleIndex < 0 || companyIndex < 0 || !(nameIndex < roleIndex && roleIndex < companyIndex) {
+		t.Fatalf("focused role phrases are missing or out of order: %v", phrases)
+	}
+	if len(phrases) > maxSearchPhrases {
+		t.Fatalf("phrase cap exceeded: %d", len(phrases))
+	}
+}
+
 func TestFocusedFullNameKeepsAnExactQueryBeforeContext(t *testing.T) {
 	q := Query{Name: "Mira Anindya Putri", Company: "Orbit University", Location: "Test City", Site: "portfolio.example", Focused: true}
 	phrases := searchPhrases(q)

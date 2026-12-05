@@ -6,6 +6,29 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 )
 
+func TestDeeperInputForwardTheCandidateRole(t *testing.T) {
+	seed := domain.Candidate{ID: "x", DisplayName: "Mira Anindya", ProfileURL: "https://www.linkedin.com/in/mira-observed", Decision: "CONFIRM"}
+	c := domain.Case{Search: &domain.SearchSession{Name: "Mira"}, Candidates: []domain.Candidate{seed}}
+	c.Relations = []domain.Relation{{CandidateID: "x", Kind: "employment", Role: "Security Engineer", Organization: "Orbit Labs"}}
+	in, err := deeperInput(c, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Role != "Security Engineer" {
+		t.Fatalf("candidate role not forwarded: %+v", in)
+	}
+	// A summary role the extraction already kept outranks a relation.
+	seed.Role = "Data Science Student"
+	c.Candidates = []domain.Candidate{seed}
+	in, err = deeperInput(c, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Role != "Data Science Student" {
+		t.Fatalf("candidate summary role not preferred: %+v", in)
+	}
+}
+
 func TestDeeperCluesPreferTheFullerNameTheSubjectStated(t *testing.T) {
 	seed := domain.Candidate{ID: "ig", DisplayName: "Mira Example", ProfileURL: "https://www.instagram.com/mira/", Decision: "CONFIRM"}
 	c := domain.Case{Target: domain.Target{Name: "Mira Example Putri"}, Search: &domain.SearchSession{Name: "Mira Example"}, Candidates: []domain.Candidate{seed}}
