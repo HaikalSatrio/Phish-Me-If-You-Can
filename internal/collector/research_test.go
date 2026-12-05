@@ -46,6 +46,30 @@ func TestResearchFollowsObservedLinksInTwoHops(t *testing.T) {
 	}
 }
 
+func TestFocusedCollectionRecordsSeedIndexAndBlockedDestination(t *testing.T) {
+	seed, destination := "https://portfolio.example/", "https://profile.example/mira"
+	index := &anchorPage{response: func(q Query) Result {
+		if got := searchPhrases(q)[0]; got != `"Mira Anindya Putri"` {
+			t.Fatalf("full-name query not prioritized: %q", got)
+		}
+		return Result{Status: "SUCCESS", Requests: 1, Profiles: []Profile{{URL: destination}}}
+	}}
+	page := &anchorPage{response: func(q Query) Result {
+		if q.URL == seed {
+			return Result{Status: "SUCCESS", Requests: 1, Profiles: []Profile{{URL: seed, Name: "Mira Anindya Putri"}}}
+		}
+		if q.URL != destination {
+			t.Fatalf("unplanned page fetch: %s", q.URL)
+		}
+		return Result{Status: "BLOCKED", Requests: 1}
+	}}
+	d := Discovery{providers: []Collector{index}, page: page}
+	r := d.Collect(context.Background(), Query{Name: "Mira Anindya Putri", URL: seed, Company: "Orbit University", Focused: true, Budget: 12, Limit: 5})
+	if r.Requests != 3 || len(r.Research) != 3 || r.Research[0].Action != "fetch_seed" || r.Research[1].Action != "search_index" || r.Research[2].URL != destination || r.Research[2].Status != "BLOCKED" {
+		t.Fatalf("collection trail does not reflect actual fetches: %+v", r.Research)
+	}
+}
+
 func TestResearchHypothesisSearchDoesNotInventObservedName(t *testing.T) {
 	page := &anchorPage{response: func(q Query) Result {
 		return Result{Status: "SUCCESS", Requests: 1, Profiles: []Profile{{URL: q.URL, SourceURL: q.URL, Facts: []Fact{{"page_title", "LailaKartika"}}}}}

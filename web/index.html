@@ -183,17 +183,22 @@
             <h2 id="caseTitle"></h2>
             <p id="caseSubtitle" class="muted"></p>
           </div>
-          <div class="case-actions">
-            <a id="openReport" class="button primary" href="#">View report</a>
-            <a id="downloadCase" class="button quiet" href="#">Export JSON</a>
+        </div>
+        <div id="collectionActions" class="collection-actions">
+          <div id="reviewBar" class="review-bar">
+            <strong id="draftSummary">No changes</strong>
+            <button id="saveReview" class="button quiet" disabled>Save</button>
           </div>
+          <button id="deepSearch" class="button primary" type="button" disabled>Deep Search (0)</button>
+          <a id="openReport" class="button primary" href="#">Output</a>
         </div>
         <section id="inlineReport" class="inline-report" hidden>
-          <iframe
-            id="reportFrame"
-            title="Your personal exposure report"
-            sandbox="allow-same-origin"
-          ></iframe>
+          <div id="consolidatedOutput"></div>
+          <div class="output-scenarios">
+            <button id="generateScenarios" class="button quiet" type="button">Generate Scenario</button>
+            <div id="generatedScenarios" hidden></div>
+          </div>
+
         </section>
         <div id="caseWorkbench">
           <div class="metrics">
@@ -290,6 +295,10 @@
               <ol id="remediationOptions" class="remediation-list"></ol>
             </section>
           </details>
+          <details id="collectionTrail" class="collection-trail" hidden>
+            <summary id="collectionTrailSummary">Collection trail</summary>
+            <div id="collectionTrailList"></div>
+          </details>
           <div class="workspace-toolbar">
             <div class="tabs" role="tablist" aria-label="Case view">
               <button
@@ -311,7 +320,7 @@
             <label class="filter-label" id="filterLabel"
               >Show<select id="candidateFilter" aria-label="Decision filter">
                 <option value="all">All candidates</option>
-                <option value="likely">Likely related</option>
+                <option value="likely">Best matches</option>
                 <option value="PENDING">Not reviewed</option>
                 <option value="CONFIRM">Confirmed</option>
                 <option value="REJECT">Rejected</option>
@@ -319,12 +328,20 @@
               </select></label
             >
           </div>
+          <div id="resultsSearch" class="results-search">
+            <label for="resultQuery">Filter results</label>
+            <div class="results-search-field">
+              <input id="resultQuery" type="search" placeholder="Name, username, platform, or evidence…" autocomplete="off" aria-controls="candidateList" />
+              <button id="clearResultQuery" type="button" aria-label="Clear result filter" hidden>×</button>
+            </div>
+            <span id="resultCount" role="status" aria-live="polite"></span>
+          </div>
           <div id="candidateView" class="candidate-layout">
             <section class="candidate-column" aria-label="Candidate list">
               <div id="candidateList"></div>
               <div id="noCandidates" class="panel empty-panel" hidden>
-                <h3>No candidates to review yet</h3>
-                <p>Check source diagnostics or try another public clue.</p>
+                <h3 id="candidateEmptyTitle">No candidates to review yet</h3>
+                <p id="candidateEmptyText">Check source diagnostics or try another public clue.</p>
               </div>
               <div id="nextQuestion" class="next-question" hidden></div>
             </section>
@@ -404,26 +421,15 @@
               >
             </div>
           </section>
-          <details class="diagnostics">
+          <details class="diagnostics" hidden>
             <summary>
-              Source diagnostics and collection limits<span
+              Collection log<span
                 id="requestCount"
               ></span>
             </summary>
             <p id="scopeText" class="muted"></p>
             <div id="diagnosticEvents"></div>
           </details>
-          <div id="reviewBar" class="review-bar">
-            <div>
-              <strong id="draftSummary">No identity decisions changed</strong>
-              <p>
-                Profile confirmation is separate from verifying source claims.
-              </p>
-            </div>
-            <button id="saveReview" class="button primary" disabled>
-              Save review
-            </button>
-          </div>
         </div>
       </section>
     </main>
@@ -533,29 +539,22 @@
             ×
           </button>
         </div>
-        <h2>Search again with these details</h2>
+        <h2>Deep Search</h2>
         <p class="muted">
-          The name is searched together with the organization of the person you
-          chose, so people with the same name are left out. Results are added to
-          this case and wait for your review.
+          Expand the search using confirmed candidate information.
         </p>
         <dl class="query-preview">
           <div>
-            <dt>Chosen candidate</dt>
+            <dt>Saved candidates</dt>
             <dd id="deeperSeed"></dd>
           </div>
         </dl>
         <div class="deeper-fields">
           <label
-            >Username from selected profile<input
-              id="deeperUsername"
-              readonly
-              autocomplete="off"
-          /></label>
-          <label
             ><span id="deeperNameLabel">Name from selected profile</span
             ><input id="deeperName" maxlength="150" autocomplete="off"
           /></label>
+          <label>Username from selected profile<input id="deeperUsername" readonly autocomplete="off" /></label>
           <label
             >Company or organization<input
               id="deeperCompany"
@@ -595,15 +594,12 @@
               autocomplete="off"
           /></label>
           <label id="deeperReasonRow"
-            >Why this candidate is the person<textarea
+            >Other Information<textarea
               id="deeperReason"
               rows="2"
               maxlength="2000"
               placeholder="Example: Profile states lecturer at BINUS University"
-            ></textarea
-            ><span class="field-note"
-              >Your unsaved decisions are saved first as a new snapshot.</span
-            ></label
+            ></textarea></label
           >
         </div>
         <fieldset class="basis-choices">
@@ -636,42 +632,7 @@
         </div>
       </form>
     </dialog>
-    <dialog id="reviewDialog">
-      <form id="reviewForm">
-        <div class="dialog-top">
-          <span class="eyebrow">IDENTITY REVIEW</span
-          ><button
-            class="icon-button"
-            type="button"
-            data-close="reviewDialog"
-            aria-label="Close"
-          >
-            ×
-          </button>
-        </div>
-        <h2>Save your decisions</h2>
-        <p class="muted">
-          A new snapshot will be created. Previous evidence and snapshots remain
-          available.
-        </p>
-        <label
-          >Decision reason<textarea
-            id="reviewReason"
-            rows="3"
-            maxlength="2000"
-            required
-            placeholder="What evidence supports your decisions?"
-          ></textarea>
-        </label>
-        <div class="dialog-actions">
-          <button class="button quiet" type="button" data-close="reviewDialog">
-            Back</button
-          ><button class="button primary" type="submit">
-            Save new snapshot
-          </button>
-        </div>
-      </form>
-    </dialog>
+
     <dialog id="claimDialog">
       <form id="claimForm">
         <div class="dialog-top">

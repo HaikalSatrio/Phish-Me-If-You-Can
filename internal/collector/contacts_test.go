@@ -83,3 +83,17 @@ func TestSiteScope(t *testing.T) {
 		t.Fatal("ValidSite accepted a URL or a bare label")
 	}
 }
+
+func TestFocusedFullNameKeepsAnExactQueryBeforeContext(t *testing.T) {
+	q := Query{Name: "Mira Anindya Putri", Company: "Orbit University", Location: "Test City", Site: "portfolio.example", Focused: true}
+	phrases := searchPhrases(q)
+	if len(phrases) != 4 || phrases[0] != `"Mira Anindya Putri"` || !strings.Contains(strings.Join(phrases, " | "), "site:portfolio.example") {
+		t.Fatalf("full name lost outside personal site: %v", phrases)
+	}
+	q.Name = "Mira"
+	for _, phrase := range searchPhrases(q) {
+		if phrase == `"Mira"` {
+			t.Fatal("ambiguous first name expanded without context")
+		}
+	}
+}

@@ -64,6 +64,9 @@ func searchPhrases(q Query) []string {
 			base = quoteTerm(MatchName(name))
 		}
 		phrases := []string{}
+		if q.Focused && username == "" && q.Email == "" && len(strings.Fields(MatchName(name))) >= 3 {
+			phrases = append(phrases, base)
+		}
 		if company != "" {
 			phrases = append(phrases, base+" "+quoteTerm(company))
 		}

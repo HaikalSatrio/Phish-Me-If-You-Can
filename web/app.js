@@ -17,6 +17,8 @@ const state = {
   freshFacts: new Set(),
   graphHidden: new Set(),
   graphSelected: null,
+  output: null,
+  restoring: false,
 };
 const decisions = {
   PENDING: "Not reviewed",
@@ -147,37 +149,9 @@ function changed() {
 // whichever condition is missing so an empty score is never unexplained.
 function renderPES() {
   if (!state.view) return;
-  const r = state.view.report;
-  const percent = (v) => `${Math.round(v * 100)}%`;
-  const accepted = Object.values(r.identity_states || {}).filter(
-    (s) => s === "ACCEPTED",
-  ).length;
-  const b = state.view.briefing || {};
-  $("pesValue").textContent = b.scored ? b.level : "—";
-  $("pesValue").className = b.scored ? `level-${b.level_key}` : "";
-  let note = b.scored ? `Score ${b.score} out of 100 · experimental` : "";
-  const unread = r.excluded_coverage
-    ? r.excluded_coverage.total - r.excluded_coverage.completed
-    : 0;
-  if (b.scored && unread)
-    note = `Score ${b.score} out of 100 · ${unread} of ${r.excluded_coverage.total} pages couldn't be read, so it may be low`;
-  if (changed()) note = "Save your review to update this";
-  else if (r.pes == null && !accepted) note = "Confirm your pages first";
-  else if (r.pes == null && r.coverage < r.minimum_coverage)
-    note = `Only ${percent(r.coverage)} of searches finished; search again later`;
-  else if (r.pes == null) note = "No personal details found yet";
-  $("pesNote").textContent = note;
-  // The report reads the saved snapshot, so unsaved decisions would not
-  // appear in it.
-  const report = $("openReport");
-  report.setAttribute("aria-disabled", String(changed() > 0));
-  report.title = changed()
-    ? "Save the review first; the report reads the saved snapshot"
-    : "View the saved report in this workspace";
-  renderBriefing();
-  renderPESBreakdown();
-  renderScenarios();
-  renderRemediation();
+  $("pesValue").textContent = "?";
+  $("pesNote").textContent = "View in Output";
+  for (const id of ["briefing", "technicalDetails", "scenarios", "remediation"]) $(id).hidden = true;
 }
 // The briefing is written by the server from the saved snapshot in plain
 // words; the technical panels below it keep the score's internals.
@@ -499,9 +473,14 @@ function updateDraftBar() {
   renderPES();
   const count = changed();
   $("draftSummary").textContent = count
-    ? `${count} decisions ready to save`
-    : "No identity decisions changed";
-  $("saveReview").disabled = !count;
+    ? `${count} unsaved changes`
+    : "Saved";
+  $("saveReview").disabled = !count || !!state.job;
+  const saved = state.view?.cards.filter((c) => c.decision === "CONFIRM") || [];
+  $("deepSearch").textContent = `Deep Search (${saved.length})`;
+  $("deepSearch").disabled = !saved.length || !!count || !!state.job || state.view?.demo;
+  $("openReport").setAttribute("aria-disabled", String(!saved.length || !!count));
+  persistWorkspace();
 }
 function queryKind() {
   const q =
@@ -537,23 +516,29 @@ function collectInput() {
   };
 }
 
-function showInlineReport(show) {
+async function showInlineReport(show) {
   if (!state.view) return;
-  if (show && changed()) {
+  if (show && (changed() || state.claimDraft.size)) {
     toast("Save your review before viewing the report.");
     return;
   }
   $("inlineReport").hidden = !show;
   $("caseWorkbench").hidden = show;
-  $("openReport").textContent = show ? "Review sources" : "View report";
+  $("openReport").textContent = show ? "Back to results" : "Output";
   if (show) {
-    const path = `/api/cases/${encodeURIComponent(state.view.id)}/report?embedded=1`;
-    $("reportFrame").setAttribute("src", path);
+    const id = state.view.id;
+    $("consolidatedOutput").textContent = "Loading output…";
+    const result = await api(`/api/cases/${encodeURIComponent(id)}/output`);
+    if (state.view?.id !== id) return;
+    state.output = result;
+    renderOutput(result);
   }
+  persistWorkspace();
 }
 $("openReport").addEventListener("click", (event) => {
   event.preventDefault();
-  showInlineReport($("inlineReport").hidden);
+  if (!state.view?.cards.some((c) => c.decision === "CONFIRM")) return toast("Save at least one candidate first.");
+  showInlineReport($("inlineReport").hidden).catch((e) => toast(e.message, true));
 });
 
 async function openCase(id) {
@@ -607,8 +592,7 @@ async function openCase(id) {
     $("caseSubtitle").textContent =
       `No strong match for ${view.title} with ${clue} yet. Review possible matches or try a fuller name.`;
   }
-  $("downloadCase").href = `/api/cases/${encodeURIComponent(id)}/download`;
-  $("openReport").href = `/api/cases/${encodeURIComponent(id)}/report`;
+  $("openReport").href = "#output";
   $("candidateCount").textContent = view.cards.length;
   const sources = new Set(
     (snapshot.evidence || []).flatMap((e) =>
@@ -621,14 +605,30 @@ async function openCase(id) {
   ).length;
   renderPES();
   $("candidateFilter").value = "all";
+  $("resultQuery").value = "";
   renderCandidates();
   renderDetail();
   renderGraph();
   renderDiagnostics();
   updateDraftBar();
   renderQuestion();
-  showInlineReport(view.cards.some((c) => c.decision === "CONFIRM"));
+  state.output = null;
+  showInlineReport(false);
   await refreshHistoryCount();
+  persistWorkspace();
+}
+function matchesResult(card, query, view) {
+  const terms = query.normalize("NFKC").toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (!terms.length) return true;
+  const evidence = (view.snapshot?.evidence || []).filter((e) => e.candidate_id === card.candidate_id);
+  const values = (value) => {
+    if (typeof value === "string") return [value];
+    if (Array.isArray(value)) return value.flatMap(values);
+    if (value && typeof value === "object") return Object.values(value).flatMap(values);
+    return [];
+  };
+  const text = values([card.name, card.title, card.url, platforms[platform(card.url)], card.names, card.claims, card.social_posts, evidence]).join(" ").normalize("NFKC").toLocaleLowerCase();
+  return terms.every((term) => text.includes(term));
 }
 function renderCandidates() {
   if (!state.view) return;
@@ -648,10 +648,19 @@ function renderCandidates() {
           ? relevance[c.candidate_id]?.level === "likely"
           : (state.draft.get(c.candidate_id) || c.decision) === filter,
     )
+    .filter((c) => matchesResult(c, $("resultQuery").value, state.view))
     .map((c, i) => [c, i])
     .sort((a, b) => order(a[0]) - order(b[0]) || a[1] - b[1])
     .map(([c]) => c);
   $("noCandidates").hidden = !!cards.length;
+  $("clearResultQuery").hidden = !$("resultQuery").value;
+  $("resultCount").textContent = `${cards.length} of ${state.view.cards.length} candidates`;
+  $("candidateEmptyTitle").textContent = state.view.cards.length ? "No matching results" : "No candidates to review yet";
+  $("candidateEmptyText").textContent = state.view.cards.length ? "Try another keyword or change the review filter." : "Check source diagnostics or try another public clue.";
+  if (!cards.some((c) => c.candidate_id === state.selected)) {
+    state.selected = cards[0]?.candidate_id || null;
+    renderDetail();
+  }
   for (const card of cards) {
     const p = platform(card.url);
     const decision = state.draft.get(card.candidate_id) || card.decision;
@@ -696,19 +705,6 @@ function renderCandidates() {
             : "Candidate from public sources",
         ),
       );
-    const level = relevance[card.candidate_id]?.level;
-    if (level && decision !== "CONFIRM")
-      summary.append(
-        node(
-          "span",
-          "relevance-pill " + level,
-          {
-            likely: "Likely related",
-            possible: "Possibly related",
-            unlikely: "Weak match",
-          }[level],
-        ),
-      );
     const pill = node(
       "span",
       "status-pill" +
@@ -729,36 +725,22 @@ function renderCandidates() {
       renderDetail();
     });
     item.append(open);
-    if (card.candidate_id === state.selected) {
-      const choices = node("div", "candidate-decisions");
-      choices.setAttribute("aria-label", "Identity decisions");
-      for (const [value, label] of [
-        ["CONFIRM", "Belongs to subject"],
-        ["REJECT", "Not the subject"],
-        ["UNSURE", "Unsure"],
-      ]) {
-        const button = node(
-          "button",
-          "decision-button" + (decision === value ? " chosen" : ""),
-          label,
-        );
-        button.type = "button";
-        button.setAttribute("aria-pressed", String(decision === value));
-        button.addEventListener("click", () => {
-          state.draft.set(
-            card.candidate_id,
-            decision === value ? "PENDING" : value,
-          );
-          renderCandidates();
-          renderDetail();
-          updateDraftBar();
-        });
-        choices.append(button);
-      }
-      item.append(choices);
-    }
+    const pick = node("button", "candidate-pick" + (decision === "CONFIRM" ? " picked" : ""), decision === "CONFIRM" ? "−" : "+");
+    pick.type = "button";
+    pick.disabled = !!state.job;
+    pick.setAttribute("aria-label", `${decision === "CONFIRM" ? "Deselect" : "Select"} ${card.name || card.title || host(card.url)}`);
+    pick.setAttribute("aria-pressed", String(decision === "CONFIRM"));
+    pick.addEventListener("click", () => {
+      state.draft.set(card.candidate_id, decision === "CONFIRM" ? "PENDING" : "CONFIRM");
+      renderCandidates();
+      renderDetail();
+      persistWorkspace();
+      updateDraftBar();
+    });
+    item.append(pick);
     list.append(item);
   }
+  persistWorkspace();
 }
 function sourceMeta(container, sources) {
   for (const s of sources || []) {
@@ -825,6 +807,7 @@ function claimRow(claim) {
       if (value === claim.review) state.claimDraft.delete(claim.relation_id);
       else state.claimDraft.set(claim.relation_id, value);
       renderDetail();
+      persistWorkspace();
     });
     choices.append(button);
   }
@@ -928,7 +911,7 @@ function renderDetail() {
       const row = node("section", "trail-step");
       row.append(
         node("strong", "", step.action.replaceAll("_", " ")),
-        node("p", "", `${step.status} · ${step.requests} request`),
+        node("p", "", step.status),
         node("p", "", step.reason),
       );
       if (step.from_url) row.append(node("p", "", "From: " + step.from_url));
@@ -937,15 +920,10 @@ function renderDetail() {
     }
     return;
   }
-  content.append(
-    node(
-      "p",
-      "source-note",
-      card.linked_from
-        ? "This link is a source clue. Common account ownership is unverified."
-        : "Profile names and details are source statements, not identity confirmation.",
-    ),
-  );
+  const belonging = node("section", "source-card belongs-section");
+  belonging.append(node("h4", "", "Belongs to collection"), node("p", "source-meta", (state.draft.get(card.candidate_id) || card.decision) === "CONFIRM" ? "Selected" : "Not selected"));
+  content.append(belonging);
+  if (!state.view.demo) content.append(deeperSearchCard(card));
   if (card.linked_from) {
     const origin = node("section", "source-card");
     origin.append(
@@ -972,33 +950,6 @@ function renderDetail() {
   const profileRow = node("section", "source-card");
   profileRow.append(node("h4", "", "Candidate page"), safeLink(card.url));
   content.append(profileRow);
-  const why = state.view.relevance?.[card.candidate_id];
-  if (why && card.decision !== "CONFIRM") {
-    const row = node("section", "source-card relevance-card");
-    row.append(
-      node(
-        "h4",
-        "",
-        {
-          likely: "Likely related",
-          possible: "Possibly related",
-          unlikely: "Weak match",
-        }[why.level] || "Relevance",
-      ),
-    );
-    const list = node("ul", "relevance-reasons");
-    for (const reason of why.reasons || []) list.append(node("li", "", reason));
-    row.append(
-      list,
-      node(
-        "p",
-        "source-meta",
-        "This only orders the list by the clues the page repeats. It does not decide who the page belongs to.",
-      ),
-    );
-    content.append(row);
-  }
-  if (!state.view.demo) content.append(deeperSearchCard(card));
   const first = ["page_email", "page_account"];
   const observations = (state.view.snapshot.evidence || [])
     .filter(
@@ -1064,36 +1015,14 @@ function renderDetail() {
     content.append(row);
   }
 }
-function deeperSearchCard(card) {
+function deeperSearchCard() {
   const section = node("section", "source-card deeper-search");
-  section.append(node("h4", "", "Search deeper"));
-  const decision = state.draft.get(card.candidate_id) || card.decision;
-  if (decision !== "CONFIRM") {
-    section.append(
-      node(
-        "p",
-        "source-meta",
-        "Choose “Belongs to subject” to search again with this person's name and organization.",
-      ),
-    );
-    return section;
-  }
-  const button = node(
-    "button",
-    "button quiet",
-    "Search again with this person's details",
-  );
+  section.append(node("h4", "", "Deep Search"), node("p", "source-meta", "Expand the search using confirmed candidate information."));
+  const button = node("button", "button quiet", "Deep Search");
   button.type = "button";
-  button.disabled = Boolean(state.job);
-  button.addEventListener("click", () => openDeeperSearch(card));
-  section.append(
-    node(
-      "p",
-      "source-meta",
-      "Searches the name together with this person's organization, and follows this page and the accounts it links to. New results are added to this case, your decisions are kept, and new candidates wait for your review.",
-    ),
-    button,
-  );
+  button.disabled = !!state.job || !!changed() || !savedCandidates().length;
+  button.addEventListener("click", openCollectionSearch);
+  section.append(button);
   return section;
 }
 function snapshotCandidate(card) {
@@ -1291,7 +1220,8 @@ async function startDeeperSearch() {
   const job = await api(`/api/cases/${encodeURIComponent(caseId)}/deepen`, {
     method: "POST",
     body: JSON.stringify({
-      candidate_id: deeper.candidateId,
+      candidate_ids: deeper.candidateIds || savedCandidates().map((c) => c.candidate_id),
+      other_information: $("deeperReason").value.trim(),
       authorized: $("deeperAuthorized").checked,
       authorization: new FormData($("deeperForm")).get("deeperAuthorization"),
       name,
@@ -1304,7 +1234,6 @@ async function startDeeperSearch() {
   $("deeperDialog").close();
   state.pending = null;
   state.draft = new Map(state.original);
-  home();
   state.story.values[0] =
     [name, company].filter(Boolean).join(" · ") || deeper.url;
   watchJob(job);
@@ -1347,9 +1276,22 @@ function renderQuestion() {
 }
 function renderDiagnostics() {
   const s = state.view.snapshot.search;
-  $("requestCount").textContent = s
-    ? `${s.requests_used} requests recorded`
-    : "Imported snapshot";
+  const steps = s?.research || [];
+  $("collectionTrail").hidden = !steps.length;
+  const visited = steps.filter((step) => ["fetch_seed", "fetch_result", "follow_link"].includes(step.action));
+  const blocked = visited.filter((step) => step.status === "BLOCKED").length;
+  $("collectionTrailSummary").textContent = `Collection trail · ${visited.length} page checks${blocked ? ` · ${blocked} blocked` : ""}`;
+  const trail = clear($("collectionTrailList"));
+  for (const step of steps) {
+    const row = node("div", "collection-step");
+    row.append(node("span", "collection-status " + step.status.toLowerCase(), step.status), node("strong", "", step.action.replaceAll("_", " ")));
+    if (step.url) row.append(safeLink(step.url));
+    if (step.query) row.append(node("p", "", step.query));
+    row.append(node("p", "muted", step.reason));
+    if (step.from_url) row.append(node("small", "muted", "Linked from " + step.from_url));
+    trail.append(row);
+  }
+  $("requestCount").textContent = "";
   $("scopeText").textContent =
     s?.scope || "Scope follows the evidence in the imported snapshot.";
   const list = clear($("diagnosticEvents"));
@@ -1489,6 +1431,14 @@ function renderGraphFilters(facts) {
     box.append(b);
   }
 }
+function graphLabelLines(label, limit) {
+  const chars = Array.from(label);
+  if (chars.length <= limit) return [label];
+  let split = chars.slice(0, limit + 1).lastIndexOf(" ");
+  if (split < limit / 2) split = limit;
+  const rest = chars.slice(split).join("").trim();
+  return [chars.slice(0, split).join(""), Array.from(rest).length > limit ? Array.from(rest).slice(0, limit - 1).join("") + "…" : rest];
+}
 function renderGraph() {
   if (!state.view) return;
   const graph = graphBase();
@@ -1531,16 +1481,16 @@ function renderGraph() {
       rows.push({ more: group.length - visible.length, cat });
   }
   const rowY = [];
-  let y = 30;
+  let y = 58;
   for (const r of rows) {
-    y += r.header ? 34 : r.more ? 26 : 38;
+    y += r.header ? 48 : r.more ? 32 : 92;
     rowY.push(y);
   }
-  const height = Math.max(340, y + 40, accounts.length * 64 + 60);
-  const W = 800,
-    SX = 80,
-    AX = 290,
-    FX = 560;
+  const height = Math.max(460, y + 60, accounts.length * 104 + 140);
+  const W = 1280,
+    SX = 110,
+    AX = 450,
+    FX = 980;
   const svg = svgNode("svg", {
     viewBox: `0 0 ${W} ${height}`,
     role: "img",
@@ -1549,9 +1499,15 @@ function renderGraph() {
   });
   const pos = new Map();
   const root = nodes.find((n) => n.kind === "subject");
-  if (root) pos.set(root.id, { x: SX, y: height / 2 });
+  if (root) pos.set(root.id, { x: SX, y: 150 });
+  const targets = new Map(rows.flatMap((r,i) => r.fact ? [[r.fact.id,rowY[i]]] : []));
+  const center = (n) => {
+    const ys = (graph.edges || []).filter((e) => e.from === n.id && targets.has(e.to)).map((e) => targets.get(e.to));
+    return ys.length ? ys.reduce((a,b) => a+b,0) / ys.length : height / 2;
+  };
+  accounts.sort((a,b) => center(a)-center(b));
   accounts.forEach((n, i) =>
-    pos.set(n.id, { x: AX, y: ((i + 1) * height) / (accounts.length + 1) }),
+    pos.set(n.id, { x: AX, y: 150 + i * 104 }),
   );
   rows.forEach((r, i) => {
     if (r.fact) pos.set(r.fact.id, { x: FX, y: rowY[i] });
@@ -1577,11 +1533,11 @@ function renderGraph() {
     let d;
     if (fromNode?.kind === "fact" && toNode?.kind === "fact") {
       // A post revealing a caption clue: a loop on the right of the column.
-      const x = FX + 118;
+      const x = FX + 180;
       d = `M${x} ${a.y} C${x + 55} ${a.y} ${x + 55} ${b.y} ${x} ${b.y}`;
     } else {
-      const x1 = a.x + (fromNode?.kind === "subject" ? 75 : 92),
-        x2 = b.x - (toNode?.kind === "fact" ? 118 : 92),
+      const x1 = a.x + (fromNode?.kind === "subject" ? 90 : 130),
+        x2 = b.x - (toNode?.kind === "fact" ? 180 : 130),
         mid = (x1 + x2) / 2;
       d = `M${x1} ${a.y} C${mid} ${a.y} ${mid} ${b.y} ${x2} ${b.y}`;
     }
@@ -1591,6 +1547,7 @@ function renderGraph() {
         d,
         class:
           "graph-edge" +
+          " edge-" + (toNode?.category || fromNode?.category || "account") +
           (e.kind === "suggests" ? " derived" : "") +
           (pending ? " pending" : "") +
           (active ? " active" : ""),
@@ -1598,6 +1555,9 @@ function renderGraph() {
     );
   }
   svg.append(edgeLayer);
+  for (const [x, label] of [[SX, "SUBJECT"], [AX, "PUBLIC ACCOUNTS"], [FX, "EVIDENCE & CLUES"]]) {
+    svg.append(svgNode("text", { x, y: 28, "text-anchor": "middle", class: "graph-column-label" }, label));
+  }
   const select = (id) => {
     state.graphSelected = state.graphSelected === id ? null : id;
     renderGraph();
@@ -1619,17 +1579,17 @@ function renderGraph() {
     g.append(
       svgNode("rect", {
         x: p.x - w / 2,
-        y: p.y - 15,
+        y: p.y - 28,
         width: w,
-        height: 30,
-        rx: n.kind === "account" ? 7 : 15,
+        height: 56,
+        rx: 10,
         class: cls,
       }),
     );
     if (n.kind === "fact")
       g.append(
         svgNode("circle", {
-          cx: p.x - w / 2 + 14,
+          cx: p.x - w / 2 + 16,
           cy: p.y,
           r: 4.5,
           class: "cat-dot cat-" + n.category,
@@ -1637,20 +1597,19 @@ function renderGraph() {
       );
     // Leave room for the "×2" shared badge.
     if ((n.accounts || []).length > 1) max -= 4;
-    const text =
-      n.label.length > max ? n.label.slice(0, max - 1) + "…" : n.label;
-    g.append(
+    const lines = graphLabelLines(n.label, max);
+    lines.forEach((text, i) => g.append(
       svgNode(
         "text",
         {
-          x: n.kind === "fact" ? p.x - w / 2 + 26 : p.x,
-          y: p.y + 4,
+          x: n.kind === "fact" ? p.x - w / 2 + 32 : p.x,
+          y: p.y + (lines.length === 1 ? 5 : -4 + i * 19),
           "text-anchor": n.kind === "fact" ? "start" : "middle",
           class: labelCls,
         },
         text,
       ),
-    );
+    ));
     if ((n.accounts || []).length > 1)
       g.append(
         svgNode(
@@ -1675,15 +1634,15 @@ function renderGraph() {
     svg.append(g);
   };
   if (root)
-    box(root, pos.get(root.id), 150, "graph-subject", "graph-root-label", 17);
+    box(root, pos.get(root.id), 180, "graph-subject", "graph-root-label", 20);
   for (const n of accounts)
     box(
       n,
       pos.get(n.id),
-      184,
+      260,
       "graph-account" + (n.identity_state !== "ACCEPTED" ? " pending" : ""),
       "graph-label",
-      24,
+      30,
     );
   rows.forEach((r, i) => {
     const yy = rowY[i];
@@ -1691,7 +1650,7 @@ function renderGraph() {
       svg.append(
         svgNode(
           "text",
-          { x: FX - 118, y: yy + 4, class: "graph-group cat-text-" + r.cat },
+          { x: FX - 180, y: yy + 4, class: "graph-group cat-text-" + r.cat },
           `${r.header.toUpperCase()} · ${r.total}`,
         ),
       );
@@ -1699,7 +1658,7 @@ function renderGraph() {
       svg.append(
         svgNode(
           "text",
-          { x: FX - 92, y: yy + 2, class: "graph-more" },
+          { x: FX - 180, y: yy + 2, class: "graph-more" },
           `+${r.more} more in the JSON export`,
         ),
       );
@@ -1708,7 +1667,7 @@ function renderGraph() {
       box(
         n,
         { x: FX, y: yy },
-        236,
+        360,
         "graph-fact" +
           (n.status === "DERIVED" ? " derived" : "") +
           (n.status !== "DERIVED" &&
@@ -1719,12 +1678,13 @@ function renderGraph() {
           ((n.accounts || []).length > 1 ? " shared" : "") +
           (state.freshFacts.has(n.id) ? " fresh" : ""),
         "graph-label",
-        30,
+        39,
       );
     }
   });
   canvas.append(svg);
   renderGraphDetail(graph, byId);
+  persistWorkspace();
 }
 function renderGraphDetail(graph, byId) {
   const panel = clear($("graphDetail"));
@@ -1886,6 +1846,7 @@ function renderGraphSummary(graph, facts) {
     );
 }
 function showTab(graph) {
+  $("resultsSearch").hidden = graph;
   $("graphView").hidden = !graph;
   $("candidateView").hidden = graph;
   $("filterLabel").hidden = graph;
@@ -1893,6 +1854,7 @@ function showTab(graph) {
   $("graphTab").classList.toggle("active", graph);
   $("candidatesTab").setAttribute("aria-selected", String(!graph));
   $("graphTab").setAttribute("aria-selected", String(graph));
+  persistWorkspace();
 }
 async function refreshHistoryCount() {
   try {
@@ -1956,6 +1918,8 @@ function home() {
   showTab(false);
 }
 function watchJob(job) {
+  if (state.job?.id === job.id && state.timer) return;
+  clearInterval(state.timer);
   state.job = job;
   $("query").readOnly = true;
   $("clearQuery").disabled = true;
@@ -1975,6 +1939,9 @@ function watchJob(job) {
   tick();
   state.timer = setInterval(tick, 1000);
   pollJob(job.id);
+  if (state.view) { renderCandidates(); renderDetail(); }
+  updateDraftBar();
+  persistWorkspace();
 }
 async function startSearch() {
   const form = new FormData($("permissionForm"));
@@ -2264,6 +2231,12 @@ $("historyButton").addEventListener("click", () =>
   showHistory().catch((e) => toast(e.message, true)),
 );
 $("candidateFilter").addEventListener("change", renderCandidates);
+$("resultQuery").addEventListener("input", renderCandidates);
+$("clearResultQuery").addEventListener("click", () => {
+  $("resultQuery").value = "";
+  renderCandidates();
+  $("resultQuery").focus();
+});
 for (const button of document.querySelectorAll("[data-detail]"))
   button.addEventListener("click", () => {
     state.detail = button.dataset.detail;
@@ -2280,49 +2253,18 @@ $("graphTab").addEventListener("click", () => {
 });
 $("includeUnconfirmed").addEventListener("change", renderGraph);
 $("includeDerived").addEventListener("change", renderGraph);
-$("saveReview").addEventListener("click", () => {
-  $("reviewForm").reset();
-  $("reviewDialog").showModal();
-});
-$("reviewForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const button = event.submitter;
+$("saveReview").addEventListener("click", () => saveCollection().catch((e) => toast(e.message, true)));
+$("deepSearch").addEventListener("click", openCollectionSearch);
+$("generateScenarios").addEventListener("click", async () => {
+  const button = $("generateScenarios");
   button.disabled = true;
   try {
-    const data = {
-      decisions: state.view.cards.map((c) => ({
-        candidate_id: c.candidate_id,
-        decision: state.draft.get(c.candidate_id) || c.decision,
-      })),
-      reason: $("reviewReason").value.trim(),
-    };
-    const view = await api(`/api/cases/${state.view.id}/review`, {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
-    const before = new Set(
-      graphCounts(state.view.confirmed_graph).facts.map((n) => n.id),
-    );
-    $("reviewDialog").close();
-    state.original = new Map(state.draft);
-    await openCase(view.id);
-    const after = graphCounts(view.confirmed_graph);
-    state.freshFacts = new Set(
-      after.facts.map((n) => n.id).filter((id) => !before.has(id)),
-    );
-    $("includeUnconfirmed").checked = !after.accounts;
-    showTab(true);
-    renderGraph();
-    toast(
-      after.accounts
-        ? `Review saved. The map shows ${plural(after.accounts, "confirmed account")} and ${plural(after.facts.length, "fact")}${state.freshFacts.size ? `, ${state.freshFacts.size} new` : ""}.`
-        : "Review saved. No account is confirmed yet, so the map shows all candidates.",
-    );
-  } catch (e) {
-    toast(e.message, true);
-  } finally {
-    button.disabled = false;
-  }
+    const result = await api(`/api/cases/${encodeURIComponent(state.view.id)}/scenarios`, {method:"POST", body:"{}"});
+    state.output = result;
+    renderOutput(result);
+    persistWorkspace();
+  } catch (e) { toast(e.message, true); }
+  finally { button.disabled = false; }
 });
 $("claimForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -2379,7 +2321,8 @@ $("importFile").addEventListener("change", async (event) => {
   }
 });
 window.addEventListener("beforeunload", (event) => {
-  if (changed()) {
+  const persisted = persistWorkspace();
+  if (changed() && !persisted) {
     event.preventDefault();
     event.returnValue = "";
   }
@@ -2398,11 +2341,146 @@ async function init() {
       : "SearXNG not detected; fallback sources still require network access.";
     $("requestBudget").textContent = `Up to ${boot.request_budget} requests`;
     $("searchDeadline").textContent = `Up to ${boot.timeout_seconds} seconds`;
-    await refreshHistoryCount();
-    if (boot.active_job) watchJob(boot.active_job);
+    const history = await refreshHistoryCount();
+    const restored = await restoreWorkspace();
+    if (!restored && !boot.active_job && history.cases?.length) await openCase(history.cases[0].id);
+    if (boot.active_job && state.job?.id !== boot.active_job.id) watchJob(boot.active_job);
   } catch (e) {
     $("searchSubmit").disabled = true;
     toast("Local server not ready. " + e.message, true);
+  }
+}
+function savedCandidates() {
+  return state.view?.cards.filter((c) => c.decision === "CONFIRM") || [];
+}
+async function saveCollection() {
+  if (!state.view || !changed()) return;
+  $("saveReview").disabled = true;
+  try {
+    const view = await api(`/api/cases/${encodeURIComponent(state.view.id)}/review`, {
+      method: "POST",
+      body: JSON.stringify({decisions: state.view.cards.map((c) => ({candidate_id:c.candidate_id, decision:state.draft.get(c.candidate_id) || c.decision})), reason:"Candidate selection updated using Save."}),
+    });
+    state.original = new Map(state.draft);
+    await openCase(view.id);
+    showTab(false);
+    toast(`${savedCandidates().length} candidates saved.`);
+  } finally { updateDraftBar(); }
+}
+function openCollectionSearch() {
+  const saved = savedCandidates();
+  if (!saved.length || changed() || state.job) return;
+  const ordered = [...saved].sort((a,b) => (state.view.deeper_clues?.[b.candidate_id]?.name || "").split(/\s+/).length - (state.view.deeper_clues?.[a.candidate_id]?.name || "").split(/\s+/).length);
+  openDeeperSearch(ordered[0]);
+  state.pending.deepen.candidateIds = saved.map((c) => c.candidate_id);
+  $("deeperSeed").textContent = saved.map((c) => c.name || state.view.deeper_clues?.[c.candidate_id]?.name || host(c.url)).join(" · ");
+  $("deeperUsername").value = saved.map((c) => state.view.deeper_clues?.[c.candidate_id]).filter((c) => c?.username).map((c) => `${c.platform}:@${c.username}`).join(", ") || "No profile handle found";
+  $("deeperSite").value = "";
+  $("deeperReasonRow").hidden = false;
+  $("deeperReason").required = false;
+}
+function persistWorkspace() {
+  if (state.restoring) return true;
+  try {
+    localStorage.setItem("pmiyc.workspace.v1", JSON.stringify({
+      caseId:state.view?.id || null, selected:state.selected, draft:[...state.draft], claims:[...state.claimDraft],
+      query:$("resultQuery").value, filter:$("candidateFilter").value, graph:!$("graphView").hidden,
+      graphHidden:[...state.graphHidden], graphSelected:state.graphSelected,
+      unconfirmed:$("includeUnconfirmed").checked, derived:$("includeDerived").checked,
+      output:state.view ? !$("inlineReport").hidden : false, jobId:state.job?.id || null, story:state.story,
+    }));
+    return true;
+  } catch { return false; }
+}
+async function restoreWorkspace() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem("pmiyc.workspace.v1") || "null"); } catch { return; }
+  if (!saved) return false;
+  state.restoring = true;
+  try {
+    if (saved.caseId) {
+      await openCase(saved.caseId);
+      const ids = new Set(state.view.cards.map((c) => c.candidate_id));
+      for (const [id, decision] of saved.draft || []) if (ids.has(id) && Object.hasOwn(decisions, decision)) state.draft.set(id, decision);
+      const relations = new Set((state.view.snapshot.relations || []).map((r) => r.id));
+      for (const [id, decision] of saved.claims || []) if (relations.has(id) && ["ACCEPT","REJECT","PENDING"].includes(decision)) state.claimDraft.set(id,decision);
+      if (ids.has(saved.selected)) state.selected = saved.selected;
+      $("resultQuery").value = saved.query || "";
+      $("candidateFilter").value = saved.filter || "all";
+      state.graphHidden = new Set(saved.graphHidden || []);
+      state.graphSelected = saved.graphSelected || null;
+      $("includeUnconfirmed").checked = saved.unconfirmed ?? true;
+      $("includeDerived").checked = saved.derived ?? true;
+      renderCandidates(); renderDetail(); renderGraph(); updateDraftBar(); showTab(!!saved.graph);
+      if (saved.output && !changed()) await showInlineReport(true);
+    } else if (saved.story?.values?.length === 3) {
+      state.story = saved.story;
+      showStoryStep();
+    }
+    if (saved.jobId) {
+      const job = await api(`/api/jobs/${encodeURIComponent(saved.jobId)}`);
+      if (job.status === "running") watchJob(job);
+      else if (job.case_id && job.case_id !== state.view?.id) await openCase(job.case_id);
+    }
+  } finally { state.restoring = false; }
+  return true;
+}
+function renderOutput(result) {
+  const out = result.output;
+  const container = clear($("consolidatedOutput"));
+  const heading = node("div", "output-heading");
+  heading.append(node("p", "eyebrow", "CONSOLIDATED OUTPUT"), node("h2", "", $("caseTitle").textContent), node("p", "muted", `${out.profiles.length} saved profiles`));
+  container.append(heading);
+  const confidence = node("section", "output-section confidence-card");
+  confidence.append(node("h3", "", "Identity confidence"), node("strong", "confidence-value", `${out.confidence.level} · ${out.confidence.score}/100`), node("p", "muted", out.confidence.limitation));
+  for (const signal of out.confidence.basis || []) confidence.append(node("p", "confidence-signal", `${signal.points > 0 ? "+" : ""}${signal.points} · ${signal.name}`));
+  container.append(confidence);
+  const sources = node("section", "output-section");
+  sources.append(node("h3", "", "Confirmed profiles"));
+  for (const profile of out.profiles) sources.append(safeLink(profile.profile_url, profile.display_name || profile.label || host(profile.profile_url)));
+  container.append(sources);
+  for (const [title, items, hint] of [["Observed information",out.observed,"Source statements on confirmed profiles."],["Inferred information",out.inferred,"Unverified leads derived from source text."]]) {
+    if (!items.length) continue;
+    const section = node("section", "output-section");
+    section.append(node("h3", "", title), node("p", "muted", hint));
+    for (const fact of items) {
+      const row = node("article", "output-fact");
+      row.append(node("span", "output-category", fact.category), node("strong", "", fact.label));
+      if ((fact.accounts || []).length > 1) row.append(node("span", "output-status", `Shared across ${fact.accounts.length} saved profiles`));
+      if (fact.status === "ACCEPTED") row.append(node("span", "output-status", "Claim accepted in review"));
+      if (fact.quote) row.append(node("blockquote", "", fact.quote));
+      const references = node("div", "output-references");
+      for (const url of fact.sources || []) references.append(safeLink(url,host(url)));
+      row.append(references);
+      section.append(row);
+    }
+    container.append(section);
+  }
+  const exposures = node("section", "output-section");
+  exposures.append(node("h3", "", "Privacy & security exposure"));
+  if (!out.exposures.length) exposures.append(node("p", "muted", "No specific exposure identified in the collected evidence."));
+  for (const exposure of out.exposures) {
+    const row = node("article", "output-fact");
+    row.append(node("h4", "", exposure.kind), node("p", "", exposure.detail), node("p", "muted", exposure.remediation));
+    for (const id of exposure.evidence_ids || []) {
+      const evidence = state.view.snapshot.evidence?.find((e) => e.id === id);
+      for (const source of evidence?.sources || []) row.append(safeLink(source.url,host(source.url)));
+    }
+    exposures.append(row);
+  }
+  container.append(exposures);
+  const scenarios = clear($("generatedScenarios"));
+  scenarios.hidden = !result.scenarios_generated;
+  $("generateScenarios").textContent = result.scenarios_generated ? "Scenario generated" : "Generate Scenario";
+  $("generateScenarios").hidden = result.scenarios_generated;
+  if (result.scenarios_generated) {
+    scenarios.append(node("h3", "", "Privacy & security assessment"));
+    if (!result.scenarios?.length) scenarios.append(node("p", "muted", "Insufficient evidence for a specific assessment."));
+    for (const scenario of result.scenarios || []) {
+      const row = node("article", "output-fact");
+      row.append(node("h4", "", scenario.title), node("p", "", scenario.assessment), node("p", "muted", scenario.mitigation));
+      scenarios.append(row);
+    }
   }
 }
 init();

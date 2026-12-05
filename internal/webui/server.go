@@ -88,6 +88,8 @@ type View struct {
 }
 
 type Audit struct {
+	Note          string         `json:"note,omitempty"`
+	Seeds         []string       `json:"seeds,omitempty"`
 	Action        string         `json:"action"`
 	At            string         `json:"at"`
 	Parent        string         `json:"parent,omitempty"`
@@ -169,7 +171,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/bootstrap", s.bootstrap)
 	mux.HandleFunc("GET /api/cases", s.list)
 	mux.HandleFunc("GET /api/cases/{id}", s.get)
-	mux.HandleFunc("GET /api/cases/{id}/download", s.download)
+	mux.HandleFunc("GET /api/cases/{id}/output", s.output)
+	mux.HandleFunc("POST /api/cases/{id}/scenarios", s.output)
 	mux.HandleFunc("GET /api/cases/{id}/report", s.exportReport)
 	mux.HandleFunc("POST /api/cases/{id}/review", s.review)
 	mux.HandleFunc("POST /api/cases/{id}/relations", s.reviewRelations)
@@ -352,16 +355,6 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].UpdatedAt > entries[j].UpdatedAt })
 	reply(w, 200, map[string]any{"cases": entries, "warnings": warnings})
-}
-
-func (s *Server) download(w http.ResponseWriter, r *http.Request) {
-	c, err := s.read(r.PathValue("id"))
-	if err != nil {
-		problem(w, 404, "Snapshot not found.")
-		return
-	}
-	w.Header().Set("Content-Disposition", `attachment; filename="pmiyc-case-`+r.PathValue("id")+`.json"`)
-	reply(w, 200, c)
 }
 
 // exportReport renders the snapshot as a self-contained HTML report. It
@@ -646,9 +639,11 @@ func authorized(confirmed bool, basis string) bool {
 }
 
 type deepenRequest struct {
-	CandidateID   string `json:"candidate_id"`
-	Authorized    bool   `json:"authorized"`
-	Authorization string `json:"authorization"`
+	OtherInformation string   `json:"other_information,omitempty"`
+	CandidateIDs     []string `json:"candidate_ids,omitempty"`
+	CandidateID      string   `json:"candidate_id"`
+	Authorized       bool     `json:"authorized"`
+	Authorization    string   `json:"authorization"`
 	// Optional clues edited by the operator. A missing field keeps the clue
 	// of the parent search; an empty string removes it.
 	Name     *string `json:"name,omitempty"`
@@ -683,6 +678,10 @@ func (s *Server) deepen(w http.ResponseWriter, r *http.Request) {
 	}
 	if parent == "demo" || c.Search != nil && strings.Contains(c.Search.Scope, "Authored synthetic review fixture") {
 		problem(w, 422, "Sample results cannot start a public search.")
+		return
+	}
+	if input.CandidateID == "" || len(input.CandidateIDs) > 0 {
+		s.deepenCollection(w, input, c, parent)
 		return
 	}
 	var seed *domain.Candidate
@@ -814,9 +813,14 @@ func (s *Server) launch(w http.ResponseWriter, in search.Input, audit Audit, par
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	config := s.config
+	if len(audit.Seeds) > 0 {
+		config.RequestBudget = 100
+		config.SessionTimeoutSeconds = 600
+	}
 	job := &Job{ID: id, Status: "running", StartedAt: time.Now().UTC().Format(time.RFC3339)}
 	audit.At = job.StartedAt
-	audit.Rules = fmt.Sprintf("Read-only public sources; budget=%d requests; deadline=%ds; linked accounts=%t; no login/CAPTCHA bypass", s.config.RequestBudget, s.config.SessionTimeoutSeconds, in.DiscoverAccounts)
+	audit.Rules = fmt.Sprintf("Read-only public sources; budget=%d requests; deadline=%ds; linked accounts=%t; no login/CAPTCHA bypass", config.RequestBudget, config.SessionTimeoutSeconds, in.DiscoverAccounts)
 	if err := storage.WriteNew(filepath.Join(s.options.DataDir, id+".audit.json"), audit); err != nil {
 		cancel()
 		<-s.active
@@ -840,7 +844,7 @@ func (s *Server) launch(w http.ResponseWriter, in search.Input, audit Audit, par
 		}
 		var c domain.Case
 		if err == nil {
-			c, err = search.Run(ctx, client, in, s.config, nil)
+			c, err = search.Run(ctx, client, in, config, nil)
 		}
 		var merge *MergeSummary
 		note := ""

@@ -4,10 +4,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function setup() {
+function setup(storage = new Map()) {
   const elements = new Map();
   const requests = [];
   const sceneEvents = [];
+  const responses = new Map();
+  let generated = 0;
   function element(id) {
     if (!elements.has(id)) {
       elements.set(id, {
@@ -19,6 +21,9 @@ function setup() {
         events: {},
         attrs: {},
         textContent: "",
+        children: [],
+        dataset: {},
+        append(...children) { this.children.push(...children); },
         addEventListener(name, fn) {
           (this.events[name] ||= []).push(fn);
         },
@@ -44,7 +49,13 @@ function setup() {
     return elements.get(id);
   }
   const context = vm.createContext({
-    document: { getElementById: element, querySelectorAll: () => [] },
+    document: {
+      body: element("body"),
+      getElementById: element,
+      querySelectorAll: () => [],
+      createElement: () => element(`node-${++generated}`),
+      createElementNS: () => element(`node-${++generated}`),
+    },
     window: {
       addEventListener() {},
       confirm: () => true,
@@ -60,8 +71,10 @@ function setup() {
     },
     fetch(url) {
       requests.push(url);
+      if (responses.has(url)) return Promise.resolve({ok:true,json:async () => responses.get(url)});
       return new Promise(() => {});
     },
+    localStorage: {setItem:(key,value) => storage.set(key,value),getItem:(key) => storage.get(key) || null},
     setTimeout,
     clearTimeout,
     setInterval,
@@ -77,6 +90,8 @@ function setup() {
     element,
     requests,
     sceneEvents,
+    responses,
+    storage,
     read: (expression) => vm.runInContext(expression, context),
     submit(value) {
       element("query").value = value;
@@ -88,6 +103,59 @@ function setup() {
     },
   };
 }
+
+test("result filter searches source clues together without using the initial query", () => {
+  const ui = setup();
+  ui.read(`globalThis.filterCard = { candidate_id: "a", name: "Mira Putri", url: "https://github.com/mira-observed", claims: [{organization: "Orbit Labs"}] };
+    globalThis.filterView = {snapshot: {search: {name: "old-input"}, evidence: [{candidate_id: "a", value: "Security engineering"}, {candidate_id: "b", value: "Unrelated secret"}]}};`);
+  for (const query of ["MIRA github", "mira-observed", "orbit security", "  "]) {
+    assert.equal(ui.read(`matchesResult(filterCard, ${JSON.stringify(query)}, filterView)`), true);
+  }
+  for (const query of ["old-input", "unrelated", "mira missing"]) {
+    assert.equal(ui.read(`matchesResult(filterCard, ${JSON.stringify(query)}, filterView)`), false);
+  }
+  assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+});
+
+test("node labels wrap within two lines and preserve full short names", () => {
+  const ui = setup();
+  assert.equal(ui.read('graphLabelLines("Mira Anindya Putri", 20).join(" ")'), "Mira Anindya Putri");
+  assert.equal(ui.read('graphLabelLines("Mira Anindya Putri – Security Engineering", 20).length'), 2);
+  assert.equal(ui.read('graphLabelLines("x".repeat(120), 39).every(line => Array.from(line).length <= 39)'), true);
+});
+
+test("filtering and clearing results preserves review drafts and shows the empty state", () => {
+  const ui = setup();
+  ui.read(`state.view = {cards: [{candidate_id:"a", name:"Mira Putri",url:"https://github.com/mira",decision:"PENDING"}],snapshot:{}};
+    state.selected = "a"; state.detail = "claims"; state.draft.set("a", "CONFIRM");`);
+  ui.element("candidateFilter").value = "CONFIRM";
+  ui.element("resultQuery").value = "missing";
+  for (const fn of ui.element("resultQuery").events.input) fn();
+  assert.equal(ui.element("noCandidates").hidden, false);
+  assert.equal(ui.element("resultCount").textContent, "0 of 1 candidates");
+  assert.equal(ui.read('state.draft.get("a")'), "CONFIRM");
+  for (const fn of ui.element("clearResultQuery").events.click) fn();
+  assert.equal(ui.element("candidateList").children.length, 1);
+  assert.equal(ui.element("resultCount").textContent, "1 of 1 candidates");
+  assert.equal(ui.read("state.selected"), "a");
+  assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+});
+
+test("exposure map renders wide rectangular nodes and category edges", () => {
+  const ui = setup();
+  ui.element("includeUnconfirmed").checked = true;
+  ui.read(`state.view = {graph: {nodes: [
+    {id:"s",kind:"subject",label:"Mira Anindya Putri"},
+    {id:"a",kind:"account",label:"github.com/mira",identity_state:"ACCEPTED"},
+    {id:"f",kind:"fact",label:"Orbit University",category:"affiliation",status:"OBSERVED"}
+  ],edges:[{from:"s",to:"a"},{from:"a",to:"f"}]}}; renderGraph();`);
+  const svg = ui.element("graphCanvas").children[0];
+  assert.match(svg.attrs.viewBox, /^0 0 1280 /);
+  assert.ok(svg.children[0].children.some(path => path.attrs.class.includes("edge-affiliation")));
+  const rectangles = svg.children.flatMap(group => group.children).filter(child => child.attrs.width);
+  assert.deepEqual(rectangles.map(rect => rect.attrs.width), [180, 260, 360]);
+  assert.ok(rectangles.every(rect => rect.attrs.height === 56));
+});
 
 test("first clue is required and no collection starts during onboarding", () => {
   const ui = setup();
@@ -102,23 +170,22 @@ test("first clue is required and no collection starts during onboarding", () => 
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
 });
 
-test("report renders inline and returns to source review without a new tab", () => {
+test("output stays inline and requests scenarios only when explicitly generated", async () => {
   const ui = setup();
-  ui.read(
-    'state.view = {id: "aaaaaaaaaaaaaaaaaaaaaaaa"}; showInlineReport(true);',
-  );
+  const endpoint = "/api/cases/aaaaaaaaaaaaaaaaaaaaaaaa/output";
+  ui.responses.set(endpoint,{output:{profiles:[],confidence:{level:"Low",score:25,basis:[],limitation:"Heuristic"},observed:[],inferred:[],correlations:[],exposures:[]},scenarios_generated:false});
+  ui.read('state.view = {id: "aaaaaaaaaaaaaaaaaaaaaaaa",cards:[{decision:"CONFIRM"}],snapshot:{}};');
+  await ui.read("showInlineReport(true)");
   assert.equal(ui.element("inlineReport").hidden, false);
   assert.equal(ui.element("caseWorkbench").hidden, true);
-  assert.equal(
-    ui.element("reportFrame").attrs.src,
-    "/api/cases/aaaaaaaaaaaaaaaaaaaaaaaa/report?embedded=1",
-  );
-  assert.equal(ui.element("openReport").textContent, "Review sources");
+  assert.equal(ui.element("reportFrame").attrs.src, undefined);
+  assert.equal(ui.element("generatedScenarios").hidden,true);
+  assert.equal(ui.element("openReport").textContent, "Back to results");
   for (const fn of ui.element("openReport").events.click)
     fn({ preventDefault() {} });
   assert.equal(ui.element("inlineReport").hidden, true);
   assert.equal(ui.element("caseWorkbench").hidden, false);
-  assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+  assert.deepEqual(ui.requests, ["/api/bootstrap",endpoint]);
 });
 
 test("deeper dialog uses selected source defaults rather than the original query", () => {
@@ -134,6 +201,62 @@ test("deeper dialog uses selected source defaults rather than the original query
     "Name from selected profile",
   );
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+});
+
+test("refresh restores selected candidates, drafts, and result filters", async () => {
+  const ui = setup();
+  const view = {id:"aaaaaaaaaaaaaaaaaaaaaaaa",title:"Mira",cards:[{candidate_id:"a",name:"Mira Example",url:"https://github.com/mira",decision:"PENDING"}],snapshot:{candidates:[],evidence:[],search:{}},graph:{nodes:[],edges:[]},confirmed_graph:{nodes:[],edges:[]},questions:[]};
+  ui.read(`state.view = ${JSON.stringify(view)}; state.selected="a"; state.draft.set("a","CONFIRM"); state.original.set("a","PENDING");`);
+  ui.element("resultQuery").value = "Mira";
+  ui.element("candidateFilter").value = "all";
+  ui.element("inlineReport").hidden = true;
+  ui.read("persistWorkspace()");
+  const restored = setup(ui.storage);
+  restored.responses.set("/api/cases/"+view.id,view);
+  restored.responses.set("/api/cases",{cases:[]});
+  restored.read('state.detail="claims"');
+  await restored.read("restoreWorkspace()");
+  assert.equal(restored.read("state.view.id"),view.id);
+  assert.equal(restored.read('state.draft.get("a")'),"CONFIRM");
+  assert.equal(restored.read('state.original.get("a")'),"PENDING");
+  assert.equal(restored.element("resultQuery").value,"Mira");
+  assert.equal(restored.element("saveReview").disabled,false);
+  assert.equal(restored.element("deepSearch").disabled,true);
+  assert.equal(restored.element("candidateList").children.length,1);
+});
+
+test("candidate plus toggles selection and batch deep search uses all saved candidates", () => {
+  const ui = setup();
+  ui.read(`state.view={id:"case",cards:[{candidate_id:"a",name:"Mira",url:"https://github.com/mira",decision:"PENDING"}],snapshot:{candidates:[],evidence:[],search:{}},deeper_clues:{a:{name:"Mira Example",username:"mira",platform:"github"}}};state.selected="a";state.detail="claims";state.draft.set("a","PENDING");state.original.set("a","PENDING");`);
+  ui.element("candidateFilter").value = "all";
+  ui.read("renderCandidates()");
+  let button = ui.element("candidateList").children[0].children.at(-1);
+  assert.equal(button.textContent,"+");
+  button.events.click[0]();
+  assert.equal(ui.read('state.draft.get("a")'),"CONFIRM");
+  button = ui.element("candidateList").children[0].children.at(-1);
+  button.events.click[0]();
+  assert.equal(ui.read('state.draft.get("a")'),"PENDING");
+  ui.read(`state.view.cards[0].decision="CONFIRM";state.view.cards.push({candidate_id:"b",name:"Mira Example",url:"https://portfolio.example/",decision:"CONFIRM"});state.draft=new Map(state.view.cards.map(c=>[c.candidate_id,c.decision]));state.original=new Map(state.draft);updateDraftBar();openCollectionSearch();`);
+  assert.equal(ui.element("deepSearch").textContent,"Deep Search (2)");
+  assert.equal(ui.read("state.pending.deepen.candidateIds.join(',')"),"a,b");
+  assert.deepEqual(ui.requests,["/api/bootstrap"]);
+});
+
+test("Save persists deselection without generating output or scenarios", async () => {
+  const ui = setup();
+  const id="aaaaaaaaaaaaaaaaaaaaaaaa", nextId="bbbbbbbbbbbbbbbbbbbbbbbb";
+  const view={id:nextId,title:"Mira",cards:[{candidate_id:"a",name:"Mira Example",url:"https://github.com/mira",decision:"PENDING"}],snapshot:{candidates:[],evidence:[],search:{}},graph:{nodes:[],edges:[]},confirmed_graph:{nodes:[],edges:[]},questions:[]};
+  ui.responses.set(`/api/cases/${id}/review`,view);
+  ui.responses.set(`/api/cases/${nextId}`,view);
+  ui.responses.set("/api/cases",{cases:[]});
+  ui.read(`state.view={...${JSON.stringify(view)},id:"${id}"};state.detail="claims";state.original.set("a","CONFIRM");state.draft.set("a","PENDING");`);
+  await ui.read("saveCollection()");
+  assert.equal(ui.read("state.view.id"),nextId);
+  assert.equal(ui.read("savedCandidates().length"),0);
+  assert.equal(ui.read("changed()"),0);
+  assert.equal(ui.element("inlineReport").hidden,true);
+  assert.equal(ui.requests.some(url=>url.endsWith("/output") || url.endsWith("/scenarios")),false);
 });
 
 test("scene follows input progression and typing without receiving user data", () => {

@@ -121,9 +121,8 @@ func TestDemoReviewAndImportPreserveOriginal(t *testing.T) {
 		t.Fatal(w.Body.String())
 	}
 	w = request(s, "GET", "/api/cases/"+reviewed.ID+"/download", nil, false)
-	var exported domain.Case
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &exported) != nil || exported.Candidates[0].Decision != "CONFIRM" || w.Header().Get("Content-Disposition") == "" {
-		t.Fatal("export failed")
+	if w.Code != 404 {
+		t.Fatal("removed JSON export route is still available")
 	}
 	if w = request(s, "POST", "/api/import", map[string]string{"unknown": "value"}, true); w.Code != 400 {
 		t.Fatal("unknown input accepted")

@@ -46,3 +46,21 @@ func TestDeeperCluesNeverTreatPostsOrOldHandlesAsSelectedAccount(t *testing.T) {
 		}
 	}
 }
+
+func TestDeeperCluesUseAnchoredPersonalSiteTitle(t *testing.T) {
+	c := domain.Case{Search: &domain.SearchSession{Name: "Mira"}}
+	for _, title := range []string{"Mira Anindya Putri - Security Engineer", "Mira Anindya Putri | Portfolio"} {
+		seed := domain.Candidate{ID: "personal", DisplayName: "Mira Anindya", Label: title, ProfileURL: "https://portfolio.example/"}
+		c.Candidates = []domain.Candidate{seed}
+		got := deeperClues(c)[seed.ID]
+		if got.Name != "Mira Anindya Putri" || got.NameOrigin != "candidate" || got.Username != "" {
+			t.Fatalf("personal-site title ignored or handle invented: %+v", got)
+		}
+	}
+	for _, title := range []string{"Mira builds better websites - News", "Other Person - Portfolio", "Miranda Putri - Portfolio", "Mira Anindya Putri"} {
+		seed := domain.Candidate{ID: "unrelated", Label: title, ProfileURL: "https://news.example/"}
+		if got := candidateName(c, seed); got != "" {
+			t.Fatalf("non-profile headline became a name: %q -> %q", title, got)
+		}
+	}
+}

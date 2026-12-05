@@ -6,6 +6,9 @@ import (
 )
 
 type Query struct {
+	URLs             []string
+	Names            []string
+	Emails           []string
 	Email            string
 	Organizations    []string
 	DiscoverAccounts bool

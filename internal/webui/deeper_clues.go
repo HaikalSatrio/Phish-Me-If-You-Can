@@ -2,6 +2,7 @@ package webui
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/evidence"
@@ -20,7 +21,37 @@ type DeeperClues struct {
 
 func candidateName(c domain.Case, seed domain.Candidate) string {
 	names := []string{seed.DisplayName}
-	if value, ok := profile.NameFromTitle(seed.ProfileURL, seed.Label); ok {
+	titleName := func(title string) (string, bool) {
+		if value, ok := profile.NameFromTitle(seed.ProfileURL, title); ok {
+			return value, true
+		}
+		reference := c.Target.Name
+		if c.Search != nil && c.Search.Name != "" {
+			reference = c.Search.Name
+		}
+		for _, separator := range []string{" - ", " | ", " — ", " – "} {
+			prefix, suffix, found := strings.Cut(title, separator)
+			prefix = strings.TrimSpace(prefix)
+			if !found || strings.TrimSpace(suffix) == "" || !profile.DisplayName(prefix) || len(strings.Fields(prefix)) < 2 {
+				continue
+			}
+			if reference == "" || !(strings.EqualFold(prefix, reference) || strings.HasPrefix(strings.ToLower(prefix), strings.ToLower(strings.TrimSpace(reference))+" ")) {
+				continue
+			}
+			valid := true
+			for _, word := range strings.Fields(prefix) {
+				for _, r := range word {
+					valid = valid && unicode.IsUpper(r)
+					break
+				}
+			}
+			if valid {
+				return prefix, true
+			}
+		}
+		return "", false
+	}
+	if value, ok := titleName(seed.Label); ok {
 		names = append(names, value)
 	}
 	for _, e := range c.Evidence {
@@ -31,7 +62,7 @@ func candidateName(c domain.Case, seed domain.Candidate) string {
 			names = append(names, e.Value)
 		}
 		if e.Type == "page_title" || e.Type == "search_title" {
-			if value, ok := profile.NameFromTitle(seed.ProfileURL, e.Value); ok {
+			if value, ok := titleName(e.Value); ok {
 				names = append(names, value)
 			}
 		}
@@ -42,10 +73,7 @@ func candidateName(c domain.Case, seed domain.Candidate) string {
 		if err != nil || !evidence.Informative(value) || !profile.DisplayName(value) {
 			continue
 		}
-		if len(strings.Fields(value)) > 1 {
-			return value
-		}
-		if fallback == "" {
+		if len(strings.Fields(value)) > len(strings.Fields(fallback)) {
 			fallback = value
 		}
 	}

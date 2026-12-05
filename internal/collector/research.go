@@ -47,7 +47,7 @@ func (d *Discovery) followResearchLinks(ctx context.Context, q Query, r *Result,
 	}
 	// Appended pages may contribute the next hop. The step cap bounds depth and breadth.
 	for steps < maxSteps {
-		parent, link, ok := nextResearchLink(r.Profiles, attempted, q.DiscoverAccounts)
+		parent, link, ok := nextResearchLink(focusedProfiles(r.Profiles, q), attempted, q.DiscoverAccounts)
 		if !ok {
 			return
 		}

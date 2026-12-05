@@ -158,6 +158,9 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 		r.Events = []Event{{"web:input", "FAILED", "Valid request and candidate budgets required"}}
 		return r
 	}
+	if q.Focused {
+		q.Limit = max(q.Limit, min(80, q.Budget))
+	}
 	accounts, err := NormalizeAccounts(q.Accounts)
 	if err != nil {
 		r.Events = []Event{{"web:input", "FAILED", err.Error()}}
@@ -182,12 +185,18 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 			continue
 		}
 		if ctx.Err() != nil || r.Requests >= q.Budget || len(r.Profiles) >= q.Limit {
+			if q.Focused {
+				r.Research = append(r.Research, domain.ResearchStep{Action: "pending_page", URL: anchor.URL, Reason: "seed not checked within the collection limit", Status: "NOT_CHECKED"})
+			}
 			r.Events = append(r.Events, Event{"web:anchor", "NOT_CHECKED", "Account or URL clue not fetched: budget, candidate limit, or cancellation"})
 			continue
 		}
 		attempted[key] = true
 		anchor.DiscoverAccounts, anchor.Name = q.DiscoverAccounts, q.Name
 		part := d.collectAnchor(ctx, anchor, q.Budget-r.Requests)
+		if q.Focused {
+			r.Research = append(r.Research, domain.ResearchStep{Action: "fetch_seed", URL: anchor.URL, Reason: "inspect supplied public page before expanding to linked sources", Status: part.Status, Requests: part.Requests})
+		}
 		r.Requests += part.Requests
 		r.Access = append(r.Access, part.Access...)
 		r.Events = append(r.Events, part.Events...)
@@ -238,6 +247,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 				next.Budget = min(perProvider, next.Budget)
 			}
 			next.Limit = q.Limit - len(r.Profiles)
+			next.Limit = min(20, next.Limit)
 			if (research || biography) && q.Limit > 2 {
 				next.Limit--
 			}
@@ -248,6 +258,9 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 				break
 			}
 			part := provider.Collect(ctx, next)
+			if q.Focused {
+				r.Research = append(r.Research, domain.ResearchStep{Action: "search_index", Query: strings.Join(searchPhrases(next), " · "), Reason: "planned public-index phrases; provider diagnostics record execution and limits", Status: part.Status, Requests: part.Requests})
+			}
 			unavailable[providerIndex] = operationalFailure(part)
 			r.Requests += part.Requests
 			r.Events = append(r.Events, part.Events...)
@@ -294,6 +307,9 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 		}
 		attempted[discoveryURLKey(p.URL)] = true
 		page := d.page.Collect(ctx, Query{URL: p.URL, Name: q.Name, Budget: q.Budget - r.Requests, Limit: 1, DiscoverAccounts: q.DiscoverAccounts})
+		if q.Focused {
+			r.Research = append(r.Research, domain.ResearchStep{Action: "fetch_result", URL: p.URL, Reason: "inspect indexed page for source text and public links", Status: page.Status, Requests: page.Requests})
+		}
 		r.Requests += page.Requests
 		r.Access = append(r.Access, page.Access...)
 		for _, event := range page.Events {
@@ -321,7 +337,24 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 	if research {
 		d.researchQueries(ctx, q, &r, attempted, seen, unavailable)
 	}
-	d.followResearchLinks(ctx, q, &r, attempted, seen, 4)
+	maxSteps := 4
+	if q.Focused {
+		maxSteps = q.Budget
+	}
+	d.followResearchLinks(ctx, q, &r, attempted, seen, maxSteps)
+	if q.Focused {
+		pending := map[string]bool{}
+		for _, p := range focusedProfiles(r.Profiles, q) {
+			for _, link := range researchLinks(p) {
+				key := discoveryURLKey(link.URL)
+				if attempted[key] || pending[key] {
+					continue
+				}
+				pending[key] = true
+				r.Research = append(r.Research, domain.ResearchStep{Action: "pending_page", FromURL: p.URL, URL: link.URL, Reason: "collection budget, candidate limit, or deadline reached; rerun Deep Search to continue", Status: "NOT_CHECKED"})
+			}
+		}
+	}
 	if len(r.Profiles) > 0 {
 		r.Status = "SUCCESS"
 	} else {

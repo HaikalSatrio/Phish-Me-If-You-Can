@@ -1,0 +1,174 @@
+package webui
+
+import (
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/profile"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/search"
+)
+
+func collectionInput(c domain.Case, requested []string) (search.Input, []string, error) {
+	in := search.Input{Provider: "web", DiscoverAccounts: true, Focused: true}
+	ids, hosts := []string{}, map[string]bool{}
+	known, names, urls, organizations := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, seed := range c.Candidates {
+		if seed.Decision != "CONFIRM" {
+			continue
+		}
+		part, err := deeperInput(c, seed)
+		if err != nil {
+			return in, nil, err
+		}
+		ids = append(ids, seed.ID)
+		known[seed.ID] = true
+		if !urls[part.URL] {
+			urls[part.URL] = true
+			in.URLs = append(in.URLs, part.URL)
+			u, _ := url.Parse(part.URL)
+			hosts[u.Hostname()] = true
+		}
+		if part.Name != "" && !names[strings.ToLower(part.Name)] {
+			names[strings.ToLower(part.Name)] = true
+			in.Names = append(in.Names, part.Name)
+			if len(strings.Fields(part.Name)) > len(strings.Fields(in.Name)) {
+				in.Name = part.Name
+			}
+		}
+		in.Accounts = append(in.Accounts, part.Accounts...)
+		if in.Company == "" {
+			in.Company = part.Company
+		}
+		if in.Location == "" {
+			in.Location = part.Location
+		}
+		for _, org := range append(part.Organizations, part.Company) {
+			if org != "" && !organizations[strings.ToLower(org)] && len(in.Organizations) < 4 {
+				organizations[strings.ToLower(org)] = true
+				in.Organizations = append(in.Organizations, org)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return in, ids, fmt.Errorf("Save at least one candidate first.")
+	}
+	emails := map[string]bool{}
+	for _, e := range c.Evidence {
+		if !known[e.CandidateID] || e.Status != "OBSERVED" || e.SupersededBy != "" || len(e.Sources) == 0 {
+			continue
+		}
+		switch e.Type {
+		case "name", "profile_display_name":
+			if profile.DisplayName(e.Value) && !names[strings.ToLower(e.Value)] {
+				names[strings.ToLower(e.Value)] = true
+				in.Names = append(in.Names, e.Value)
+			}
+		case "email", "page_email":
+			if email, err := domain.NormalizeEmailClue(e.Value); err == nil && email != "" && !emails[email] {
+				emails[email] = true
+				in.Emails = append(in.Emails, email)
+			}
+		case "page_account":
+			if platform, username, ok := collector.AccountRoute(e.Value); ok {
+				in.Accounts = append(in.Accounts, domain.AccountClue{Platform: platform, Username: username})
+				if !urls[e.Value] && len(in.URLs) < 80 {
+					urls[e.Value] = true
+					in.URLs = append(in.URLs, e.Value)
+				}
+			}
+		case "organization", "organization_label", "workplace":
+			if value, err := normalizeContextClue(e.Value); err == nil && value != "" && !organizations[strings.ToLower(value)] && len(in.Organizations) < 4 {
+				organizations[strings.ToLower(value)] = true
+				in.Organizations = append(in.Organizations, value)
+			}
+		}
+	}
+	for _, id := range requested {
+		if !known[id] {
+			return in, ids, fmt.Errorf("Deep Search can only use saved candidates in this collection.")
+		}
+	}
+	if c.Search != nil {
+		latest := map[string]string{}
+		for _, step := range c.Search.Research {
+			if step.URL != "" {
+				latest[step.URL] = step.Action
+			}
+		}
+		for _, step := range c.Search.Research {
+			if step.Action != "pending_page" || latest[step.URL] != "pending_page" || urls[step.URL] || len(in.URLs) >= 80 {
+				continue
+			}
+			u, err := url.Parse(step.URL)
+			if err == nil && hosts[u.Hostname()] {
+				urls[step.URL] = true
+				in.URLs = append(in.URLs, step.URL)
+			}
+		}
+	}
+	in.URL = in.URLs[0]
+	accounts, seenAccounts := []domain.AccountClue{}, map[string]bool{}
+	for _, account := range in.Accounts {
+		normalized, err := collector.NormalizeAccounts([]domain.AccountClue{account})
+		if err != nil {
+			return in, ids, err
+		}
+		key := normalized[0].Platform + ":" + strings.ToLower(normalized[0].Username)
+		if !seenAccounts[key] && len(accounts) < 8 {
+			accounts = append(accounts, normalized[0])
+			seenAccounts[key] = true
+		}
+	}
+	in.Accounts = accounts
+	return in, ids, nil
+}
+
+func (s *Server) deepenCollection(w http.ResponseWriter, input deepenRequest, c domain.Case, parent string) {
+	if len(input.OtherInformation) > 2000 || strings.ContainsRune(input.OtherInformation, '\x00') {
+		problem(w, 422, "Other information must fit within 2000 bytes.")
+		return
+	}
+	in, ids, err := collectionInput(c, input.CandidateIDs)
+	if err != nil {
+		problem(w, 422, err.Error())
+		return
+	}
+	for _, clue := range []struct {
+		value  *string
+		target *string
+	}{{input.Name, &in.Name}, {input.Company, &in.Company}, {input.Location, &in.Location}} {
+		if clue.value != nil {
+			*clue.target, err = normalizeContextClue(*clue.value)
+			if err != nil {
+				problem(w, 422, err.Error())
+				return
+			}
+		}
+	}
+	if input.Unit != nil && strings.TrimSpace(*input.Unit) != "" {
+		unit, err := normalizeContextClue(*input.Unit)
+		if err != nil {
+			problem(w, 422, err.Error())
+			return
+		}
+		in.Organizations, err = domain.NormalizeOrganizations(append(in.Organizations, unit))
+		if err != nil {
+			problem(w, 422, err.Error())
+			return
+		}
+	}
+	if input.Site != nil {
+		in.Site = strings.ToLower(strings.TrimSpace(*input.Site))
+		if in.Site != "" && !collector.ValidSite(in.Site) {
+			problem(w, 422, "Use a domain without a scheme or path.")
+			return
+		}
+	}
+	audit := Audit{Action: "deepen", Parent: parent, Seeds: ids, Note: strings.TrimSpace(input.OtherInformation), Scope: fmt.Sprintf("Public relevant pages linked from %d saved candidates; respect robots, access controls, request limits and deadline", len(ids)), Authorization: input.Authorization, At: time.Now().UTC().Format(time.RFC3339)}
+	s.launch(w, in, audit, &c)
+}
