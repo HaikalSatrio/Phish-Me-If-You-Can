@@ -176,7 +176,9 @@ field. Plain models ignore it.
 
 `scripts/start-local-ui.ps1` never forwarded `-model` to `serve`, so restarting
 the UI silently disabled the narrator. It now accepts and forwards `-Model`,
-`-OllamaUrl` and `-NarrateTimeout`, defaulting to `qwen2.5:7b`.
+`-OllamaUrl` and `-NarrateTimeout`, and defaults to **`qwen3:8b`** — the model
+measured to clear every gate. Leaving `qwen2.5:7b` as the default meant a plain
+`start-local-ui.ps1` quietly produced worse narratives with no error.
 
 Timeout semantics changed with these findings. The flag bounds **one model
 call**, not the whole report: the report makes a ranking call and one or two
