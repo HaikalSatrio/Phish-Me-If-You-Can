@@ -87,6 +87,75 @@ func TestDeeperCluesNeverTreatPostsOrOldHandlesAsSelectedAccount(t *testing.T) {
 	}
 }
 
+func TestDeeperCluesPreferTheStatedFullNameOverTheTruncatedHeadline(t *testing.T) {
+	seed := domain.Candidate{
+		ID:          "linkedin",
+		DisplayName: "Noya Dzakwan R.",
+		Label:       "Noya Dzakwan R. - Undergradute Information Systems Student ...",
+		ProfileURL:  "https://id.linkedin.com/in/noya-dzakwan-r-236052328",
+		Decision:    "CONFIRM",
+	}
+	c := domain.Case{Target: domain.Target{Name: "noya"}, Search: &domain.SearchSession{Name: "noya"}, Candidates: []domain.Candidate{seed}}
+	c.Evidence = []domain.Evidence{
+		{ID: "headline", CandidateID: seed.ID, Type: "search_title", Status: "OBSERVED",
+			Value:   "Noya Dzakwan R. - Undergradute Information Systems Student ...",
+			Sources: []domain.Source{{URL: seed.ProfileURL, Collector: "fixture"}}},
+		{ID: "intro", CandidateID: seed.ID, Type: "search_snippet", Status: "OBSERVED",
+			Value:   "Perkenalkan, Noya Dzakwan Rahman dari Prodi Sistem Informasi Fakultas Matematika dan Ilmu Pengetahuan Alam Universitas Negeri Semarang.",
+			Sources: []domain.Source{{URL: seed.ProfileURL, Collector: "fixture"}}},
+	}
+	in, err := deeperInput(c, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Name != "Noya Dzakwan Rahman" {
+		t.Fatalf("the truncated headline name was kept: %q", in.Name)
+	}
+	shown := deeperClues(c)[seed.ID]
+	if shown.Name != "Noya Dzakwan Rahman" {
+		t.Fatalf("dialog does not offer the stated name: %+v", shown)
+	}
+}
+
+func TestDeeperCluesDoNotTurnAPostHeadlineIntoAName(t *testing.T) {
+	seed := domain.Candidate{
+		ID:         "post",
+		Label:      "Perkenalkan saya Noya Dzakwan Rahman. Mahasiswa ... - LinkedIn",
+		ProfileURL: "https://www.linkedin.com/posts/noya-dzakwan-r-236052328_perkenalkan-saya-noya-dzakwan-rahman-mahasiswa-activity-7362462040315027457-J7Zi",
+		Decision:   "CONFIRM",
+	}
+	c := domain.Case{Target: domain.Target{Name: "noya"}, Search: &domain.SearchSession{Name: "noya"}, Candidates: []domain.Candidate{seed}}
+	c.Evidence = []domain.Evidence{
+		{ID: "title", CandidateID: seed.ID, Type: "page_title", Status: "OBSERVED",
+			Value:   "Perkenalkan saya Noya Dzakwan Rahman. Mahasiswa baru Program Studi Sistem Informasi. Terimakasih | Noya Dzakwan R.",
+			Sources: []domain.Source{{URL: seed.ProfileURL, Collector: "fixture"}}},
+		{ID: "text", CandidateID: seed.ID, Type: "page_text", Status: "OBSERVED",
+			Value:   "Noya Dzakwan R.'s Post\nNoya Dzakwan R.\nPerkenalkan saya Noya Dzakwan Rahman. Mahasiswa baru Program Studi Sistem Informasi.\nTo view or add a comment, sign in",
+			Sources: []domain.Source{{URL: seed.ProfileURL, Collector: "fixture"}}},
+	}
+	got := candidateName(c, seed)
+	if got != "Noya Dzakwan Rahman" {
+		t.Fatalf("post text did not yield the stated name: %q", got)
+	}
+}
+
+func TestCompletesNameOnlyGrowsTheSamePerson(t *testing.T) {
+	for _, tc := range []struct {
+		name, basis string
+		want        bool
+	}{
+		{"Noya Dzakwan Rahman", "Noya Dzakwan R.", true},
+		{"Noya Dzakwan Rahman", "noya", true},
+		{"Noya Dzakwan R.", "Noya Dzakwan Rahman", false},
+		{"Noya Dzakwan Rahman", "Mira", false},
+		{"Noya Dzakwan Rahmania", "Noya Dzakwan Rahman", false},
+	} {
+		if got := completesName(tc.name, tc.basis); got != tc.want {
+			t.Fatalf("completesName(%q, %q) = %v, want %v", tc.name, tc.basis, got, tc.want)
+		}
+	}
+}
+
 func TestDeeperCluesUseAnchoredPersonalSiteTitle(t *testing.T) {
 	c := domain.Case{Search: &domain.SearchSession{Name: "Mira"}}
 	for _, title := range []string{"Mira Anindya Putri - Security Engineer", "Mira Anindya Putri | Portfolio"} {
