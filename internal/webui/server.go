@@ -861,6 +861,9 @@ func deeperInput(c domain.Case, seed domain.Candidate) (search.Input, error) {
 	if in.Name == "" && profile.DisplayName(c.Target.Name) {
 		in.Name = c.Target.Name
 	}
+	// The role the candidate's page states lets the deeper search run both the
+	// full name alone and the full name with the company and its role.
+	in.Role = candidateRole(c, seed)
 	return in, nil
 }
 

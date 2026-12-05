@@ -81,6 +81,37 @@ func candidateName(c domain.Case, seed domain.Candidate) string {
 	return fallback
 }
 
+// candidateRole returns the position a candidate's own page states, so a
+// deeper search can pair the name with the employer and the role. The
+// extraction summary is preferred; a role claim or relation covers pages whose
+// summary only kept the employer.
+func candidateRole(c domain.Case, seed domain.Candidate) string {
+	informative := func(raw string) string {
+		value, err := normalizeContextClue(raw)
+		if err != nil || !evidence.Informative(value) {
+			return ""
+		}
+		return value
+	}
+	if value := informative(seed.Role); value != "" {
+		return value
+	}
+	for _, claim := range seed.RoleClaims {
+		if value := informative(claim.Value); value != "" {
+			return value
+		}
+	}
+	for _, relation := range c.Relations {
+		if relation.CandidateID != seed.ID || (relation.Kind != "employment" && relation.Kind != "education") {
+			continue
+		}
+		if value := informative(relation.Role); value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
 func deeperClues(c domain.Case) map[string]DeeperClues {
 	out := map[string]DeeperClues{}
 	owner := knownOwnerName(c)

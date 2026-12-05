@@ -36,6 +36,10 @@ type Query struct {
 	// Topics are details the subject's own posts revealed, such as places
 	// and events; each becomes a "name" "topic" search phrase.
 	Topics []string
+	// Role is the position the subject's page states, such as "Cyber Security
+	// Student". A focused search pairs it with the company so a name-only
+	// page and a role-scoped page are both searched.
+	Role string
 }
 
 type Profile struct {
