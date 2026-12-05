@@ -1,5 +1,22 @@
 package domain
 
+import "strings"
+
+// SelfRelation reports whether a caption person fact's relation marks it as
+// the account owner themself rather than someone close to them. A caption
+// such as "I'm Haikal Satrio Dewandaru" names the owner, so it is identity
+// material for widening the search, not a person close to them to show under
+// "People close to you".
+func SelfRelation(relation string) bool {
+	switch strings.Join(strings.Fields(strings.ToLower(relation)), " ") {
+	case "identity", "self", "himself", "herself", "themself", "themselves",
+		"the owner", "owner", "account owner", "me", "myself",
+		"dirinya", "diri sendiri", "pemilik akun", "pemilik":
+		return true
+	}
+	return false
+}
+
 // Caption fact kinds: what a detail in a post says about the account owner.
 const (
 	CaptionPlace        = "place"

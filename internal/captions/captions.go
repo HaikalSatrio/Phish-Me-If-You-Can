@@ -163,6 +163,33 @@ func Topics(facts []domain.CaptionFact, max int) []string {
 	return out
 }
 
+// OwnerName returns the fullest name the owner states for themselves in their
+// own posts: a person fact the caption model read whose relation marks it as
+// the owner ("I'm Haikal Satrio Dewandaru"). It must extend the subject rather
+// than merely repeat it, so a single first name in the search can grow into a
+// legal name for the next search. It is empty when no post states one.
+func OwnerName(facts []domain.CaptionFact, subject string) string {
+	subject = strings.ToLower(strings.Join(strings.Fields(subject), " "))
+	if subject == "" {
+		return ""
+	}
+	best := ""
+	for _, f := range facts {
+		if f.Kind != domain.CaptionPerson || f.Source != domain.CaptionFromModel || !domain.SelfRelation(f.Relation) {
+			continue
+		}
+		value := strings.TrimSpace(f.Value)
+		folded := strings.ToLower(strings.Join(strings.Fields(value), " "))
+		if folded == subject || !strings.HasPrefix(folded, subject+" ") || len(strings.Fields(value)) < 2 || len(strings.Fields(value)) > 6 {
+			continue
+		}
+		if len(strings.Fields(value)) > len(strings.Fields(best)) {
+			best = value
+		}
+	}
+	return best
+}
+
 // clip cuts a string to at most n bytes without splitting a character.
 func clip(s string, n int) string {
 	s = strings.TrimSpace(s)

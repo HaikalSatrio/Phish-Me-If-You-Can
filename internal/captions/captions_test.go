@@ -121,3 +121,30 @@ func TestWithoutAModelOnlyTagsAreRead(t *testing.T) {
 		t.Fatalf("without a model: %+v %+v", facts, run)
 	}
 }
+
+func TestOwnerNameGrowsTheSearchNameFromASelfStatedCaption(t *testing.T) {
+	f := func(kind, value, relation, source string) domain.CaptionFact {
+		return domain.CaptionFact{Kind: kind, Value: value, Relation: relation, Source: source}
+	}
+	facts := []domain.CaptionFact{
+		f(domain.CaptionPerson, "Haikal Satrio Dewandaru", "identity", domain.CaptionFromModel),
+		f(domain.CaptionPerson, "Haikal Satrio Dewandaru", "identity", domain.CaptionFromModel),
+		f(domain.CaptionPerson, "Dina Putri", "best friend", domain.CaptionFromModel),
+		f(domain.CaptionPerson, "@dina.putri", "", domain.CaptionFromTag),
+		f(domain.CaptionPerson, "Haikal", "identity", domain.CaptionFromModel),
+	}
+	if got := OwnerName(facts, "haikal"); got != "Haikal Satrio Dewandaru" {
+		t.Fatalf("owner name not promoted: %q", got)
+	}
+	// A name that merely repeats the subject adds nothing.
+	if got := OwnerName(facts, "Haikal Satrio Dewandaru"); got != "" {
+		t.Fatalf("a name equal to the subject must not be promoted: %q", got)
+	}
+	// A person close to the owner, or a tag, is never the owner's own name.
+	if got := OwnerName([]domain.CaptionFact{f(domain.CaptionPerson, "Dina Putri", "best friend", domain.CaptionFromModel)}, "haikal"); got != "" {
+		t.Fatalf("a friend must not be promoted: %q", got)
+	}
+	if got := OwnerName(nil, "haikal"); got != "" {
+		t.Fatalf("no facts means no owner name: %q", got)
+	}
+}
