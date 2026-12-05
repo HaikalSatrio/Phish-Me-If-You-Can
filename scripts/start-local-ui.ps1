@@ -3,7 +3,11 @@ param(
     [switch]$Restart,
     # The narrator is off unless a model is named, so passing this through is
     # what keeps a restarted server able to write scenario narratives.
-    [string]$Model = 'qwen2.5:7b',
+    # qwen3:8b is the measured default: 2/2 narratives, 0 ungrounded, 15-20s.
+    # qwen2.5:7b stays installed for A/B, but it is not a sound default: it
+    # writes delivered-message prose and false participation claims, so the
+    # gates reject its output and the report ships with fewer narratives.
+    [string]$Model = 'qwen3:8b',
     [string]$OllamaUrl = 'http://127.0.0.1:11434',
     [ValidateRange(1, 3600)][int]$NarrateTimeout = 200
 )
