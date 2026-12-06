@@ -1,4 +1,4 @@
-# PES 1.0 (draft): Phishing Exposure Score bergaya CVSS
+# PES 1.0 (draft): Personal Exposure Score bergaya CVSS
 
 Status: **draft, belum diimplementasikan, konstanta belum dikalibrasi.** Dokumen ini adalah panduan penilaian. Skor `experimental_v2` (0–100) yang berjalan sekarang tidak berubah dan tetap dipakai sampai PES 1.0 diimplementasikan.
 
