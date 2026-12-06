@@ -17,7 +17,7 @@ var schoolPatterns = []*regexp.Regexp{
 
 // "Lokasi: Bekasi", "Pendidikan: SMAN 8", "Hobi: futsal, catur". Keys are
 // matched in Indonesian and English; values end at the next separator.
-var labeledField = regexp.MustCompile(`(?i)\b(pendidikan|education|pengalaman|experience|lokasi|location|domisili|alamat|address|hometown|kota asal|hobi|hobby|hobbies|interests?|minat dan hobi|sekolah|school|kampus|campus|bekerja di|works? at|tempat kerja|pekerjaan|occupation|jabatan|position|ttl|tempat,? tanggal lahir|tanggal lahir|lahir|born|birthday)\s*[:：]\s*([^·|\n•;]{2,90})`)
+var labeledField = regexp.MustCompile(`(?i)\b(pendidikan|education|pengalaman|experience|lokasi|location|domisili|alamat|address|hometown|kota asal|hobi|hobby|hobbies|interests?|minat dan hobi|sekolah|school|kampus|campus|bekerja di|works? at|tempat kerja|pekerjaan|occupation|jabatan|position|ttl|tempat,? tanggal lahir|tanggal lahir|lahir|born|birthday|nim|npm|nrp)\s*[:：]\s*([^·|\n•;]{2,90})`)
 
 var labelKind = map[string]string{
 	"pendidikan": "education", "education": "education", "sekolah": "education", "school": "education", "kampus": "education", "campus": "education",
@@ -29,7 +29,10 @@ var labelKind = map[string]string{
 	"hobi": "hobby", "hobby": "hobby", "hobbies": "hobby", "interest": "hobby", "interests": "hobby", "minat dan hobi": "hobby",
 	"ttl": "birth_info", "tempat, tanggal lahir": "birth_info", "tempat tanggal lahir": "birth_info", "tanggal lahir": "birth_info",
 	"lahir": "birth_info", "born": "birth_info", "birthday": "birth_info",
+	"nim": "identifier", "npm": "identifier", "nrp": "identifier",
 }
+
+var idDigits = regexp.MustCompile(`^\s*(\d{8,16})\b`)
 
 var listSplit = regexp.MustCompile(`\s*(?:,|/|;|&|\band\b|\bdan\b)\s*`)
 
@@ -101,7 +104,9 @@ var clauseEnd = regexp.MustCompile(`\s+(?:and|dan|from|dari|to|untuk)\s|[,;.!]\s
 // A long number touching the name is usually a student, member or employee
 // number: "MIRA PUTRI 2802459600", "2802459600 - Mira Putri".
 var (
-	idAfter  = regexp.MustCompile(`^[\s,:;()\-–/]*(\d{8,16})\b`)
+	// The number may follow a table or byline separator and its own label:
+	// "Brian Chaya | NIM 2702275251", "| Aaron Hartono\n| 2902591220".
+	idAfter  = regexp.MustCompile(`^[\s,:;()\-–/|]*(?:(?i:nim|npm|nrp|nis|nisn|student\s+id|id\s+mahasiswa)\b[\s.:#\-–|]*)?(\d{8,16})\b`)
 	idBefore = regexp.MustCompile(`\b(\d{8,16})[\s,:;()\-–/]*$`)
 )
 
@@ -244,6 +249,10 @@ func (x *extractor) labeled(candidate, evidenceID, text, scope string) {
 					item = label
 				}
 				x.add(candidate, "hobby", item, q, "labeled-field", evidenceID, scope)
+			}
+		case "identifier":
+			if d := idDigits.FindStringSubmatch(value); d != nil && !phoneLike(d[1]) {
+				x.add(candidate, "identifier", d[1], q, "labeled-field", evidenceID, scope)
 			}
 		case "location":
 			if v := trimValue(value); hasLetter(v) {

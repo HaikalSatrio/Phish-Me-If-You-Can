@@ -171,6 +171,20 @@ func TestOwnProfileLabeledFields(t *testing.T) {
 	want(t, cl, "hobby", "K-pop", ScopeProfile)
 }
 
+// A student number written behind its own label or a table separator is still
+// the subject's when it sits right after the name.
+func TestLabeledAndTabulatedStudentNumbers(t *testing.T) {
+	c := caseFor("Brian Chaya", []domain.Candidate{{ID: "art"}, {ID: "tab"}, {ID: "bio"}},
+		ev("a", "art", "search_snippet", "Articles Oleh: Brian Chaya | NIM 2702275251 Dosen Kelas : Irene"),
+		ev("t", "tab", "search_snippet", "| Name\n| Nim\n| Role\n| Brian Chaya\n| 2902591220\n| Associate"),
+		ev("b", "bio", "profile_description", "Brian Chaya. NIM: 2602123456 · Jakarta"),
+	)
+	cl := Extract(c)
+	want(t, cl, "identifier", "2702275251", ScopeNearName)
+	want(t, cl, "identifier", "2902591220", ScopeNearName)
+	want(t, cl, "identifier", "2602123456", "")
+}
+
 func TestSchoolsRostersAndIdentifiers(t *testing.T) {
 	c := caseFor("Rani Wijaya Kusuma", []domain.Candidate{{ID: "doc"}, {ID: "yt"}},
 		ev("t", "doc", "search_title", "Tugas akhir kelas semester 1 kelas 9 SMP Nasional Satu (Nassa ..."),
