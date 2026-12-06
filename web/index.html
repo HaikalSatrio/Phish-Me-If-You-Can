@@ -193,48 +193,7 @@
           <a id="openReport" class="button primary" href="#">Output</a>
         </div>
         <section id="inlineReport" class="inline-report" hidden>
-          <div id="consolidatedOutput"></div>
-          <div id="factsBlock" class="brief-block" hidden>
-            <h3>Check these details</h3>
-            <p class="muted">
-              Every detail the score uses, and the ones it leaves out. Mark
-              anything that isn't yours; your answer applies on every page
-              where the detail appears.
-            </p>
-            <ul id="factAsk" class="fact-list"></ul>
-            <details id="factMore" class="fact-more">
-              <summary id="factMoreTitle"></summary>
-              <ul id="factRest" class="fact-list"></ul>
-            </details>
-            <div id="factDraftBar" class="claim-draft-bar" hidden>
-              <span id="factDraftCount"></span
-              ><button id="saveFacts" class="button primary" type="button">
-                Save answers
-              </button>
-            </div>
-          </div>
-
-          <div class="output-scenarios">
-            <button id="generateScenarios" class="button quiet" type="button">Generate Scenario</button>
-            <div id="generatedScenarios" hidden></div>
-          </div>
-
-        </section>
-        <div id="caseWorkbench">
-          <div class="metrics">
-            <div>
-              <span>Pages found</span><strong id="candidateCount">0</strong>
-            </div>
-            <div><span>Websites</span><strong id="sourceCount">0</strong></div>
-            <div>
-              <span>Confirmed as yours</span
-              ><strong id="confirmedCount">0</strong>
-            </div>
-            <div class="score-metric">
-              <span>Exposure</span><strong id="pesValue">—</strong
-              ><small id="pesNote">Confirm your pages first</small>
-            </div>
-          </div>
+          <!-- PES summary of the saved snapshot, built by report.Brief. -->
           <section
             id="briefing"
             class="briefing"
@@ -248,18 +207,28 @@
               <p id="briefNext" class="brief-next" hidden></p>
               <p id="briefConfirm" hidden></p><p id="briefPublic" hidden></p>
               <small id="briefCaveat" class="muted"></small>
+              <p class="brief-report-link">
+                <a
+                  id="fullReportLink"
+                  class="button quiet"
+                  href="#"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Open full report</a
+                >
+              </p>
             </div>
             <div id="briefFindingsBlock" class="brief-block">
               <h3>What gives you away</h3>
               <ul id="briefFindings" class="brief-findings"></ul>
             </div>
             <div id="postsBlock" class="brief-block" hidden>
-            <h3>What your Instagram posts reveal</h3>
-            <p id="postsStatus" class="muted"></p>
-            <div id="postsGroups"></div>
-            <p id="postsUnused" class="muted" hidden></p>
-          </div>
-          <div id="briefMessagesBlock" class="brief-block">
+              <h3>What your Instagram posts reveal</h3>
+              <p id="postsStatus" class="muted"></p>
+              <div id="postsGroups"></div>
+              <p id="postsUnused" class="muted" hidden></p>
+            </div>
+            <div id="briefMessagesBlock" class="brief-block">
               <h3>Scam messages someone could write about you</h3>
               <ul id="briefMessages" class="brief-messages"></ul>
             </div>
@@ -322,6 +291,48 @@
               <ol id="remediationOptions" class="remediation-list"></ol>
             </section>
           </details>
+          <div id="consolidatedOutput"></div>
+          <div id="factsBlock" class="brief-block" hidden>
+            <h3>Check these details</h3>
+            <p class="muted">
+              Every detail the score uses, and the ones it leaves out. Mark
+              anything that isn't yours; your answer applies on every page
+              where the detail appears.
+            </p>
+            <ul id="factAsk" class="fact-list"></ul>
+            <details id="factMore" class="fact-more">
+              <summary id="factMoreTitle"></summary>
+              <ul id="factRest" class="fact-list"></ul>
+            </details>
+            <div id="factDraftBar" class="claim-draft-bar" hidden>
+              <span id="factDraftCount"></span
+              ><button id="saveFacts" class="button primary" type="button">
+                Save answers
+              </button>
+            </div>
+          </div>
+
+          <div class="output-scenarios">
+            <button id="generateScenarios" class="button quiet" type="button">Generate Scenario</button>
+            <div id="generatedScenarios" hidden></div>
+          </div>
+
+        </section>
+        <div id="caseWorkbench">
+          <div class="metrics">
+            <div>
+              <span>Pages found</span><strong id="candidateCount">0</strong>
+            </div>
+            <div><span>Websites</span><strong id="sourceCount">0</strong></div>
+            <div>
+              <span>Confirmed as yours</span
+              ><strong id="confirmedCount">0</strong>
+            </div>
+            <div class="score-metric">
+              <span>Exposure</span><strong id="pesValue">—</strong
+              ><small id="pesNote">Confirm your pages first</small>
+            </div>
+          </div>
           <details id="collectionTrail" class="collection-trail" hidden>
             <summary id="collectionTrailSummary">Collection trail</summary>
             <div id="collectionTrailList"></div>

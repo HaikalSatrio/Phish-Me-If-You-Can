@@ -149,11 +149,36 @@ function changed() {
 }
 // PES needs saved confirmations and enough completed sources; the note names
 // whichever condition is missing so an empty score is never unexplained.
+// The panels themselves live in Output; the metric shows the level and why a
+// score is missing.
 function renderPES() {
   if (!state.view) return;
-  $("pesValue").textContent = "?";
-  $("pesNote").textContent = "View in Output";
-  for (const id of ["briefing", "technicalDetails", "scenarios", "remediation"]) $(id).hidden = true;
+  const r = state.view.report;
+  const percent = (v) => `${Math.round(v * 100)}%`;
+  const accepted = Object.values(r.identity_states || {}).filter(
+    (s) => s === "ACCEPTED",
+  ).length;
+  const b = state.view.briefing || {};
+  $("pesValue").textContent = b.scored ? b.level : "—";
+  $("pesValue").className = b.scored ? `level-${b.level_key}` : "";
+  let note = b.scored ? `Score ${b.score} out of 100 · experimental` : "";
+  const unread = r.excluded_coverage
+    ? r.excluded_coverage.total - r.excluded_coverage.completed
+    : 0;
+  if (b.scored && unread)
+    note = `Score ${b.score} out of 100 · ${unread} of ${r.excluded_coverage.total} pages couldn't be read, so it may be low`;
+  if (changed()) note = "Save your review to update this";
+  else if (r.pes == null && !accepted) note = "Confirm your pages first";
+  else if (r.pes == null && r.coverage < r.minimum_coverage)
+    note = `Only ${percent(r.coverage)} of searches finished (needs ${percent(r.minimum_coverage)}); search again later`;
+  else if (r.pes == null) note = "No personal details found yet";
+  $("pesNote").textContent = note;
+  // The full HTML report reads the saved snapshot, like these panels.
+  $("fullReportLink").href = `/api/cases/${encodeURIComponent(state.view.id)}/report`;
+  renderBriefing();
+  renderPESBreakdown();
+  renderScenarios();
+  renderRemediation();
 }
 // The briefing is written by the server from the saved snapshot in plain
 // words; the technical panels below it keep the score's internals.
