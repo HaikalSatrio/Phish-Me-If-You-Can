@@ -718,5 +718,4 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 .output-scenarios { padding: 22px 0; }
 #generatedScenarios { margin-top: 16px; }
 .inline-report { max-width: 960px; margin: auto; }
-.score-metric { display: none !important; }
 #nextQuestion { display: none !important; }
