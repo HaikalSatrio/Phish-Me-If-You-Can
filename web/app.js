@@ -152,7 +152,8 @@ function changed() {
 // The panels themselves live in Output; the metric shows the level and why a
 // score is missing.
 function renderPES() {
-  if (!state.view) return;
+  // The server always sends a report; a view without one has nothing to score.
+  if (!state.view || !state.view.report) return;
   const r = state.view.report;
   const percent = (v) => `${Math.round(v * 100)}%`;
   const accepted = Object.values(r.identity_states || {}).filter(
