@@ -2404,8 +2404,23 @@ $("demoButton").addEventListener("click", async () => {
     toast(e.message, true);
   }
 });
-$("homeButton").addEventListener("click", home);
-$("searchNav").addEventListener("click", home);
+async function restartSearch(event) {
+  if (event.currentTarget === $("restartSearch") && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
+  event.preventDefault();
+  if ((changed() || state.claimDraft.size || state.factDraft.size) &&
+      !window.confirm("Discard unsaved review changes and start a new search?")) return;
+  if (state.job) {
+    try {
+      await api(`/api/jobs/${encodeURIComponent(state.job.id)}/cancel`, {method:"POST", body:"{}"});
+    } catch (e) {
+      if (e.status !== 404) return toast(e.message, true);
+    }
+  }
+  window.location.assign($("restartSearch").href);
+}
+for (const id of ["restartSearch", "homeButton", "searchNav"]) {
+  $(id).addEventListener("click", restartSearch);
+}
 $("historyButton").addEventListener("click", () =>
   showHistory().catch((e) => toast(e.message, true)),
 );
@@ -2544,6 +2559,12 @@ async function init() {
       : "SearXNG not detected; fallback sources still require network access.";
     $("requestBudget").textContent = `Up to ${boot.request_budget} requests`;
     $("searchDeadline").textContent = `Up to ${boot.timeout_seconds} seconds`;
+    if (new URL(window.location.href).searchParams.has("new")) {
+      showStoryStep();
+      if (persistWorkspace()) window.history.replaceState(null, "", window.location.pathname);
+      await refreshHistoryCount();
+      return;
+    }
     const history = await refreshHistoryCount();
     const restored = await restoreWorkspace();
     if (!restored && !boot.active_job && history.cases?.length) await openCase(history.cases[0].id);

@@ -225,6 +225,34 @@ test("refresh restores selected candidates, drafts, and result filters", async (
   assert.equal(restored.element("candidateList").children.length,1);
 });
 
+test("the title starts a blank workspace even with a saved case and old job", async () => {
+  const ui = setup(new Map([["pmiyc.workspace.v1", JSON.stringify({caseId:"old", jobId:"old-job"})]]));
+  const href = "http://127.0.0.1:8787/?new";
+  ui.element("restartSearch").href = href;
+  ui.element("localState").lastChild = {};
+  ui.responses.set("/api/jobs/old-job/cancel", {status:"cancelling"});
+  ui.read(`window.location = {href:"http://127.0.0.1:8787/", pathname:"/", assign(url) { this.href = url; }};
+    window.history = {replaceState() {}};
+    state.job = {id:"old-job"};`);
+  await ui.element("restartSearch").events.click[0]({preventDefault() {}});
+  assert.equal(ui.read("window.location.href"), href);
+  assert.ok(ui.requests.includes("/api/jobs/old-job/cancel"));
+
+  const next = setup(ui.storage);
+  next.element("localState").lastChild = {};
+  next.read(`window.location = {href:${JSON.stringify(href)}, pathname:"/"};
+    window.history = {replaceState() {}};`);
+  next.responses.set("/api/bootstrap", {token:"local-token", active_job:{id:"old-job"}});
+  next.responses.set("/api/cases", {cases:[{id:"old"}]});
+  await next.read("init()");
+  const stored = JSON.parse(next.storage.get("pmiyc.workspace.v1"));
+  assert.equal(stored.caseId, null);
+  assert.equal(stored.jobId, null);
+  assert.deepEqual(stored.story, {step:0, values:["","",""]});
+  assert.equal(next.element("query").value, "");
+  assert.ok(!next.requests.includes("/api/cases/old"));
+});
+
 test("candidate plus toggles selection and batch deep search uses all saved candidates", () => {
   const ui = setup();
   ui.read(`state.view={id:"case",cards:[{candidate_id:"a",name:"Mira",url:"https://github.com/mira",decision:"PENDING"}],snapshot:{candidates:[],evidence:[],search:{}},deeper_clues:{a:{name:"Mira Example",username:"mira",platform:"github"}}};state.selected="a";state.detail="claims";state.draft.set("a","PENDING");state.original.set("a","PENDING");`);
