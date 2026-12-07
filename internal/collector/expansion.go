@@ -113,7 +113,14 @@ func searchPhrases(q Query) []string {
 			if len(phrases) >= maxSearchPhrases {
 				phrases = phrases[:maxSearchPhrases-1]
 			}
-			phrases = append(phrases, base)
+			// A one-word name is often a common given name, so a bare fallback
+			// ("Mira") returns namesakes and name-definition pages. Keep the
+			// affiliation as the fallback instead: the same context words
+			// without exact quotes, which reaches pages that miss the quoted
+			// phrase without dropping the company, site, or organization.
+			if fallback := unquotePhrase(phrases[0]); fallback != "" {
+				phrases = append(phrases, fallback)
+			}
 		}
 		if len(phrases) > limit {
 			phrases = phrases[:limit]

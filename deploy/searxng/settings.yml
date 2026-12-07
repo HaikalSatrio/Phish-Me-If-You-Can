@@ -22,6 +22,12 @@ engines:
   # spurious "upstream unavailable" entry to a healthy search.
   - name: yahoo
     disabled: false
+  # google cse is the backup general engine. It also returns real destination
+  # URLs, and the collector names it alongside yahoo so a single timed-out
+  # engine no longer drops the whole phrase. Keep both enabled: naming only
+  # one engine made every search depend on that engine answering.
+  - name: google cse
+    disabled: false
   # DuckDuckGo answers scraped queries with a certificate failure from this
   # host, which would add an unresponsive engine to every result page. Keep
   # it off until its TLS path works again.

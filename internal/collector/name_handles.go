@@ -17,7 +17,23 @@ import (
 // profile request plus up to max_posts post requests from the shared budget.
 const maxHandleChecks = 3
 
-var slugID = regexp.MustCompile(`^[a-z0-9]*[0-9][a-z0-9]*$`)
+var (
+	slugID   = regexp.MustCompile(`^[a-z0-9]*[0-9][a-z0-9]*$`)
+	slugNums = regexp.MustCompile(`^[0-9]+$`)
+)
+
+// slugNameWords reports whether every word of a slug looks like part of a
+// person's name. A trailing numeric ID is already stripped before this runs;
+// this rejects the remaining fragments that are not name words (a bare
+// initial, a run of digits) so a single-word query cannot adopt a junk slug.
+func slugNameWords(parts []string) bool {
+	for _, part := range parts {
+		if len([]rune(part)) < 2 || slugNums.MatchString(part) {
+			return false
+		}
+	}
+	return true
+}
 
 // handleWords folds a name or slug into ASCII lowercase words.
 func handleWords(s string) []string {
@@ -38,9 +54,15 @@ func handleWords(s string) []string {
 // Handles already seen on name-matching profiles (such as a LinkedIn slug
 // "first-last-1a2b3c") come before handles built from the name alone. Only
 // handles made of the subject's own name words are returned.
+//
+// A one-word name is too ambiguous to guess a handle from on its own, so the
+// name alone yields nothing. It still yields a handle when a profile this
+// search already matched carries a slug that starts with that word, because
+// the slug supplies the surname the query lacked ("haikal-satrio-49366b26b"
+// for "Haikal" -> "haikal_satrio").
 func nameHandles(name string, profiles []Profile) []string {
 	words := handleWords(name)
-	if len(words) < 2 {
+	if len(words) == 0 {
 		return nil
 	}
 	inName := map[string]bool{}
@@ -68,6 +90,15 @@ func nameHandles(name string, profiles []Profile) []string {
 		if len(parts) > 2 && slugID.MatchString(parts[len(parts)-1]) {
 			parts = parts[:len(parts)-1]
 		}
+		if len(words) == 1 {
+			// Only a slug that begins with the supplied name may extend it,
+			// and every word must look like part of a person's name: an ID
+			// fragment or a one-letter initial is not the missing surname.
+			if len(parts) >= 2 && parts[0] == words[0] && slugNameWords(parts) {
+				add(strings.Join(parts, "_"))
+			}
+			continue
+		}
 		ownWords := len(parts) >= 2
 		for _, part := range parts {
 			ownWords = ownWords && inName[part]
@@ -75,6 +106,12 @@ func nameHandles(name string, profiles []Profile) []string {
 		if ownWords {
 			add(strings.Join(parts, "_"))
 		}
+	}
+	if len(words) < 2 {
+		if len(out) == 0 {
+			return nil
+		}
+		return out
 	}
 	first, second := words[0], words[1]
 	add(first + "_" + second)

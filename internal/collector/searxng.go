@@ -99,6 +99,31 @@ func unquotePhrase(phrase string) string {
 	return strings.Join(strings.Fields(strings.ReplaceAll(phrase, `"`, " ")), " ")
 }
 
+// upstreamTimedOut reports whether a response lost all its engines to a
+// transient error (a timeout or connection failure) rather than a suspension
+// ("too many requests") that will not clear before the next request. Only a
+// transient failure is worth retrying.
+func upstreamTimedOut(data searchResponse) bool {
+	if len(data.Unresponsive) == 0 {
+		return false
+	}
+	transient := false
+	for _, raw := range data.Unresponsive {
+		var pair []string
+		if json.Unmarshal(raw, &pair) != nil || len(pair) < 2 {
+			continue
+		}
+		reason := strings.ToLower(pair[1])
+		if strings.Contains(reason, "suspend") || strings.Contains(reason, "too many") || strings.Contains(reason, "captcha") || strings.Contains(reason, "blocked") {
+			return false
+		}
+		if strings.Contains(reason, "timeout") || strings.Contains(reason, "timed out") || strings.Contains(reason, "connection") || strings.Contains(reason, "temporar") || strings.Contains(reason, "unavailable") {
+			transient = true
+		}
+	}
+	return transient
+}
+
 // The trusted service URL comes from operator configuration, never a search result.
 func NewSearXNG(raw string, timeout time.Duration) (*SearXNG, error) {
 	return NewSearXNGWithOptions(raw, timeout, SearXNGOptions{})
@@ -261,6 +286,7 @@ func (s *SearXNG) Collect(ctx context.Context, q Query) Result {
 	cloaked := 0
 	upstreamUnavailable := false
 	fallbackTried := map[string]bool{}
+	retryPhrases := []string{}
 	fetchOne := func(phrase string, page int) (searchResponse, bool) {
 		data, statusCode, sent, err := s.fetch(ctx, phrase, page, suffix)
 		if !sent {
@@ -315,6 +341,14 @@ phraseLoop:
 			added, droppedHostless, droppedOther := s.addResults(&r, q, data, seen, phraseStart, phraseCap)
 			cloaked += droppedHostless
 			if added == 0 && len(data.Results) == 0 && len(data.Unresponsive) > 0 {
+				// A phrase whose only engine timed out is worth one more try,
+				// but only after every other phrase has had its turn: retrying
+				// here would spend the budget the company or site phrase needs.
+				// A suspension ("too many requests") is not retried because it
+				// will not clear before the next request.
+				if upstreamTimedOut(data) {
+					retryPhrases = append(retryPhrases, phrase)
+				}
 				upstreamUnavailable = true
 				// SearXNG manages per-engine suspension. Do not block the healthy
 				// local service because one upstream failed for this query.
@@ -354,6 +388,35 @@ phraseLoop:
 			detail += ". No matches do not establish account absence."
 			r.Events = append(r.Events, Event{op, "SUCCESS", detail})
 		}
+	}
+	// A timeout is transient: SearXNG suspends an engine per query, not for
+	// the whole session, so the same phrase often answers on the next request.
+	// Retry each timed-out phrase once, now that every phrase has had its
+	// turn, while budget and time remain. Another phrase already finding the
+	// subject makes the retry unnecessary.
+	for _, phrase := range retryPhrases {
+		if ctx.Err() != nil || r.Requests >= q.Budget || len(r.Profiles) > 0 {
+			break
+		}
+		phraseStart := len(r.Profiles)
+		data, ok := fetchOne(phrase, 1)
+		if !ok {
+			return r
+		}
+		added, droppedHostless, droppedOther := s.addResults(&r, q, data, seen, phraseStart, phraseCap)
+		cloaked += droppedHostless
+		if added == 0 && len(data.Results) == 0 && len(data.Unresponsive) > 0 {
+			continue
+		}
+		parsedAny = true
+		detail := fmt.Sprintf("%d relevant links", added)
+		if droppedHostless > 0 {
+			detail += fmt.Sprintf("; %d discarded without a host (engine URL cloaking)", droppedHostless)
+		}
+		if droppedOther > 0 {
+			detail += fmt.Sprintf("; %d outside the query or platform", droppedOther)
+		}
+		r.Events = append(r.Events, Event{op, "SUCCESS", "Retried a phrase after a transient upstream timeout: " + detail})
 	}
 	// A quoted exact phrase can return an empty page while the words themselves
 	// are indexed. Retry the primary phrase unquoted before declaring the

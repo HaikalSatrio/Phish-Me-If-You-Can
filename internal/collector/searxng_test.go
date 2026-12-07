@@ -227,6 +227,52 @@ func TestSearXNGHintPhraseRunsAfterUpstreamFailure(t *testing.T) {
 	}
 }
 
+func TestSearXNGRetriesPhraseAfterUpstreamTimeout(t *testing.T) {
+	var queries []string
+	calls := 0
+	target := "https://id.linkedin.com/in/sari-putri-1a2b3c"
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		queries = append(queries, req.URL.Query().Get("q"))
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		// The first attempt for the only phrase loses its engine to a timeout;
+		// the deferred retry of the same phrase reaches it.
+		if calls == 1 {
+			w.Write([]byte(`{"results":[],"unresponsive_engines":[["yahoo","timeout"]]}`))
+			return
+		}
+		fmt.Fprintf(w, `{"results":[{"url":%q,"title":"Sari Putri - Orbit Labs","content":"Engineer at Orbit Labs"}],"unresponsive_engines":[]}`, target)
+	}))
+	defer s.Close()
+	c, err := NewSearXNG(s.URL, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := c.Collect(context.Background(), Query{Name: "Sari", Budget: 2, Limit: 4})
+	if r.Status != "SUCCESS" || len(r.Profiles) != 1 || r.Profiles[0].URL != target {
+		t.Fatalf("timed-out phrase was not retried: %+v queries=%q", r, queries)
+	}
+	if len(queries) != 2 || queries[0] != queries[1] {
+		t.Fatalf("the same phrase was not retried exactly once: %q", queries)
+	}
+	// The retry is bounded: a phrase whose engine stays down is tried once more
+	// and then left alone.
+	queries = nil
+	calls = 0
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		queries = append(queries, req.URL.Query().Get("q"))
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"results":[],"unresponsive_engines":[["yahoo","timeout"]]}`))
+	}))
+	defer down.Close()
+	c, _ = NewSearXNG(down.URL, time.Second)
+	r = c.Collect(context.Background(), Query{Name: "Sari", Budget: 3, Limit: 4})
+	if r.Status != "FAILED" || calls != 2 {
+		t.Fatalf("upstream retry not bounded to one per phrase: status=%s calls=%d queries=%q", r.Status, calls, queries)
+	}
+}
+
 func TestSearXNGCloakedLinksFailVisibly(t *testing.T) {
 	for _, body := range []string{
 		`{"results":[{"url":"http:///go/v1/encrypted","title":"Mira Example"},{"url":"http:///go/v1/other","title":"Mira Example"}],"unresponsive_engines":[]}`,

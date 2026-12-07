@@ -24,6 +24,13 @@ func TestNameHandles(t *testing.T) {
 		{"José Álvarez", nil, []string{"jose_alvarez", "josealvarez", "jose.alvarez"}},
 		{"Nguyen Van An", nil, []string{"nguyen_van", "nguyenvan", "nguyen.van"}},
 		{"Mira", nil, nil},
+		// A one-word name is too ambiguous on its own, but a profile slug the
+		// search already matched supplies the missing surname.
+		{"Haikal", []Profile{linked}, []string{"haikal_satrio"}},
+		// A slug that does not begin with the supplied word is not adopted,
+		// even when the page mentions the name.
+		{"Haikal", []Profile{{URL: "https://id.linkedin.com/in/satrio-haikal-49366b26b", Facts: []Fact{{Type: "search_title", Value: "Haikal Satrio"}}}}, nil},
+		{"Haikal", []Profile{other}, nil},
 	} {
 		if got := nameHandles(tc.name, tc.profiles); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
