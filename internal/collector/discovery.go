@@ -197,6 +197,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 		// accounts found along the way keep the short sample.
 		if !anchor.Derived {
 			anchor.InstagramPosts, anchor.InstagramAfter = q.InstagramPosts, q.InstagramAfter
+			anchor.SocialPosts = q.SocialPosts
 		}
 		part := d.collectAnchor(ctx, anchor, q.Budget-r.Requests)
 		if q.Focused {
@@ -320,7 +321,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 		r.Requests += page.Requests
 		r.Access = append(r.Access, page.Access...)
 		for _, event := range page.Events {
-			if strings.HasPrefix(event.Operation, "instagram:") {
+			if strings.HasPrefix(event.Operation, "instagram:") || strings.HasPrefix(event.Operation, "social:") {
 				r.Events = append(r.Events, event)
 			}
 		}

@@ -18,6 +18,36 @@ func post(n int, caption, location string, tagged ...string) Post {
 	return Post{EvidenceID: fmt.Sprintf("ig-%d", n), CandidateID: "mira-ig", URL: fmt.Sprintf("https://www.instagram.com/p/P%d/", n), PublishedAt: fmt.Sprintf("2026-11-%02dT10:00:00Z", 28-n), Caption: caption, Location: location, Tagged: tagged}
 }
 
+// A post from another platform's collector is the same shape, so Posts reads it
+// alongside Instagram posts and newest-first ordering is cross-platform.
+func TestPostsReadsEverySocialPlatform(t *testing.T) {
+	bluesky := `{"url":"https://bsky.app/profile/mira.bsky.social/post/3k2one","published_at":"2026-11-25T09:00:00Z","caption":"Kopi pagi di Senayan","location":"","tagged_users":["dina.bsky.social"]}`
+	reddit := `{"url":"https://www.reddit.com/r/cscareerquestions/comments/abc/first/","published_at":"2026-11-20T16:00:00Z","caption":"First day at the new job","location":"r/cscareerquestions"}`
+	c := domain.Case{Evidence: []domain.Evidence{
+		{ID: "b1", CandidateID: "mira", Type: "bluesky_post", Status: "OBSERVED", Value: bluesky},
+		{ID: "r1", CandidateID: "mira", Type: "reddit_post", Status: "OBSERVED", Value: reddit},
+		{ID: "i1", CandidateID: "mira", Type: "instagram_post", Status: "OBSERVED", Value: `{"url":"https://www.instagram.com/p/P1/","published_at":"2026-11-28T10:00:00Z","caption":"Hari ini di Pantai Kuta"}`},
+		{ID: "b2", CandidateID: "mira", Type: "bluesky_post", Status: "OBSERVED", Value: bluesky}, // same post twice
+	}}
+	got := Posts(c, "mira")
+	if len(got) != 3 {
+		t.Fatalf("posts = %d, want 3 unique posts", len(got))
+	}
+	if got[0].EvidenceType != "instagram_post" || got[1].EvidenceType != "bluesky_post" || got[2].EvidenceType != "reddit_post" {
+		t.Fatalf("posts are not newest first: %+v", got)
+	}
+	if got[1].Caption != "Kopi pagi di Senayan" || !reflect.DeepEqual(got[1].Tagged, []string{"dina.bsky.social"}) {
+		t.Fatalf("bluesky post fields: %+v", got[1])
+	}
+	if got[2].Location != "r/cscareerquestions" {
+		t.Fatalf("reddit post location: %+v", got[2])
+	}
+	// A candidate's posts never leak into another candidate's read.
+	if other := Posts(c, "budi"); len(other) != 0 {
+		t.Fatalf("posts leaked across candidates: %+v", other)
+	}
+}
+
 func TestPlacesAndCloseAccountsComeFromTags(t *testing.T) {
 	posts := []Post{post(1, "", "Pantai Kuta, Bali", "dina.putri", "budi_x"), post(2, "", "", "dina.putri")}
 	got := map[string]domain.CaptionFact{}

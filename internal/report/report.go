@@ -75,15 +75,17 @@ var categories = map[string]string{
 	"event_label": "Event", "public_event": "Event", "hashtag": "Hashtag",
 	"mention": "Account mention", "post": "Post", "hobby": "Hobby / interest",
 	"workplace": "Workplace", "professional_relationship": "Professional relationship",
-	"messaging_account": "Messaging account", "community": "Online community",
+	"personal_relationship": "Personal relationship",
+	"messaging_account":     "Messaging account", "community": "Online community",
 	"identifier": "ID number", "birth_info": "Birth details",
 	"channel": "A way to reach you",
 }
 
 var scenarioNames = map[string][2]string{
-	"work_related_request": {"Work-related request", "A message that poses as a colleague, client or employer."},
-	"community_event":      {"Community event invite", "An invitation tied to a hobby, community or event."},
-	"campus_request":       {"Campus request", "A message that poses as the campus, a lecturer or classmates."},
+	"work_related_request":   {"Work-related request", "A message that poses as a colleague, client or employer."},
+	"personal_trust_request": {"Message from someone close", "A message that poses as a close friend or family member."},
+	"community_event":        {"Community event invite", "An invitation tied to a hobby, community or event."},
+	"campus_request":         {"Campus request", "A message that poses as the campus, a lecturer or classmates."},
 }
 
 var dimensionNames = map[string][2]string{

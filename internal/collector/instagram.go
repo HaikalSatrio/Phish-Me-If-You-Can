@@ -174,17 +174,32 @@ func (i *Instagram) Collect(ctx context.Context, q Query) Result {
 type publicPage struct {
 	page      Collector
 	instagram Collector
+	social    Collector
 }
 
 func NewPublicPage(timeout time.Duration, options *InstagramOptions) Collector {
-	return &publicPage{page: NewPage(timeout), instagram: NewInstagram(timeout, options)}
+	return &publicPage{page: NewPage(timeout), instagram: NewInstagram(timeout, options), social: NewSocial(timeout)}
 }
 func (p *publicPage) Collect(ctx context.Context, q Query) Result {
-	platform, _, ok := profile.Account(q.URL)
+	platform, _, ok := AccountRoute(q.URL)
 	if ok && platform == "instagram" {
 		return p.instagram.Collect(ctx, q)
 	}
+	if ok && socialPlatform(platform) {
+		return p.social.Collect(ctx, q)
+	}
 	return p.page.Collect(ctx, q)
+}
+
+// socialPlatform reports whether a platform's posts are collected by the Social
+// collector. Instagram has its own reader; these are read through public APIs
+// when one exists, or reported BLOCKED when the platform requires a login.
+func socialPlatform(platform string) bool {
+	switch platform {
+	case "bluesky", "reddit", "devto", "threads", "x", "facebook":
+		return true
+	}
+	return false
 }
 func (d *Discovery) SetInstagramOptions(timeout time.Duration, options *InstagramOptions) {
 	d.page = NewPublicPage(timeout, options)
@@ -192,8 +207,10 @@ func (d *Discovery) SetInstagramOptions(timeout time.Duration, options *Instagra
 
 // HTML usually needs one fetch. An Instagram profile additionally needs an
 // anonymous bootstrap and one metadata request per post, within the same budget.
+// A social profile on a public API needs one request, or none when the platform
+// requires a login and is reported BLOCKED.
 func (d *Discovery) inspectionBudget(raw string, remaining, htmlLimit int) int {
-	platform, _, ok := profile.Account(raw)
+	platform, _, ok := AccountRoute(raw)
 	if ok && platform == "instagram" {
 		posts := 3
 		if page, ok := d.page.(*publicPage); ok {
@@ -202,6 +219,9 @@ func (d *Discovery) inspectionBudget(raw string, remaining, htmlLimit int) int {
 			}
 		}
 		return min(remaining, posts+2)
+	}
+	if ok && socialPlatform(platform) {
+		return min(remaining, 1)
 	}
 	return min(remaining, htmlLimit)
 }

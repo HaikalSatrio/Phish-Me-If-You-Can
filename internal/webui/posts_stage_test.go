@@ -119,7 +119,7 @@ func TestDeepSearchReadsPostsAndSearchesWhatTheyReveal(t *testing.T) {
 	if first.InstagramPosts != collector.DefaultDeepPosts || first.InstagramAfter == nil {
 		t.Fatalf("the confirmed profile did not get a long read: %+v", first)
 	}
-	if follow.InstagramPosts != 0 || len(follow.URLs) != 0 || follow.Name != "Mira Example Putri" || !sameSet(follow.Names, "Mira Example") || !sameSet(follow.Topics, "TECHCOMFEST 2026", "Universitas Contoh") {
+	if follow.InstagramPosts != 0 || len(follow.URLs) != 0 || follow.Name != "Mira Example Putri" || !sameSet(follow.Names, "Mira Example") || !sameSet(follow.Topics, "TECHCOMFEST 2026", "Universitas Contoh", "Dina") {
 		t.Fatalf("follow-up search: name %q names %v topics %v urls %v posts %d", follow.Name, follow.Names, follow.Topics, follow.URLs, follow.InstagramPosts)
 	}
 
@@ -130,8 +130,10 @@ func TestDeepSearchReadsPostsAndSearchesWhatTheyReveal(t *testing.T) {
 	if result.Target.Name != "Mira Example Putri" {
 		t.Fatalf("the fuller name the posts state was not adopted: %q", result.Target.Name)
 	}
-	if !strings.Contains(job.Stage, "Mira Example Putri") {
-		t.Fatalf("the stage does not name the fuller name: %q", job.Stage)
+	// The last stage of the job is curating what the collected pages reveal;
+	// the follow-up search itself already used the fuller name, asserted above.
+	if !strings.Contains(job.Stage, "curating") {
+		t.Fatalf("the final stage is not curation: %q", job.Stage)
 	}
 	kinds := map[string]string{}
 	for _, f := range result.CaptionFacts {
@@ -142,7 +144,7 @@ func TestDeepSearchReadsPostsAndSearchesWhatTheyReveal(t *testing.T) {
 			t.Errorf("caption fact %s from %q, have %v", want, source, kinds)
 		}
 	}
-	if len(result.CaptionReads) != 1 || result.CaptionReads[0].Read != 2 || result.CaptionReads[0].Status != "SUCCESS" {
+	if len(result.CaptionReads) != 2 || result.CaptionReads[0].Read != 2 || result.CaptionReads[0].Status != "SUCCESS" || result.CaptionReads[1].Source != "pages" {
 		t.Fatalf("caption reading: %+v", result.CaptionReads)
 	}
 

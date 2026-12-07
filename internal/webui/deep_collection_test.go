@@ -80,3 +80,25 @@ func TestCollectionSupportsMoreThanEightSavedAccountsAndResumesPendingPages(t *t
 		}
 	}
 }
+
+// Only confirmed social profiles the Social collector can read, or report
+// BLOCKED, ask for a long post read. Instagram has its own reader, and a plain
+// web page has no posts.
+func TestSocialSeedsCountsOnlyReadablePlatforms(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{
+		{ID: "bsky", Decision: "CONFIRM", ProfileURL: "https://bsky.app/profile/mira.bsky.social"},
+		{ID: "ig", Decision: "CONFIRM", ProfileURL: "https://www.instagram.com/mira/"},
+		{ID: "web", Decision: "CONFIRM", ProfileURL: "https://portfolio.example/"},
+		{ID: "reddit", Decision: "PENDING", ProfileURL: "https://www.reddit.com/user/mira"},
+		{ID: "x", Decision: "CONFIRM", ProfileURL: "https://x.com/mira"},
+	}}
+	if got := socialSeeds(c, []string{"bsky", "ig", "web", "reddit", "x"}); got != 2 {
+		t.Fatalf("social seeds = %d, want 2 (bluesky and x)", got)
+	}
+	if got := socialSeeds(c, []string{"ig"}); got != 0 {
+		t.Fatalf("instagram must use its own reader, got %d", got)
+	}
+	if got := socialSeeds(c, nil); got != 0 {
+		t.Fatalf("no seeds means no social read, got %d", got)
+	}
+}

@@ -29,6 +29,23 @@ type Post struct {
 	Caption     string
 	Location    string
 	Tagged      []string
+	// EvidenceType is the evidence type the post was read from, such as
+	// "instagram_post". It is "instagram_post" for posts read from Instagram
+	// and the platform's post type for posts read from other social platforms.
+	EvidenceType string
+}
+
+// postTypes are the evidence types that hold one social post as JSON with a
+// url, published_at, caption, location and tagged_users. Instagram posts are
+// the original shape; the other platforms' collectors write the same fields.
+var postTypes = map[string]bool{
+	"instagram_post": true,
+	"bluesky_post":   true,
+	"reddit_post":    true,
+	"devto_post":     true,
+	"threads_post":   true,
+	"x_post":         true,
+	"facebook_post":  true,
 }
 
 // Posts returns a candidate's collected posts, newest first, each once even
@@ -37,7 +54,7 @@ func Posts(c domain.Case, candidateID string) []Post {
 	byURL := map[string]int{}
 	var out []Post
 	for _, e := range c.Evidence {
-		if e.CandidateID != candidateID || e.Type != "instagram_post" || e.Status != "OBSERVED" || e.SupersededBy != "" {
+		if e.CandidateID != candidateID || !postTypes[e.Type] || e.Status != "OBSERVED" || e.SupersededBy != "" {
 			continue
 		}
 		var raw struct {
@@ -50,7 +67,7 @@ func Posts(c domain.Case, candidateID string) []Post {
 		if json.Unmarshal([]byte(e.Value), &raw) != nil || raw.URL == "" {
 			continue
 		}
-		p := Post{EvidenceID: e.ID, CandidateID: candidateID, URL: raw.URL, PublishedAt: raw.PublishedAt, Location: raw.Location, Tagged: raw.Tagged}
+		p := Post{EvidenceID: e.ID, CandidateID: candidateID, URL: raw.URL, PublishedAt: raw.PublishedAt, Location: raw.Location, Tagged: raw.Tagged, EvidenceType: e.Type}
 		if raw.Caption != nil {
 			p.Caption = *raw.Caption
 		}
@@ -94,15 +111,20 @@ func FromTags(posts []Post) []domain.CaptionFact {
 }
 
 func fact(p Post, kind, value, relation, quote string, useful bool, use, source string) domain.CaptionFact {
-	f := domain.CaptionFact{CandidateID: p.CandidateID, EvidenceID: p.EvidenceID, PostURL: p.URL, PublishedAt: p.PublishedAt, Kind: kind, Value: clip(value, 200), Relation: clip(relation, 120), Quote: clip(quote, 500), Useful: useful, Use: clip(use, 300), Source: source}
+	f := domain.CaptionFact{CandidateID: p.CandidateID, EvidenceID: p.EvidenceID, EvidenceType: p.EvidenceType, PostURL: p.URL, PublishedAt: p.PublishedAt, Kind: kind, Value: clip(value, 200), Relation: clip(relation, 120), Quote: clip(quote, 500), Useful: useful, Use: clip(use, 300), Source: source}
 	f.ID = factID(f)
 	return f
 }
 
-// factID is stable for the same detail of the same post, so a later read of
-// the post does not add it twice.
+// factID is stable for the same detail of the same source, so a later read of
+// the post or page does not add it twice. An empty type is an Instagram post,
+// which is how older facts were recorded.
 func factID(f domain.CaptionFact) string {
-	sum := sha256.Sum256([]byte(f.CandidateID + "\x00" + f.PostURL + "\x00" + f.Kind + "\x00" + clues.Fold(f.Value)))
+	typ := f.EvidenceType
+	if typ == "" {
+		typ = "instagram_post"
+	}
+	sum := sha256.Sum256([]byte(f.CandidateID + "\x00" + f.PostURL + "\x00" + typ + "\x00" + f.Kind + "\x00" + clues.Fold(f.Value)))
 	return fmt.Sprintf("cap-%x", sum[:8])
 }
 
@@ -124,15 +146,24 @@ func Merge(existing, add []domain.CaptionFact) []domain.CaptionFact {
 }
 
 // topicKinds are the kinds worth searching the web for next to the name:
-// they name a place, an event or a group that pages about the person may
-// mention. People are left out, so the search stays on the subject.
+// they name a place, an event, a group or a plan that pages about the person
+// may mention. A person becomes a topic only with an explicit relation, so a
+// tagged stranger in a group photo does not drag the search away from the
+// subject; a boss or a close friend does, because pages that mention both are
+// the strongest material for a pretext.
 var topicKinds = map[string]bool{
 	domain.CaptionPlace: true, domain.CaptionEvent: true, domain.CaptionOrganization: true,
-	domain.CaptionSchool: true, domain.CaptionWorkplace: true,
+	domain.CaptionSchool: true, domain.CaptionWorkplace: true, domain.CaptionPlan: true,
+}
+
+// topicPerson reports whether a person fact names someone close enough to be
+// worth searching next to the subject.
+func topicPerson(f domain.CaptionFact) bool {
+	return f.Useful && f.Relation != "" && !domain.SelfRelation(f.Relation) && strings.TrimSpace(f.Value) != ""
 }
 
 // Topics returns up to max useful details to search for next to the name,
-// the ones seen in the most posts first.
+// the ones seen in the most sources first.
 func Topics(facts []domain.CaptionFact, max int) []string {
 	type topic struct {
 		value string
@@ -141,7 +172,14 @@ func Topics(facts []domain.CaptionFact, max int) []string {
 	byValue := map[string]*topic{}
 	var order []string
 	for _, f := range facts {
-		if !f.Useful || !topicKinds[f.Kind] || utf8.RuneCountInString(f.Value) < 3 || utf8.RuneCountInString(f.Value) > 100 {
+		if !f.Useful || utf8.RuneCountInString(f.Value) < 3 || utf8.RuneCountInString(f.Value) > 100 {
+			continue
+		}
+		if f.Kind == domain.CaptionPerson {
+			if !topicPerson(f) {
+				continue
+			}
+		} else if !topicKinds[f.Kind] {
 			continue
 		}
 		key := clues.Fold(f.Value)

@@ -45,6 +45,11 @@ type Options struct {
 	// Narrator, when enabled, adds local-model scenario narratives to the
 	// HTML report. It is off unless a model is configured.
 	Narrator scenario.Config
+	// Curator, when enabled, is the model that reads collected pages and posts
+	// for scenario material during a Deep Search. It is usually a smaller,
+	// faster model than the narrator, which writes. When it is off, the
+	// narrator's model does the curation too.
+	Curator scenario.Config
 }
 
 type Server struct {
@@ -144,6 +149,11 @@ func New(options Options) (*Server, error) {
 	if options.Narrator.Enabled() {
 		if err := options.Narrator.Validate(); err != nil {
 			return nil, fmt.Errorf("report narrator: %w", err)
+		}
+	}
+	if options.Curator.Enabled() {
+		if err := options.Curator.Validate(); err != nil {
+			return nil, fmt.Errorf("curation model: %w", err)
 		}
 	}
 	s.token, err = randomID(32)
@@ -798,10 +808,14 @@ func (s *Server) deepen(w http.ResponseWriter, r *http.Request) {
 	}
 	audit := Audit{Action: "deepen", Parent: parent, Scope: scope, Authorization: input.Authorization, Request: &request}
 	// A confirmed Instagram profile gets the long read of its posts, which
-	// needs the larger budget and deadline of a seeded Deep Search.
+	// needs the larger budget and deadline of a seeded Deep Search. Every
+	// confirmed seed is recorded, so the curation pass reads its pages too.
+	audit.Seeds = []string{seed.ID}
 	if accounts := instagramSeeds(c, []string{seed.ID}); len(accounts) > 0 {
 		in.InstagramPosts, in.InstagramAfter = s.deepPosts(), accounts
-		audit.Seeds = []string{seed.ID}
+	}
+	if socialSeeds(c, []string{seed.ID}) > 0 {
+		in.SocialPosts = s.deepPosts()
 	}
 	s.launch(w, in, audit, &c)
 }
@@ -927,8 +941,8 @@ func (s *Server) launch(w http.ResponseWriter, in search.Input, audit Audit, par
 		}
 		var c domain.Case
 		if err == nil {
-			if in.InstagramPosts > 0 {
-				s.setStage(job, "reading the Instagram posts and searching public sources")
+			if in.InstagramPosts > 0 || in.SocialPosts > 0 {
+				s.setStage(job, "reading the social posts and searching public sources")
 			}
 			c, err = search.Run(ctx, client, in, config, nil)
 		}
@@ -942,8 +956,14 @@ func (s *Server) launch(w http.ResponseWriter, in search.Input, audit Audit, par
 				note = mergeErr.Error() + ". The results were saved as a separate snapshot."
 			}
 		}
-		if err == nil && merge != nil && in.InstagramPosts > 0 && ctx.Err() == nil {
+		if err == nil && merge != nil && (in.InstagramPosts > 0 || in.SocialPosts > 0) && ctx.Err() == nil {
 			c, note = s.deepenFromPosts(ctx, client, job, in, config, audit, c, found, merge)
+		}
+		// Curate what the whole Deep Search collected, including the pages the
+		// follow-up search just found, so the output and the scenario narrator
+		// see the boss, close friend or plan read from any of them.
+		if err == nil && len(audit.Seeds) > 0 && ctx.Err() == nil {
+			s.curatePages(ctx, job, &c, audit.Seeds)
 		}
 		if err == nil {
 			err = storage.WriteNew(filepath.Join(s.options.DataDir, id+".json"), c)

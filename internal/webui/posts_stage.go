@@ -9,7 +9,7 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/captions"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
-	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/profile"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/scenario"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/search"
 )
 
@@ -28,12 +28,61 @@ func (s *Server) setStage(job *Job, stage string) {
 	s.mu.Unlock()
 }
 
-// readCaptions reads the posts of the confirmed Instagram profiles among the
-// seeds: places and tagged accounts from Instagram's own fields, and the
-// captions the local model has not read before. Every detail is kept in the
-// snapshot, useful or not. It returns the useful details worth searching the
-// web for next to the name, and a fuller name the owner stated for themselves
-// in a caption, if one extends the search name.
+// curatorConfig is the model a Deep Search reads collected pages and posts
+// with: the Curator when it is enabled, else the Narrator, which also writes
+// the report narratives. A slower narrator is a safe fallback; a small model
+// can curate because every proposal is checked against the source text.
+func (s *Server) curatorConfig() scenario.Config {
+	if s.options.Curator.Enabled() {
+		return s.options.Curator
+	}
+	return s.options.Narrator
+}
+
+// captionTopicsFor is the up-to-max details from the confirmed seeds'
+// caption and curation facts, the ones seen in the most sources first.
+func captionTopicsFor(c domain.Case, seeds []string, max int) []string {
+	chosen := map[string]bool{}
+	for _, id := range seeds {
+		chosen[id] = true
+	}
+	var facts []domain.CaptionFact
+	for _, f := range c.CaptionFacts {
+		if chosen[f.CandidateID] {
+			facts = append(facts, f)
+		}
+	}
+	return captions.Topics(facts, max)
+}
+
+// curatePages runs the curation pass over the confirmed candidates' collected
+// page text, snippets and descriptions. It runs inside a Deep Search, so the
+// details it reads can become follow-up search topics before the search ends,
+// and it runs again in launch to read the pages the follow-up search found. It
+// reads only evidence no earlier pass covered.
+func (s *Server) curatePages(ctx context.Context, job *Job, c *domain.Case, seeds []string) {
+	s.setStage(job, "curating what the collected pages reveal")
+	subject := c.Target.Name
+	if c.Search != nil && c.Search.Name != "" {
+		subject = c.Search.Name
+	}
+	facts, runs := captions.Curate(ctx, s.curatorConfig(), subject, *c, seeds)
+	if len(runs) == 0 {
+		return
+	}
+	c.CaptionFacts = captions.Merge(c.CaptionFacts, facts)
+	c.CaptionReads = append(c.CaptionReads, runs...)
+	for _, r := range runs {
+		fmt.Printf("Curation %s: %d sources, %d read, %d details, %s, %.1fs%s\n", r.CandidateID, r.Posts, r.Read, r.Facts, r.Status, float64(r.DurationMS)/1000, noteSuffix(r.Note))
+	}
+}
+
+// readCaptions reads the posts of the confirmed seeds: places and tagged
+// accounts from the platforms' own fields, and the captions the local model
+// has not read before. Every detail is kept in the snapshot, useful or not. It
+// returns the useful details worth searching the web for next to the name, and
+// a fuller name the owner stated for themselves in a caption, if one extends
+// the search name.
 func (s *Server) readCaptions(ctx context.Context, c *domain.Case, seeds []string) ([]string, string) {
 	chosen := map[string]bool{}
 	for _, id := range seeds {
@@ -45,14 +94,16 @@ func (s *Server) readCaptions(ctx context.Context, c *domain.Case, seeds []strin
 	}
 	var read []domain.CaptionFact
 	for _, cand := range c.Candidates {
-		platform, _, ok := profile.Account(cand.ProfileURL)
-		if !chosen[cand.ID] || cand.Decision != "CONFIRM" || !ok || platform != "instagram" {
+		if !chosen[cand.ID] || cand.Decision != "CONFIRM" {
 			continue
 		}
 		posts := captions.Posts(*c, cand.ID)
+		if len(posts) == 0 {
+			continue
+		}
 		facts := captions.FromTags(posts)
 		readCtx, cancel := context.WithTimeout(ctx, captionDeadline)
-		modelFacts, run := captions.Read(readCtx, s.options.Narrator, subject, cand.ID, captions.Unread(*c, posts))
+		modelFacts, run := captions.Read(readCtx, s.curatorConfig(), subject, cand.ID, captions.Unread(*c, posts))
 		cancel()
 		facts = append(facts, modelFacts...)
 		// A caption that literally states the owner's own name is a stronger
@@ -80,14 +131,18 @@ func noteSuffix(note string) string {
 	return " · " + note
 }
 
-// deepenFromPosts runs the second half of a Deep Search from an Instagram
-// profile: it reads the posts collected by the first half, then searches
-// the web for the name next to the places, events and groups they reveal,
-// on what is left of the request budget. Its results join the same
+// deepenFromPosts runs the second half of a Deep Search from confirmed social
+// profiles: it reads the posts collected by the first half, then searches
+// the web for the name next to the places, events, people and groups they
+// reveal, on what is left of the request budget. Its results join the same
 // snapshot. It returns the case and a note when the follow-up could not run.
 func (s *Server) deepenFromPosts(ctx context.Context, client collector.Collector, job *Job, in search.Input, config search.Config, audit Audit, c, found domain.Case, merge *MergeSummary) (domain.Case, string) {
-	s.setStage(job, "reading what the Instagram posts reveal")
-	topics, owner := s.readCaptions(ctx, &c, audit.Seeds)
+	s.setStage(job, "reading what the social posts reveal")
+	_, owner := s.readCaptions(ctx, &c, audit.Seeds)
+	// Curate the collected page text before the follow-up search, so a boss,
+	// a close friend or a plan read from a page can become a search topic.
+	s.curatePages(ctx, job, &c, audit.Seeds)
+	topics := captionTopicsFor(c, audit.Seeds, postTopics)
 	if len(topics) == 0 || ctx.Err() != nil {
 		return c, ""
 	}

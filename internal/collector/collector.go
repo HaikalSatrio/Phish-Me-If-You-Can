@@ -33,6 +33,11 @@ type Query struct {
 	// the cursor where an earlier one stopped.
 	InstagramPosts int
 	InstagramAfter map[string]string
+	// SocialPosts asks for a long read of a non-Instagram social profile given
+	// as a URL (Bluesky, Reddit, DEV): up to this many posts via the platform's
+	// public API. Threads, X and Facebook have no login-free public API, so
+	// they are reported as BLOCKED. Zero reads the usual short sample.
+	SocialPosts int
 	// Topics are details the subject's own posts revealed, such as places
 	// and events; each becomes a "name" "topic" search phrase.
 	Topics []string

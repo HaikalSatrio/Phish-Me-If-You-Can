@@ -2,6 +2,7 @@ package evidence
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/url"
@@ -307,11 +308,11 @@ func Normalize(c domain.Case) (domain.Case, error) {
 				lines[i] = strings.Join(strings.Fields(lines[i]), " ")
 			}
 			e.Value = strings.TrimSpace(strings.Join(lines, "\n"))
-		} else if e.Type != "instagram_post" && e.Type != "instagram_collection" {
+		} else if !postEvidenceType(e.Type) {
 			e.Value = strings.Join(strings.Fields(e.Value), " ")
 		}
 		key := e.CandidateID + "\x00" + e.Type + "\x00" + canonical(e.Value)
-		if e.Type == "instagram_post" || e.Type == "instagram_collection" {
+		if postEvidenceType(e.Type) {
 			key = e.CandidateID + "\x00" + e.Type + "\x00" + e.Value
 		}
 		if i, ok := seen[key]; ok && e.Status == "OBSERVED" {
@@ -482,17 +483,63 @@ func Normalize(c domain.Case) (domain.Case, error) {
 }
 
 // validCaptions checks that every caption fact points at a post of a known
-// candidate, has a known kind and source, and quotes the text it came from.
+// postEvidenceType reports whether an evidence type holds one social post or
+// one collection as JSON, whose value must not be whitespace-folded. Instagram
+// is the original; the other platforms' collectors write the same shape.
+func postEvidenceType(t string) bool {
+	for _, prefix := range []string{"instagram_", "bluesky_", "reddit_", "devto_", "threads_", "x_", "facebook_"} {
+		if strings.HasPrefix(t, prefix) && (strings.HasSuffix(t, "_post") || strings.HasSuffix(t, "_collection")) {
+			return true
+		}
+	}
+	return false
+}
+
+// captionTextTypes are the evidence types a caption fact may point at: a
+// collected post of any platform, or the page text, snippet or description a
+// confirmed candidate's curation read.
+func captionTextType(t string) bool {
+	if postEvidenceType(t) && strings.HasSuffix(t, "_post") {
+		return true
+	}
+	switch t {
+	case "page_text", "search_snippet", "page_description", "profile_description", "bio":
+		return true
+	}
+	return false
+}
+
+// validCaptions keeps every caption fact tied to its source: it belongs to a
+// candidate, has a known kind and source, quotes the text it came from, and
+// names the page or post it was read from.
 func validCaptions(c domain.Case) error {
 	candidates := map[string]bool{}
 	for _, v := range c.Candidates {
 		candidates[v.ID] = true
 	}
-	posts := map[string]string{}
+	// sources maps an evidence ID to the candidate it belongs to and the
+	// address of the page or post it was read from.
+	type source struct {
+		candidateID string
+		url         string
+	}
+	sources := map[string]source{}
 	for _, e := range c.Evidence {
-		if e.Type == "instagram_post" {
-			posts[e.ID] = e.CandidateID
+		if !captionTextType(e.Type) {
+			continue
 		}
+		url := ""
+		if postEvidenceType(e.Type) {
+			var post struct {
+				URL string `json:"url"`
+			}
+			if json.Unmarshal([]byte(e.Value), &post) == nil {
+				url = post.URL
+			}
+		} else if len(e.Sources) > 0 {
+			url = e.Sources[0].URL
+		}
+		sources[e.ID] = source{candidateID: e.CandidateID, url: url}
 	}
 	kinds := map[string]bool{}
 	for _, k := range domain.CaptionKinds {
@@ -500,14 +547,17 @@ func validCaptions(c domain.Case) error {
 	}
 	ids := map[string]bool{}
 	for _, f := range c.CaptionFacts {
+		s, ok := sources[f.EvidenceID]
 		switch {
 		case f.ID == "" || ids[f.ID]:
 			return fmt.Errorf("caption fact without a unique id")
-		case !candidates[f.CandidateID] || posts[f.EvidenceID] != f.CandidateID:
-			return fmt.Errorf("caption fact %s does not point at a post of its candidate", f.ID)
+		case !candidates[f.CandidateID] || !ok || s.candidateID != f.CandidateID:
+			return fmt.Errorf("caption fact %s does not point at collected text of its candidate", f.ID)
+		case f.PostURL != "" && s.url != "" && f.PostURL != s.url:
+			return fmt.Errorf("caption fact %s does not name the page or post it was read from", f.ID)
 		case !kinds[f.Kind]:
 			return fmt.Errorf("caption fact %s has unknown kind %q", f.ID, f.Kind)
-		case f.Source != domain.CaptionFromLocationTag && f.Source != domain.CaptionFromTag && f.Source != domain.CaptionFromModel && f.Source != domain.CaptionFromSelfStated:
+		case f.Source != domain.CaptionFromLocationTag && f.Source != domain.CaptionFromTag && f.Source != domain.CaptionFromModel && f.Source != domain.CaptionFromSelfStated && f.Source != domain.CaptionFromPageModel:
 			return fmt.Errorf("caption fact %s has unknown source %q", f.ID, f.Source)
 		case strings.TrimSpace(f.Value) == "" || len(f.Value) > 200 || strings.TrimSpace(f.Quote) == "" || len(f.Quote) > 500 || len(f.Relation) > 120 || len(f.Use) > 300 || f.PostURL == "":
 			return fmt.Errorf("caption fact %s is empty or too long", f.ID)

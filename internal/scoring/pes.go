@@ -182,7 +182,7 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	for _, e := range c.Evidence {
 		metadataOnly := e.Type == "search_title" || e.Type == "search_snippet" || e.Type == "indexed_url" || e.Type == "page_title" || e.Type == "page_description" || e.Type == "profile_description" || e.Type == "page_text" || e.Type == "page_links"
 		metadataOnly = metadataOnly || e.Type == "profile_display_name" || e.Type == "profile_links"
-		metadataOnly = metadataOnly || e.Type == "instagram_post" || e.Type == "instagram_collection"
+		metadataOnly = metadataOnly || postPlatform(e.Type) && (strings.HasSuffix(e.Type, "_post") || strings.HasSuffix(e.Type, "_collection"))
 		// Contacts seen near the name on a page are review clues, not scored facts.
 		metadataOnly = metadataOnly || e.Type == "page_email" || e.Type == "page_account"
 		notMine := answers[domain.FactKey(e.Type, e.Value)] == "NOT_MINE"

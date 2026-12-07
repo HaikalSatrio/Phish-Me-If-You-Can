@@ -71,10 +71,10 @@ func mergeDeeper(parent, found domain.Case, parentID string, now time.Time) (dom
 		}
 		// New observations about a parent candidate: plain facts only, since
 		// derived records would have to agree with the parent's claims. Posts
-		// from a long Instagram read are new observations too; a post read
-		// again is recognised by its address.
-		instagram := strings.HasPrefix(e.Type, "instagram_")
-		if !known[e.CandidateID] || e.Status != "OBSERVED" || len(e.SupportingIDs) > 0 || e.SupersededBy != "" || instagram && e.Type != "instagram_post" && e.Type != "instagram_collection" {
+		// from a long social read are new observations too; a post read again
+		// is recognised by its address.
+		social := socialEvidenceType(e.Type)
+		if !known[e.CandidateID] || e.Status != "OBSERVED" || len(e.SupportingIDs) > 0 || e.SupersededBy != "" || social && !strings.HasSuffix(e.Type, "_post") && !strings.HasSuffix(e.Type, "_collection") {
 			continue
 		}
 		key := evidenceKey(e)
@@ -198,11 +198,11 @@ func observedBy(items []domain.Evidence, r domain.CollectionReceipt) bool {
 }
 
 // evidenceKey is what two observations of one candidate share when they say
-// the same thing. An Instagram post is the same post at the same address,
-// even when a later read adds its place or tagged accounts.
+// the same thing. A social post is the same post at the same address, even
+// when a later read adds its place or tagged accounts.
 func evidenceKey(e domain.Evidence) string {
 	value := strings.ToLower(strings.Join(strings.Fields(e.Value), " "))
-	if e.Type == "instagram_post" {
+	if socialEvidenceType(e.Type) && strings.HasSuffix(e.Type, "_post") {
 		var post struct {
 			URL string `json:"url"`
 		}
@@ -211,4 +211,15 @@ func evidenceKey(e domain.Evidence) string {
 		}
 	}
 	return e.CandidateID + "\x00" + e.Type + "\x00" + value
+}
+
+// socialEvidenceType reports whether an evidence type belongs to a social
+// platform's post or collection, whose value must not be whitespace-folded.
+func socialEvidenceType(t string) bool {
+	for _, platform := range []string{"instagram", "bluesky", "reddit", "devto", "threads", "x", "facebook"} {
+		if strings.HasPrefix(t, platform+"_") {
+			return true
+		}
+	}
+	return false
 }

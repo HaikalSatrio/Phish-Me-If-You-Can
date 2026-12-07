@@ -17,7 +17,8 @@ func SelfRelation(relation string) bool {
 	return false
 }
 
-// Caption fact kinds: what a detail in a post says about the account owner.
+// Caption fact kinds: what a detail in a post or page says about the account
+// owner.
 const (
 	CaptionPlace        = "place"
 	CaptionPerson       = "person"
@@ -27,13 +28,14 @@ const (
 	CaptionWorkplace    = "workplace"
 	CaptionHobby        = "hobby"
 	CaptionPlan         = "plan"
+	CaptionRoutine      = "routine"
 )
 
 // CaptionKinds lists every caption fact kind.
-var CaptionKinds = []string{CaptionPlace, CaptionPerson, CaptionEvent, CaptionOrganization, CaptionSchool, CaptionWorkplace, CaptionHobby, CaptionPlan}
+var CaptionKinds = []string{CaptionPlace, CaptionPerson, CaptionEvent, CaptionOrganization, CaptionSchool, CaptionWorkplace, CaptionHobby, CaptionPlan, CaptionRoutine}
 
 // Caption fact sources: the place Instagram attached to the post, an account
-// tagged in its photo, or a local model reading the caption.
+// tagged in its photo, or a local model reading the caption or a page.
 const (
 	CaptionFromLocationTag = "location_tag"
 	CaptionFromTag         = "tagged_account"
@@ -41,31 +43,40 @@ const (
 	// CaptionFromSelfStated is a name the owner states for themself in the
 	// caption text, read without the model.
 	CaptionFromSelfStated = "self_stated"
+	// CaptionFromPageModel is a detail a local model read from a confirmed
+	// candidate's collected page text, search snippet or description, after the
+	// profile was confirmed. It is grounded the same way a caption fact is:
+	// the value must appear in a quote that appears in the source text.
+	CaptionFromPageModel = "page_model"
 )
 
 // CaptionFact is one detail of the account owner's life read from one of
-// their own Instagram posts: a place they went, a person close to them, an
-// event, a group, a school or workplace, a hobby or a plan. Quote is the
-// exact text it was read from. Useful says whether a scammer could name it
-// to sound like someone who knows them; Use says how. Facts that are not
-// useful are kept too, so a later reading can reconsider them.
+// their own posts or collected pages: a place they went, a person close to
+// them, an event, a group, a school or workplace, a hobby, a plan or a routine.
+// Quote is the exact text it was read from. Useful says whether a scammer could
+// name it to sound like someone who knows them; Use says how. Facts that are
+// not useful are kept too, so a later reading can reconsider them.
 type CaptionFact struct {
 	ID          string `json:"id"`
 	CandidateID string `json:"candidate_id"`
 	EvidenceID  string `json:"evidence_id"`
 	PostURL     string `json:"post_url"`
-	PublishedAt string `json:"published_at,omitempty"`
-	Kind        string `json:"kind"`
-	Value       string `json:"value"`
-	Relation    string `json:"relation,omitempty"`
-	Quote       string `json:"quote"`
-	Useful      bool   `json:"useful"`
-	Use         string `json:"use,omitempty"`
-	Source      string `json:"source"`
+	// EvidenceType is the kind of evidence the fact was read from, such as
+	// "instagram_post" or "page_text". It is empty for older facts, which all
+	// came from Instagram posts.
+	EvidenceType string `json:"evidence_type,omitempty"`
+	PublishedAt  string `json:"published_at,omitempty"`
+	Kind         string `json:"kind"`
+	Value        string `json:"value"`
+	Relation     string `json:"relation,omitempty"`
+	Quote        string `json:"quote"`
+	Useful       bool   `json:"useful"`
+	Use          string `json:"use,omitempty"`
+	Source       string `json:"source"`
 }
 
-// CaptionRead records one reading of an account's posts: how many posts
-// there were, how many captions the model read, and how it went.
+// CaptionRead records one reading of an account's posts or collected pages:
+// how many sources there were, how many the model read, and how it went.
 type CaptionRead struct {
 	CandidateID string `json:"candidate_id"`
 	Model       string `json:"model,omitempty"`
@@ -76,7 +87,47 @@ type CaptionRead struct {
 	DurationMS  int64  `json:"duration_ms"`
 	At          string `json:"at"`
 	Note        string `json:"note,omitempty"`
+	// Source names what was read: "posts" for Instagram captions, "pages" for
+	// the confirmed candidate's collected page text, snippets and descriptions.
+	Source string `json:"source,omitempty"`
 	// ReadPosts are the addresses of the posts whose captions the model
 	// read, so a later Deep Search reads only the new ones.
 	ReadPosts []string `json:"read_posts,omitempty"`
+	// ReadEvidence are the IDs of the page-type evidence the model read, so a
+	// later curation pass reads only new evidence.
+	ReadEvidence []string `json:"read_evidence,omitempty"`
+}
+
+// RelationClass names whether a person fact's relation to the subject is
+// professional or personal, so the scoring policy and the report can route it
+// to the right scenario category. It returns "" for a relation that names
+// neither, such as a bare tag.
+func RelationClass(relation string) string {
+	r := strings.ToLower(strings.Join(strings.Fields(relation), " "))
+	if r == "" || SelfRelation(r) {
+		return ""
+	}
+	professional := []string{
+		"boss", "manager", "supervisor", "employer", "colleague", "coworker", "co-worker",
+		"teammate", "team mate", "client", "customer", "mentor", "coach", "lecturer",
+		"professor", "teacher", "atasan", "rekan kerja", "teman kerja", "klien",
+		"dosen", "pembimbing", "manajer", "recruiter", "interviewer",
+	}
+	personal := []string{
+		"friend", "best friend", "bestfriend", "sister", "brother", "sibling", "mother", "mom",
+		"father", "dad", "parent", "family", "boyfriend", "girlfriend", "partner", "wife", "husband",
+		"cousin", "niece", "nephew", "grandmother", "grandfather", "teman", "sahabat", "kakak",
+		"adik", "ibu", "ayah", "ortu", "keluarga", "pacar", "keponakan", "sepupu", "cucu",
+	}
+	for _, w := range professional {
+		if strings.Contains(r, w) {
+			return "professional"
+		}
+	}
+	for _, w := range personal {
+		if strings.Contains(r, w) {
+			return "personal"
+		}
+	}
+	return ""
 }

@@ -91,7 +91,21 @@ At the last live check, Google returned a challenge even after browser rendering
 
 The registry includes DEV Community, Instagram, Facebook, LinkedIn, X/Twitter, TikTok, YouTube, Threads, Reddit, Pinterest, Bluesky, Mastodon, and GitHub. `all` means these thirteen configured entries, not every social network. Mastodon index discovery currently targets mastodon.social; other instances can be supplied as public URLs. DuckDuckGo and Bing issue site-restricted queries within the global candidate limit. A blocked provider or exhausted budget leaves remaining entries NOT_CHECKED.
 
-The API modes provide structured GitHub, DEV, and Bluesky profile fields. Other platform entries provide indexed discovery and page observations. They are not native adapters for posts, friends, private accounts, relationship graphs, or account ownership verification. Results may be posts, organization pages, or other documents, not personal profiles.
+The API modes provide structured GitHub, DEV, and Bluesky profile fields. Other platform entries provide indexed discovery and page observations. They are not native adapters for friends, private accounts, relationship graphs, or account ownership verification. Results may be posts, organization pages, or other documents, not personal profiles.
+
+### Social post collection
+
+A Deep Search from a confirmed social profile reads its public posts and emits them as `{platform}_post` evidence in the same shape as an Instagram post (`url`, `published_at`, `caption`, `location`, `tagged_users`), so the caption reader and the curation pass read them the same way:
+
+| Platform | Post source | Notes |
+| --- | --- | --- |
+| Instagram | profile/timeline HTML | dedicated reader with pagination and access pacing |
+| Bluesky | `app.bsky.feed.getAuthorFeed` public API | up to 100 posts per read |
+| Reddit | `/user/<handle>/submitted.json` | newest submissions; subreddit kept as location |
+| DEV | `/api/articles?username=<handle>` | article title + description; tags kept |
+| Threads, X, Facebook | — | no login-free public post API; reported `BLOCKED`, no login/CAPTCHA bypass |
+
+Threads, X and Facebook do not expose a public post API without login. Rather than scraping behind a login wall or solving a CAPTCHA, the collector reports an honest `BLOCKED` event so the operator learns why no posts were collected. The indexed discovery and page metadata for these platforms are unaffected.
 
 ## Explicit URL import
 

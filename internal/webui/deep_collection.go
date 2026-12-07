@@ -173,8 +173,42 @@ func (s *Server) deepenCollection(w http.ResponseWriter, input deepenRequest, c 
 	if accounts := instagramSeeds(c, ids); len(accounts) > 0 {
 		in.InstagramPosts, in.InstagramAfter = s.deepPosts(), accounts
 	}
+	if socialSeeds(c, ids) > 0 {
+		in.SocialPosts = s.deepPosts()
+	}
 	audit := Audit{Action: "deepen", Parent: parent, Seeds: ids, Note: strings.TrimSpace(input.OtherInformation), Scope: fmt.Sprintf("Public relevant pages linked from %d saved candidates; respect robots, access controls, request limits and deadline", len(ids)), Authorization: input.Authorization, At: time.Now().UTC().Format(time.RFC3339)}
 	s.launch(w, in, audit, &c)
+}
+
+// socialSeeds counts the confirmed social profiles among the seeds whose posts
+// a Deep Search can read through a public API, or whose platform has none and
+// is reported BLOCKED. Instagram is handled by its own long read.
+func socialSeeds(c domain.Case, ids []string) int {
+	seeds := map[string]bool{}
+	for _, id := range ids {
+		seeds[id] = true
+	}
+	count := 0
+	for _, cand := range c.Candidates {
+		if !seeds[cand.ID] || cand.Decision != "CONFIRM" {
+			continue
+		}
+		platform, _, ok := collector.AccountRoute(cand.ProfileURL)
+		if ok && socialPlatformName(platform) {
+			count++
+		}
+	}
+	return count
+}
+
+// socialPlatformName reports whether a platform's posts the Social collector
+// reads, either through a public API or by reporting it BLOCKED.
+func socialPlatformName(platform string) bool {
+	switch platform {
+	case "bluesky", "reddit", "devto", "threads", "x", "facebook":
+		return true
+	}
+	return false
 }
 
 // instagramSeeds returns the confirmed Instagram profiles among the seeds,

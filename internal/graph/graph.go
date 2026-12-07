@@ -33,7 +33,7 @@ var categoryOf = map[string]string{
 	"workplace": "affiliation", "role": "affiliation", "employment": "affiliation", "occupation": "affiliation",
 	"education": "affiliation", "membership": "affiliation", "public_office": "affiliation", "organization_label": "affiliation",
 	"location": "routine", "public_event": "routine", "hobby": "routine", "location_label": "routine", "event_label": "routine", "hashtag": "routine",
-	"professional_relationship": "social", "post": "social", "mention": "social",
+	"professional_relationship": "social", "personal_relationship": "social", "post": "social", "mention": "social",
 	"organization": "affiliation",
 	"community":    "social", "identifier": "identity", "birth_info": "identity",
 }
@@ -44,6 +44,9 @@ var metadataTypes = map[string]bool{
 	"page_title": true, "page_description": true, "search_title": true, "search_snippet": true, "indexed_url": true,
 	"page_text": true, "page_links": true, "profile_links": true, "person_jsonld": true, "profile_description": true,
 	"instagram_collection": true, "instagram_post": true,
+	"bluesky_collection": true, "bluesky_post": true, "reddit_collection": true, "reddit_post": true,
+	"devto_collection": true, "devto_post": true, "threads_collection": true, "threads_post": true,
+	"x_collection": true, "x_post": true, "facebook_collection": true, "facebook_post": true,
 }
 
 type Options struct {

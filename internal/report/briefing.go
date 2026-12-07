@@ -106,6 +106,7 @@ var buckets = []bucket{
 	{key: "study", title: "Where you study", why: "A scammer can pretend to be your school, a lecturer, or classmates."},
 	{key: "work", title: "Your work", why: "A scammer can pretend to be your employer, a colleague, or a client."},
 	{key: "colleagues", title: "People you work with", why: "A scammer can pretend to be someone you already know."},
+	{key: "contacts", title: "People close to you", why: "A scammer can pretend to be a friend or family member and ask for money, a code, or a favour."},
 	{key: "interests", title: "Your interests and communities", why: "People trust messages about things they care about, so a scammer can pose as a fellow fan or group member."},
 	{key: "groups", title: "Groups and teams you belong to", why: "A scammer can pretend to be a teammate or the group's organizer."},
 	{key: "events", title: "Events you took part in", why: "A scammer can pretend to be the organizers and send a believable event update or prize notice."},
@@ -120,7 +121,7 @@ var bucketOf = map[string]string{
 	"username": "username", "name": "name", "profile_display_name": "name", "alias": "name",
 	"education": "study", "employment": "work", "workplace": "work", "occupation": "work",
 	"role": "work", "public_office": "work", "organization_label": "work",
-	"professional_relationship": "colleagues", "hobby": "interests", "community": "interests",
+	"professional_relationship": "colleagues", "personal_relationship": "contacts", "hobby": "interests", "community": "interests",
 	"membership": "groups", "event_label": "events", "public_event": "events",
 	"location": "location", "location_label": "location", "identifier": "identifier",
 	"birth_info": "birth",
@@ -129,17 +130,18 @@ var bucketOf = map[string]string{
 // missingNoun names, for a closed scam type, what the scammer does not know.
 var missingNoun = map[string]string{
 	"email": "your email address", "phone": "your phone number", "messaging_account": "a way to message you",
-	"channel": "a way to reach you",
+	"channel":   "a way to reach you",
 	"workplace": "where you work", "employment": "where you work", "role": "your job title",
-	"professional_relationship": "who you work with", "education": "where you study",
+	"professional_relationship": "who you work with", "personal_relationship": "the people close to you", "education": "where you study",
 	"hobby": "your interests", "community": "your communities", "public_event": "events you attend",
 	"event_label": "events you attend", "location": "where you are", "username": "your username",
 }
 
 var messageNames = map[string][2]string{
-	"campus_request":       {"A message pretending to be your campus", "It seems to come from your university, a lecturer, or classmates."},
-	"community_event":      {"An invite from a group or event you care about", "It seems to come from a hobby community or an event's organizers."},
-	"work_related_request": {"A message pretending to be your workplace", "It seems to come from your employer, a colleague, or a client."},
+	"campus_request":         {"A message pretending to be your campus", "It seems to come from your university, a lecturer, or classmates."},
+	"community_event":        {"An invite from a group or event you care about", "It seems to come from a hobby community or an event's organizers."},
+	"work_related_request":   {"A message pretending to be your workplace", "It seems to come from your employer, a colleague, or a client."},
+	"personal_trust_request": {"A message from someone close to you", "It seems to come from a close friend or family member and asks for help, money, or a code."},
 }
 
 func bucketByKey(key string) bucket {

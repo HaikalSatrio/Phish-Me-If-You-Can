@@ -8,10 +8,10 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 )
 
-// PostReading summarises what the subject's own Instagram posts reveal, by
-// kind of detail, for the person to read in plain words.
+// PostReading summarises what the subject's own posts and collected pages
+// reveal, by kind of detail, for the person to read in plain words.
 type PostReading struct {
-	// Status says how many posts and captions were read, and by what.
+	// Status says how many posts, captions and pages were read, and by what.
 	Status string      `json:"status"`
 	Groups []PostGroup `json:"groups"`
 	// Unused counts the details read but judged too vague to help a
@@ -46,6 +46,7 @@ var postTitles = map[string]string{
 	domain.CaptionWorkplace:    "Where you work",
 	domain.CaptionHobby:        "Hobbies",
 	domain.CaptionPlan:         "Plans you shared",
+	domain.CaptionRoutine:      "Routines you shared",
 }
 
 // maxPostItems keeps each group readable; the snapshot keeps every detail.
@@ -55,8 +56,8 @@ const maxPostItems = 8
 // than a detail about someone close to the subject.
 const identityKind = "identity"
 
-// Posts summarises the details read from the confirmed Instagram profiles'
-// posts. It returns nil when no posts were read.
+// Posts summarises the details read from the confirmed profiles' posts and
+// collected pages. It returns nil when no posts or pages were read.
 func Posts(c domain.Case) *PostReading {
 	confirmed := map[string]bool{}
 	for _, cand := range c.Candidates {
@@ -136,28 +137,52 @@ func Posts(c domain.Case) *PostReading {
 }
 
 // readingStatus says, for the latest reading of each confirmed profile, how
-// many posts were collected and how many captions the model read.
+// many posts or pages were collected and how many were read. A candidate has
+// at most one latest posts read and one latest pages read, so both are shown.
 func readingStatus(c domain.Case, confirmed map[string]bool) string {
-	latest := map[string]domain.CaptionRead{}
-	var order []string
+	type key struct{ candidate, source string }
+	latest := map[key]domain.CaptionRead{}
+	var order []key
 	for _, r := range c.CaptionReads {
 		if !confirmed[r.CandidateID] {
 			continue
 		}
-		if _, ok := latest[r.CandidateID]; !ok {
-			order = append(order, r.CandidateID)
+		source := r.Source
+		if source == "" {
+			source = "posts"
 		}
-		latest[r.CandidateID] = r
+		k := key{r.CandidateID, source}
+		if _, ok := latest[k]; !ok {
+			order = append(order, k)
+		}
+		latest[k] = r
 	}
 	read := map[string]bool{}
+	pagesRead := map[string]bool{}
 	for _, r := range c.CaptionReads {
 		for _, u := range r.ReadPosts {
 			read[u] = true
 		}
+		for _, id := range r.ReadEvidence {
+			pagesRead[id] = true
+		}
 	}
 	var parts []string
-	for _, id := range order {
-		r := latest[id]
+	for _, k := range order {
+		r := latest[k]
+		if k.source == "pages" {
+			switch r.Status {
+			case "SKIPPED":
+				parts = append(parts, fmt.Sprintf("%s collected about this person; the pages were not read, because no local model is set up.", plural(r.Posts, "page")))
+			default:
+				s := fmt.Sprintf("%s collected about this person; the local model has read %s.", plural(r.Posts, "page"), plural(len(pagesRead), "page"))
+				if r.Status == "PARTIAL" || r.Status == "FAILED" {
+					s += " Run Deep Search again to read the rest."
+				}
+				parts = append(parts, s)
+			}
+			continue
+		}
 		switch r.Status {
 		case "SKIPPED":
 			parts = append(parts, fmt.Sprintf("%s collected; only their places and tagged accounts were read, because no local model is set up.", plural(r.Posts, "post")))

@@ -13,9 +13,10 @@
     "scenario_support": 0.2
   },
   "contact_types": ["email", "phone", "messaging_account"],
-  "context_types": ["workplace", "role", "professional_relationship", "hobby", "public_event", "education", "location", "identifier"],
+  "context_types": ["workplace", "role", "professional_relationship", "personal_relationship", "hobby", "public_event", "education", "location", "identifier"],
   "scenarios": {
     "work_related_request": ["workplace", "professional_relationship", "channel", "public_event"],
+    "personal_trust_request": ["personal_relationship", "location", "channel"],
     "community_event": ["hobby", "public_event", "channel"],
     "campus_request": ["education", "public_event", "channel"]
   },
@@ -38,7 +39,10 @@
       "event_label": "public_event",
       "workplace": "workplace",
       "organization_label": "workplace",
+      "professional_relationship": "professional_relationship",
+      "personal_relationship": "personal_relationship",
       "location": "location",
+      "location_label": "location",
       "identifier": "identifier",
       "email": "email",
       "phone": "phone"

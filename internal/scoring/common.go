@@ -114,23 +114,54 @@ func publishedOn(c domain.Case, states map[string]string, p *domain.CommonKnowle
 	return hosts
 }
 
-// captionKinds maps a caption fact kind to the clue kind the policy scores.
-// Places, people, groups and plans have no scoring category yet; they are
-// kept for the report, the follow-up search and the narrator.
-var captionKinds = map[string]string{
-	domain.CaptionEvent:     "event_label",
-	domain.CaptionSchool:    "education",
-	domain.CaptionHobby:     "hobby",
-	domain.CaptionWorkplace: "workplace",
+// postPlatform reports whether a social evidence type belongs to a platform
+// the collectors write posts for.
+func postPlatform(t string) bool {
+	for _, platform := range []string{"instagram", "bluesky", "reddit", "devto", "threads", "x", "facebook"} {
+		if strings.HasPrefix(t, platform+"_") {
+			return true
+		}
+	}
+	return false
 }
 
-// captionClues turns the useful details read from the subject's own posts
-// into clues of their profile, with the post as evidence.
+// captionClueKind maps a caption fact kind to the clue kind the policy scores.
+// A person counts as a professional or a personal relationship from the
+// relation the text states; a place is a location; an organization is a
+// workplace label. Plans and routines have no scoring category yet: they stay
+// for the report, the follow-up search and the narrator.
+func captionClueKind(f domain.CaptionFact) string {
+	switch f.Kind {
+	case domain.CaptionPerson:
+		switch domain.RelationClass(f.Relation) {
+		case "professional":
+			return "professional_relationship"
+		case "personal":
+			return "personal_relationship"
+		}
+	case domain.CaptionPlace:
+		return "location_label"
+	case domain.CaptionOrganization:
+		return "organization_label"
+	case domain.CaptionEvent:
+		return "event_label"
+	case domain.CaptionSchool:
+		return "education"
+	case domain.CaptionHobby:
+		return "hobby"
+	case domain.CaptionWorkplace:
+		return "workplace"
+	}
+	return ""
+}
+
+// captionClues turns the useful details read from the subject's own posts and
+// collected pages into clues of their profile, with the source as evidence.
 func captionClues(c domain.Case) []clues.Clue {
 	var out []clues.Clue
 	for _, f := range c.CaptionFacts {
-		kind, ok := captionKinds[f.Kind]
-		if !f.Useful || !ok {
+		kind := captionClueKind(f)
+		if !f.Useful || kind == "" {
 			continue
 		}
 		out = append(out, clues.Clue{CandidateID: f.CandidateID, Kind: kind, Value: f.Value, Quote: f.Quote, Rule: "caption-" + f.Source, Scope: clues.ScopeProfile, EvidenceIDs: []string{f.EvidenceID}})

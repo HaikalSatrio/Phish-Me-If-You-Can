@@ -281,16 +281,16 @@ func Extract(c domain.Case) []Clue {
 		}
 		for _, e := range ev {
 			text := clean(e.Value)
-			if e.Type == "instagram_post" {
+			if postType(e.Type) {
 				// A caption is the account's own writing about itself.
 				text = placeholder.ReplaceAllString(clean(caption(e.Value)), " ")
 			}
 			switch {
-			case shortTypes[e.Type] || e.Type == "instagram_post" && text != "":
+			case shortTypes[e.Type] || postType(e.Type) && text != "":
 				// Captions name event hosts and other schools as often as the
 				// author's own, so their institutions stay context.
 				ctxScope := pageScope
-				if e.Type == "instagram_post" {
+				if postType(e.Type) {
 					ctxScope = ScopePage
 				}
 				x.context(cand.ID, e.ID, text, ctxScope)
@@ -845,7 +845,7 @@ func dropLongerOrgs(in []Clue) []Clue {
 	return out
 }
 
-// caption returns the caption of a stored Instagram post observation.
+// caption returns the caption of a stored social post observation.
 func caption(raw string) string {
 	var post struct {
 		Caption string `json:"caption"`
@@ -854,4 +854,15 @@ func caption(raw string) string {
 		return ""
 	}
 	return post.Caption
+}
+
+// postType reports whether an evidence type holds one social post of any
+// platform that the collectors write in the Instagram post shape.
+func postType(t string) bool {
+	for _, platform := range []string{"instagram", "bluesky", "reddit", "devto", "threads", "x", "facebook"} {
+		if t == platform+"_post" {
+			return true
+		}
+	}
+	return false
 }
