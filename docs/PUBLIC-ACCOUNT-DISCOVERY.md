@@ -1,10 +1,10 @@
-# Pencarian berbasis petunjuk dan akun publik tertaut
+# Clue-based search and linked public accounts
 
-CLI mendukung email publik, organisasi, kantor, lokasi, akun yang diketahui, dan penelusuran tautan akun. Tujuannya mengumpulkan kandidat yang dapat diperiksa, bukan menyatakan bahwa sebuah profil adalah akun kedua milik seseorang.
+The CLI supports public email, organizations, employer, location, known accounts and following account links. The goal is to collect candidates that can be examined, not to declare that a profile is a person's second account.
 
-## Memulai
+## Getting started
 
-Gunakan akun/data milik sendiri atau yang berizin untuk dinilai. Contoh di bawah memakai identitas sintetis; ganti hanya dengan petunjuk yang sesuai scope pengujian.
+Use your own accounts and data, or those you have permission to assess. The examples below use a synthetic identity; replace it only with clues that fit your testing scope.
 
 ```powershell
 .\bin\pmiyc.exe search -source web -name "Mira Example" -email "mira@example.org" -organization "Orbit Labs" -organization "Cedar Community"
@@ -13,61 +13,61 @@ Gunakan akun/data milik sendiri atau yang berizin untuk dinilai. Contoh di bawah
 .\bin\pmiyc.exe search -source web -url "https://your-authorized-public-profile.example/" -discover-accounts
 ```
 
-`-email` diteruskan ke penyedia pencarian sebagai petunjuk eksplisit dan disimpan dalam snapshot lokal. Alamat harus berupa email biasa, tanpa display name atau operator pencarian. Domain dinormalisasi, mailbox tidak diubah atau dipecah menjadi tebakan username. Dukungan format dibatasi pada alamat ASCII sederhana yang divalidasi CLI; dukungan tersebut tidak membuktikan keberadaan atau kepemilikan mailbox.
+`-email` is passed to search providers as an explicit clue and stored in the local snapshot. The address must be a plain email address, without a display name or search operators. The domain is normalized; the mailbox is not changed or split into username guesses. Format support is limited to the simple ASCII addresses the CLI validates; that support does not prove the mailbox exists or who owns it.
 
-Jika email diberikan, hasil indeks harus menyebut mailbox yang sama pada judul/cuplikannya. Email yang hanya muncul sebagai parameter URL tidak cukup. `mira+other@example.org`, `other.mira@example.org`, dan `mira@example.org.evil.test` berbeda dari `mira@example.org`. Dengan nama atau username tambahan, petunjuk identitas tersebut tetap diperiksa. Pembatasan ini dapat melewatkan akun yang tidak memublikasikan email; hasil kosong tidak membuktikan akun tidak ada. Akun eksplisit yang diberikan operator dan tautan sumber tetap merupakan kandidat sumber tersendiri, bukan bukti email atau kepemilikan bersama.
+When an email is given, an index result must mention the same mailbox in its title or snippet. An email that appears only as a URL parameter is not enough. `mira+other@example.org`, `other.mira@example.org` and `mira@example.org.evil.test` are different from `mira@example.org`. With an additional name or username, that identity clue is still checked. This restriction can miss accounts that do not publish the email; an empty result does not prove an account does not exist. Explicit accounts given by the operator and source links remain source candidates of their own, not proof of the email or of shared ownership.
 
-`-organization` dapat diulang untuk maksimal empat organisasi berbeda. Organisasi dipakai dalam variasi query dan pengurutan hasil, tidak menjadi fakta pekerjaan atau menaikkan confidence identitas. Organisasi saja tidak cukup untuk memulai pencarian orang; tambahkan nama, email, akun atau URL. `-company` tetap tersedia untuk petunjuk kantor dan perbandingan terhadap field sumber yang benar-benar terbaca. Variasi query SearXNG tetap dibatasi empat; budget/deadline dapat menghentikan varian sebelum semua petunjuk dicoba.
+`-organization` can be repeated for up to four different organizations. Organizations are used in query variations and result ranking; they do not become employment facts or raise identity confidence. An organization alone is not enough to start a person search; add a name, email, account or URL. `-company` remains available for an employer clue and comparison against source fields that were actually read. SearXNG query variations are still limited to four; budget or deadline can stop the variants before every clue is tried.
 
-Email/organisasi didukung oleh mode pencarian web, SearXNG, DuckDuckGo, Bing, Google HTML, Brave, dan Google API. Adapter username/API langsung menolaknya agar petunjuk tidak diabaikan diam-diam. Google HTML saat ini membaca judul/link, sehingga email yang hanya ada di cuplikan dapat terlewat. Fallback judul Wikipedia dilewati pada query email, karena tidak dapat mempertahankan batas mailbox tersebut.
+Email and organization are supported by the web, SearXNG, DuckDuckGo, Bing, Google HTML, Brave and Google API search modes. Username and direct API adapters reject them so that clues are not silently ignored. Google HTML currently reads titles and links, so an email present only in a snippet can be missed. The Wikipedia title fallback is skipped for email queries because it cannot keep the mailbox restriction.
 
-## Cara akun tertaut ditemukan
+## How linked accounts are found
 
-`-discover-accounts` mengizinkan penelusuran akun publik tambahan. Akun yang diberikan langsung melalui `-account` tetap diambil sebagai seed tanpa flag ini; penelusuran akun tambahan melalui tautan sumber, termasuk `rel="me"`, memerlukan flag tersebut. Penelusuran biografi publik biasa tetap tersedia.
+`-discover-accounts` permits searching for additional public accounts. Accounts given directly through `-account` are still fetched as seeds without this flag; following additional accounts through source links, including `rel="me"`, requires it. Ordinary public biography research remains available.
 
-Petunjuk tautan yang diterima meliputi `rel="me"`, label eksplisit seperti `My Instagram`, `Second account`, atau `Akun kedua`, dan tautan platform di area detail profil yang didukung. Tautan perusahaan, navigasi/footer, elemen tersembunyi, mention biasa, URL posting, jalur login, query redirect yang tidak dikenal, dan host tiruan tidak dipromosikan menjadi akun pribadi melalui aturan baru ini.
+Accepted link signals include `rel="me"`, explicit labels such as `My Instagram`, `Second account` or `Akun kedua`, and platform links in the supported profile detail area. Company links, navigation and footer links, hidden elements, ordinary mentions, post URLs, login paths, unknown redirect queries and lookalike hosts are not promoted to personal accounts by these rules.
 
-Route profil yang didukung: Instagram, GitHub, DEV, LinkedIn, Facebook, X/Twitter, TikTok, YouTube handle, Threads, Reddit user, Pinterest, dan Bluesky handle. Registry pencarian yang lebih luas tidak berarti setiap route mempunyai adapter profil khusus. Halaman yang tidak bisa dibaca dapat tetap berstatus `BLOCKED`.
+Supported profile routes: Instagram, GitHub, DEV, LinkedIn, Facebook, X/Twitter, TikTok, YouTube handles, Threads, Reddit users, Pinterest and Bluesky handles. A broader search registry does not mean every route has a dedicated profile adapter. Pages that cannot be read may stay `BLOCKED`.
 
-Sebuah redirect dari akun yang dipublikasikan ke handle/platform lain tidak diterima sebagai kandidat akun tersebut. Alias route yang dikenal, seperti Twitter ke X, dapat dibandingkan tanpa menghapus URL/kutipan sumber aslinya. Nama/handle yang mirip tidak memverifikasi bahwa pemiliknya sama.
+A redirect from a published account to another handle or platform is not accepted as a candidate for that account. Known route aliases, such as Twitter to X, can be compared without removing the original source URL or quote. Similar names or handles do not verify a shared owner.
 
-Tautan mengikuti budget request, batas kandidat, deadline, pembatalan, deduplikasi dan batas langkah riset yang sudah ada. Maksimal empat langkah `follow_link` digunakan dalam satu percobaan pengumpulan; batas tersebut bukan jaminan empat akun akan ditemukan. Percobaan saat resume tetap memakai sisa budget sesi. Hasil dapat mencakup biografi dan sumber pendukung, bukan hanya akun sosial. Tidak ada enumerasi akun private, pengecekan password, pengecekan keberadaan mailbox melalui login/reset, atau pengiriman pesan.
+Links follow the existing request budget, candidate limit, deadline, cancellation, deduplication and research step limits. At most four `follow_link` steps are used in one collection attempt; that limit does not guarantee four accounts will be found. Resumed attempts use the remaining session budget. Results can include biographies and supporting sources, not only social accounts. There is no enumeration of private accounts, no password checking, no mailbox existence check through login or reset, and no message sending.
 
-## Review dan melanjutkan sesi
+## Review and resuming a session
 
 ```powershell
-.\bin\pmiyc.exe next -input data/hasil.json -out data/kartu-review-baru.json
-.\bin\pmiyc.exe challenge -input data/hasil.json -out data/hasil-reviewed.json
-.\bin\pmiyc.exe search -input data/hasil.json -config configs/collector-default-v3.json -organization "Organisasi tambahan"
-.\bin\pmiyc.exe search -input data/hasil.json -config configs/collector-default-v3.json -discover-accounts=false
+.\bin\pmiyc.exe next -input data/results.json -out data/new-review-cards.json
+.\bin\pmiyc.exe challenge -input data/results.json -out data/results-reviewed.json
+.\bin\pmiyc.exe search -input data/results.json -config configs/collector-default-v3.json -organization "Additional organization"
+.\bin\pmiyc.exe search -input data/results.json -config configs/collector-default-v3.json -discover-accounts=false
 ```
 
-Kartu review memuat `linked_from`, alasan penemuan, serta evidence tautan dengan kutipan dan provenance jika tersedia. Bukti tersebut adalah pernyataan dari sumber; sumber dapat keliru, usang, atau merujuk akun yang bukan milik subjek. Kandidat tetap `PENDING` dan memerlukan review. Konfirmasi identitas tidak memverifikasi semua klaim, dan input email/organisasi tidak otomatis menjadi evidence atau PES.
+Review cards contain `linked_from`, the reason for discovery, and link evidence with quote and provenance when available. That evidence is a statement from the source; sources can be wrong, outdated, or refer to an account that is not the subject's. Candidates stay `PENDING` and need review. Identity confirmation does not verify every claim, and email or organization input does not automatically become evidence or PES.
 
-Email/organisasi/pilihan penelusuran disimpan saat resume. Konfigurasi harus sama dengan sesi asal. Email yang sudah ditetapkan tidak bisa diganti ke mailbox lain dalam sesi yang sama. `-discover-accounts=false` secara eksplisit mematikan penelusuran akun tambahan pada percobaan berikutnya, tanpa menghapus evidence yang sudah tersimpan. Snapshot lama tanpa field baru tetap dapat dibaca oleh versi ini; binary lama dengan decoder ketat dapat menolak snapshot baru.
+Email, organization and discovery choices are kept on resume. The configuration must match the original session. An email already set cannot be changed to another mailbox in the same session. `-discover-accounts=false` explicitly turns off additional account discovery on the next attempt, without removing evidence already stored. Old snapshots without the new fields can still be read by this version; old binaries with a strict decoder may reject new snapshots.
 
-## CAPTCHA, login dan pembatasan
+## CAPTCHA, login and restrictions
 
-Collector mengenali marker challenge, password form yang terlihat, kebutuhan JavaScript, consent dan pembatasan sumber. Hambatan dilaporkan sebagai `BLOCKED` dengan tindak lanjut sumber publik lain atau API berizin; bukan `EMPTY` atau evidence profil. Widget CAPTCHA biasa pada form kontak dan artikel yang membahas CAPTCHA diuji agar tidak selalu dianggap halaman pemblokiran.
+The collector recognizes challenge markers, visible password forms, JavaScript requirements, consent pages and source restrictions. Barriers are reported as `BLOCKED` with a suggestion to use another public source or a permitted API; they are not `EMPTY` and not profile evidence. Ordinary CAPTCHA widgets on contact forms, and articles that discuss CAPTCHA, are tested so they are not always treated as blocking pages.
 
-Tidak ada bypass CAPTCHA/login, impor cookie browser, atau penyimpanan password pada perubahan ini. Gunakan antarmuka verifikasi normal layanan atau API resmi yang sesuai izin. Collector GitHub yang sudah ada mendukung token melalui `GITHUB_TOKEN`; token tidak ditulis ke snapshot konfigurasi. Tidak ada pengujian login/CAPTCHA pada layanan nyata dalam implementasi ini.
+This change adds no CAPTCHA or login bypass, no browser cookie import and no password storage. Use the service's normal verification interface or an official API that fits your permission. The existing GitHub collector supports a token through `GITHUB_TOKEN`; the token is not written to configuration snapshots. No login or CAPTCHA testing against real services was done for this implementation.
 
-## Demo offline
+## Offline demo
 
 ```powershell
 .\bin\pmiyc.exe candidates -input fixtures/linked-accounts-demo.json
-.\bin\pmiyc.exe next -input fixtures/linked-accounts-demo.json -out data/demo-link-review-baru.json
-.\bin\pmiyc.exe analyze -input fixtures/linked-accounts-demo.json -out data/demo-link-score-baru.json
+.\bin\pmiyc.exe next -input fixtures/linked-accounts-demo.json -out data/new-demo-link-review.json
+.\bin\pmiyc.exe analyze -input fixtures/linked-accounts-demo.json -out data/new-demo-link-score.json
 ```
 
-Fixture tersebut dibuat secara sintetis untuk memperlihatkan tiga kandidat dan bukti tautan. Tidak ada URL yang diakses ketika fixture ditulis atau ketika perintah review/analisis di atas dijalankan. URL akun di dalamnya tidak menyatakan akun tersebut benar-benar ada. Semua kandidat tetap memerlukan review, sehingga PES tidak diberikan.
+The fixture was written synthetically to show three candidates and their link evidence. No URL was accessed when the fixture was written or when the review and analysis commands above run. The account URLs in it do not claim that those accounts exist. All candidates still need review, so no PES is given.
 
-## Validasi
+## Validation
 
-Test mencakup query email-only melalui SearXNG test loopback; mailbox yang mirip dan suffix penyerang; varian query dan fallback yang mempertahankan email; resume tanpa mutasi snapshot asal; input tidak menjadi evidence/PES; parsing route profil; opt-in termasuk `rel="me"`; tautan perusahaan/tersembunyi/post/login; redirect berganti pemilik; chain/cycle/budget/cancel; provenance pada kartu review; serta hambatan akses dan kontrol halaman publik.
+Tests cover email-only queries through a SearXNG loopback test server; lookalike mailboxes and attacker suffixes; query variants and fallbacks that keep the email; resume without mutating the original snapshot; input not becoming evidence or PES; profile route parsing; opt-in including `rel="me"`; company, hidden, post and login links; redirects that change owner; chains, cycles, budgets and cancellation; provenance on review cards; and access barriers with public page controls.
 
-Pengujian memakai fixture, mock HTTP dan test loopback. Belum ada ukuran keberhasilan penemuan akun sekunder, precision identitas, atau keandalan provider di jaringan nyata. Uji live memerlukan scope akun/domain, dasar izin, teknik yang diizinkan, dan batas request terlebih dahulu.
+Testing uses fixtures, HTTP mocks and loopback test servers. There is no measurement yet of success in finding secondary accounts, identity precision, or provider reliability on real networks. Live testing requires the account or domain scope, the basis of permission, allowed techniques and request limits to be set first.
 
-Pada validasi 29 November 2026, seluruh test Go dan vet lulus, termasuk 23 fungsi test baru. Race checks collector/search/domain/identity lulus; 19 test fitur baru dijalankan langsung di Windows dan enam test reporter Python lulus. Replay corpus ekstraksi lama tetap menghasilkan TP 16/FP 0/FN 0 pada 24 kasus; corpus koreksi lama tetap TP 2/FP 0/FN 0 pada enam kasus. Angka tersebut berasal dari regression set development dan tidak mengukur akurasi identitas nyata.
+In the 29 November 2026 validation, all Go tests and vet passed, including 23 new test functions. Race checks for collector, search, domain and identity passed; 19 new feature tests were run directly on Windows and six Python reporter tests passed. Replaying the old extraction corpus still gave TP 16 / FP 0 / FN 0 on 24 cases; the old corrections corpus stayed at TP 2 / FP 0 / FN 0 on six cases. These numbers come from the development regression set and do not measure accuracy on real identities.
 
-[Ringkasan validasi dan hash artefak](../benchmarks/results/2026-11-29-public-discovery.json) menyimpan hasil pemeriksaan, daftar test baru, hash kode dengan line ending LF, serta referensi log lokal. Demo offline menghasilkan tiga kandidat `PENDING`, dua kartu dengan bukti tautan sumber, dan PES `null` sebelum identitas direview.
+The [validation summary and artifact hashes](../benchmarks/results/2026-11-29-public-discovery.json) stores check results, the list of new tests, code hashes with LF line endings, and local log references. The offline demo produces three `PENDING` candidates, two cards with source link evidence, and a `null` PES before identities are reviewed.

@@ -1,26 +1,26 @@
-# Ringkasan setelah konfirmasi identitas
+# Summary after identity confirmation
 
-`challenge` sekarang langsung menampilkan ringkasan gabungan setelah keputusan disimpan. Untuk membaca ulang atau mengekspor laporan:
+`challenge` shows a combined summary right after decisions are saved. To read it again or export the report:
 
 ```powershell
-.\bin\pmiyc.exe profile -input data/hasil-reviewed.json -out data/profile-report.json
+.\bin\pmiyc.exe profile -input data/results-reviewed.json -out data/profile-report.json
 ```
 
-Laporan hanya memakai kandidat dengan keputusan `CONFIRM`. Kandidat `UNSURE`, `PENDING`, dan `REJECT` tercatat sebagai profil yang dikecualikan dan tidak menyumbangkan klaim kepada ringkasan. Tanpa profil terkonfirmasi, perintah menampilkan `IDENTITY_REVIEW_REQUIRED`. Pengguna tetap harus menentukan apakah profil-profil tersebut milik orang yang dimaksud.
+The report uses only candidates with a `CONFIRM` decision. `UNSURE`, `PENDING` and `REJECT` candidates are recorded as excluded profiles and contribute no claims to the summary. Without a confirmed profile, the command shows `IDENTITY_REVIEW_REQUIRED`. The user still has to decide whether those profiles belong to the intended person.
 
-Nama input pencarian disajikan terpisah dari nama yang diamati pada sumber. Field profil terstruktur seperti workplace, role, website, dan location tetap ditampilkan dengan provenance. Pekerjaan, pendidikan, profesi, serta hubungan lain dikelompokkan terpisah. Klaim identik dapat mempunyai beberapa referensi, tetapi jumlah sumber tidak dianggap bukti independen atau kenaikan confidence.
+The searched name is presented separately from names observed in sources. Structured profile fields such as workplace, role, website and location are still shown with provenance. Employment, education, profession and other relationships are grouped separately. Identical claims can have several references, but the number of sources is not treated as independent proof or a confidence increase.
 
-`public_names` menampilkan hubungan nama panggung dan nama publik dari kandidat terkonfirmasi dengan kutipan dan sumber. Ini terpisah dari `observed_names` pada profil dan tidak memilih satu nama legal secara otomatis. Perbedaan nama untuk alias yang sama menghasilkan `PUBLIC_NAME_VARIANTS`. Lihat [ekstraksi nama publik](PUBLIC-NAMES.md).
+`public_names` shows relationships between stage names and public names from confirmed candidates, with quote and source. This is separate from `observed_names` on a profile and does not automatically pick one legal name. Different names for the same alias produce `PUBLIC_NAME_VARIANTS`. See [public name extraction](PUBLIC-NAMES.md).
 
-Setiap klaim mempertahankan kandidat asal, subjek yang tertulis, ID hubungan, metode, keputusan review, kutipan literal, sumber, dan periode. Bukti judul profil dan bukti isi ditampilkan terpisah bila atribusi memerlukan keduanya. Hubungan yang ditolak tidak dipakai; ID-nya tetap tercatat. Usulan Ollama yang belum diterima berada di `pending_relations`; setelah `review-relation ... -decision ACCEPT`, usulan dapat bergabung dengan kelompok klaim sumber. Statusnya tetap belum terverifikasi.
+Every claim keeps the origin candidate, the written subject, relationship ID, method, review decision, literal quote, source and period. Profile title evidence and content evidence are shown separately when attribution needs both. Rejected relationships are not used; their IDs are still recorded. Ollama proposals not yet accepted are in `pending_relations`; after `review-relation ... -decision ACCEPT`, a proposal can join the group of source claims. It remains unverified.
 
-Laporan menandai beberapa employer yang disebut dalam headline atau klaim present-tense, serta employer yang muncul dalam klaim historis dan klaim present-tense/headline. Penanda ini meminta pemeriksaan periode. Orang dapat bekerja di beberapa tempat atau kembali ke employer lama; laporan tidak memilih salah satu atau menyatakan sumber pasti bertentangan.
+The report flags several employers named in headlines or present-tense claims, and employers that appear in both historical claims and present-tense or headline claims. These flags ask for a period check. A person can work in several places or return to a former employer; the report does not pick one or state that sources definitely contradict each other.
 
-Laporan adalah hasil turunan untuk dibaca, bukan snapshot input untuk `search`, `challenge`, atau `enrich`. Gunakan snapshot reviewed asli untuk melanjutkan proses. Perintah tidak melakukan request jaringan, ekstraksi ulang, perubahan keputusan, atau penghitungan PES.
+The report is a derived result for reading, not an input snapshot for `search`, `challenge` or `enrich`. Use the original reviewed snapshot to continue the process. The command makes no network requests, re-extraction, decision changes or PES computation.
 
-## Demo fiktif yang dapat dijalankan ulang
+## A repeatable fictional demo
 
-Semua nama, institusi, akun, dan observasi pada fixture berikut adalah data demonstrasi sintetis. URL tidak diambil dari jaringan.
+All names, institutions, accounts and observations in this fixture are synthetic demonstration data. The URLs are not fetched from the network.
 
 ```powershell
 .\bin\pmiyc.exe enrich -input fixtures/profile-review-demo.json -out data/demo-enriched.json
@@ -28,4 +28,4 @@ Semua nama, institusi, akun, dan observasi pada fixture berikut adalah data demo
 .\bin\pmiyc.exe profile -input data/demo-reviewed.json -out data/demo-profile.json
 ```
 
-Ringkasan akan mempertahankan variasi nama `Lila` dan `Lila Utami`, profesi pada Instagram, pekerjaan di Cedar University, serta pendidikan di Harbor University. Fixture ini menguji alur aplikasi, bukan keberhasilan penemuan profil nyata. Output tidak menimpa file yang sudah ada.
+The summary keeps the name variants `Lila` and `Lila Utami`, the profession on Instagram, the job at Cedar University and the education at Harbor University. The fixture tests the application flow, not success in finding real profiles. Output does not overwrite existing files.

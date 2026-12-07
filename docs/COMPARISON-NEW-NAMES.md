@@ -1,69 +1,69 @@
-# Perbandingan rules dan Ollama pada nama baru
+# Rules versus Ollama on new names
 
-Tanggal pengujian: 24 Oktober 2026. Nama Katie Moussouris, Meredith Whittaker, dan Enda Nasution tidak ditemukan dalam pencarian teks snapshot lokal sebelum pengujian ini. Nama dipilih untuk mencakup biografi Inggris, jabatan di organisasi nirlaba, dan profil Indonesia. Sampel ini kecil dan dipakai untuk diagnosis serta pengembangan, bukan benchmark independen atau pengukuran akurasi umum.
+Test date: 24 October 2026. The names Katie Moussouris, Meredith Whittaker and Enda Nasution were not found by a text search of local snapshots before this test. They were chosen to cover English biographies, positions at a nonprofit and an Indonesian profile. The sample is small and used for diagnosis and development, not as an independent benchmark or general accuracy measurement.
 
-## Metode
+## Method
 
-Setiap nama dicari sekali menggunakan `search -source web`, konfigurasi gratis yang sudah ada, dan batas lima kandidat. Ketiganya menghasilkan status PARTIAL dengan masing-masing lima kandidat; jumlah observasi adalah 25, 26, dan 27. Snapshot koleksi yang sama kemudian diproses oleh rules dan Qwen pada versi sebelum perubahan (`0a1375d`, `relations-v3`) dan versi setelah perubahan (`relations-v4`). Tidak ada pencarian ulang untuk memperbaiki hasil perbandingan. Hash observasi OBSERVED cocok pada semua replay.
+Each name was searched once using `search -source web`, the existing free configuration and a limit of five candidates. All three produced status PARTIAL with five candidates each; observation counts were 25, 26 and 27. The same collection snapshots were then processed by rules and Qwen on the version before the change (`0a1375d`, `relations-v3`) and after it (`relations-v4`). No search was repeated to improve the comparison. OBSERVED observation hashes matched on every replay.
 
-Model yang digunakan adalah `qwen2.5:7b` lokal, digest `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, temperature 0, num_ctx 8192, num_predict 3072, dan batas lima generasi per snapshot. Raw response dan pemetaan potongan sumber disimpan untuk pemeriksaan.
+The model used was local `qwen2.5:7b`, digest `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, temperature 0, num_ctx 8192, num_predict 3072, with a limit of five generations per snapshot. Raw responses and source passage mappings were saved for inspection.
 
-## Field yang tampil tanpa Ollama
+## Fields shown without Ollama
 
-Angka berikut adalah jumlah kandidat dengan field terisi dari lima kandidat per nama. Ini ukuran keterisian, bukan precision. Semua nilai tetap merupakan klaim sumber yang belum diverifikasi.
+The numbers are candidates with a filled field out of five per name. This measures how often fields are filled, not precision. All values remain unverified source claims.
 
-| Nama | Company sebelum | Company sesudah | Role sebelum | Role sesudah |
+| Name | Company before | Company after | Role before | Role after |
 | --- | ---: | ---: | ---: | ---: |
-| Katie Moussouris | 1, salah | 4 | 4 | 5 |
+| Katie Moussouris | 1, wrong | 4 | 4 | 5 |
 | Meredith Whittaker | 0 | 2 | 1 | 2 |
 | Enda Nasution | 0 | 0 | 0 | 2 |
 
-Kesalahan company `vulnerability disclosure` dihapus. Bentuk founder/CEO kini dipisahkan dari Luta Security, termasuk pada [halaman resmi perusahaan](https://www.lutasecurity.com/founder-ceo). Role Chief Policy Officer dipisahkan dari HackerOne pada snippet [Black Hat USA 2015](https://blackhat.com/us-15/speakers/Katie-Moussouris.html). Halaman tersebut adalah sumber lama; pernyataan berbentuk kini di dalamnya tidak membuktikan pekerjaan saat ini.
+The wrong company `vulnerability disclosure` was removed. The founder/CEO form is now separated from Luta Security, including on the [official company page](https://www.lutasecurity.com/founder-ceo). The Chief Policy Officer role was separated from HackerOne in the [Black Hat USA 2015](https://blackhat.com/us-15/speakers/Katie-Moussouris.html) snippet. That page is an old source; present-tense statements in it do not prove current employment.
 
-Snapshot Meredith kini menghasilkan president/Signal Foundation dari pengantar biografi dan President/Signal dari bentuk posesif. [Pengumuman Burda](https://www.burda.com/en/news/meredith-whittaker-joins-burdas-board-directors/) juga menyebut perannya di Signal. Pada Enda, profesi penulis pada pengantar biografi serta Digital Activist, Co-Founder, dan Strategic Communication Advisor & Startup Mentor pada headline tampil terpisah. Company tetap kosong karena daftar organisasi pada headline belum direkonsiliasi menjadi perusahaan individual.
+The Meredith snapshot now yields president/Signal Foundation from the biography introduction and President/Signal from the possessive form. A [Burda announcement](https://www.burda.com/en/news/meredith-whittaker-joins-burdas-board-directors/) also mentions the role at Signal. For Enda, the writer profession in the biography introduction and Digital Activist, Co-Founder and Strategic Communication Advisor & Startup Mentor in the headline appear separately. Company stays empty because the list of organizations in the headline has not been reconciled into individual companies.
 
-Salah satu hasil pencarian adalah Sorie Enda Nasution. Pengantar biografinya menyebut nama yang lebih panjang dan tidak boleh digunakan sebagai hubungan Enda Nasution. Model sempat mengusulkan jabatan dari halaman tersebut; validator v4 menolaknya dengan `SUBJECT_NAME_CONFLICT`, terlepas dari validitas tahun yang diajukan.
+One search result is Sorie Enda Nasution. Its biography introduction names a longer name and must not be used as an Enda Nasution relationship. The model once proposed a position from that page; the v4 validator rejected it with `SUBJECT_NAME_CONFLICT`, regardless of whether the proposed year was valid.
 
-## Kontribusi Ollama
+## Ollama's contribution
 
-| Nama | Usulan lolos sebelum | Ditolak sebelum | Usulan lolos sesudah | Ditolak sesudah |
+| Name | Proposals passed before | Rejected before | Passed after | Rejected after |
 | --- | ---: | ---: | ---: | ---: |
 | Katie Moussouris | 1 | 15 | 5 | 1 |
 | Meredith Whittaker | 2 | 11 | 4 | 3 |
 | Enda Nasution | 0 | 3 | 4 | 2 |
 | Total | 3 | 29 | 13 | 6 |
 
-Lolos berarti lulus pemeriksaan sumber dan struktur. Angka ini bukan jumlah fakta benar atau fakta baru: sebagian usulan mengulang hasil rules, hanya berbeda kapitalisasi, atau mengambil satu bagian dari jabatan gabungan. Setelah deduplikasi pipeline, terdapat enam baris model tambahan dibanding replay rules. Contohnya adalah klaim President of Signal pada snippet profil pembicara dan label Tokoh Blogger Indonesia pada transkrip kedutaan. Model juga mempertahankan `Suvarna.ID & HiPajak` sebagai satu nilai organisasi; operator harus memeriksa interpretasi daftar tersebut sebelum menerima hubungan.
+Passed means it passed source and structure checks. It is not the number of true or new facts: some proposals repeat rules results, differ only in capitalization, or take one part of a combined title. After pipeline deduplication there were six additional model rows compared with the rules replay. Examples are the President of Signal claim in a speaker profile snippet and the label Tokoh Blogger Indonesia in an embassy transcript. The model also kept `Suvarna.ID & HiPajak` as a single organization value; the operator must check how to read that list before accepting the relationship.
 
-Jumlah field ringkasan pada mode hybrid sama dengan rules sampai hubungan model diterima melalui `review-relation`. Konfirmasi identitas kandidat tidak menerima hubungan model. Penerimaan operator juga tidak membuat klaim sumber otomatis benar atau memenuhi syarat PES.
+Summary field counts in hybrid mode equal rules until model relationships are accepted through `review-relation`. Confirming a candidate identity does not accept model relationships. Operator acceptance also does not make a source claim true or PES-eligible.
 
-Total durasi generasi yang tercatat pada 15 kandidat turun dari 135.929 detik ke 32.967 detik dalam satu pass ini. Input model dan cara menghasilkan kutipan berubah, sehingga angka tersebut bukan jaminan peningkatan kecepatan pada beban lain. Tidak dilakukan pengulangan untuk mengukur variasi runtime atau mengendalikan kondisi pemanasan model.
+Total recorded generation time across 15 candidates fell from 135.929 seconds to 32.967 seconds in this single pass. Model input and the way quotes are produced changed, so the figure does not guarantee a speedup on other loads. No repetition was done to measure runtime variance or control for model warm-up.
 
-## Perubahan yang diuji
+## Changes tested
 
-- Rules menangani preposisi `for`, jabatan `of` organisasi, bentuk posesif, headline dengan koma, pola organisasi-jabatan-nama, dan pengantar biografi dengan tanggal lahir.
-- Frasa bidang setelah `in` tidak langsung menjadi employer; institusi dengan penanda jelas tetap didukung.
-- Potongan input mempertahankan teks sumber, menghapus duplikasi, membatasi konteks, dan mencapai penyebutan nama yang lebih jauh dalam observasi panjang.
-- Model memilih ID potongan pendek; kutipan dipasang aplikasi dari sumber asli, bukan ditulis ulang model.
-- Validator menolak nama personal yang lebih panjang pada pengantar biografi dan badan kolektif yang dijadikan jabatan individu. Koreksi periode serta jenis hubungan tetap memerlukan dukungan sumber.
+- Rules handle the preposition `for`, positions `of` an organization, possessive forms, headlines with commas, the organization-title-name pattern, and biography introductions with birth dates.
+- Field phrases after `in` do not directly become employers; institutions with clear markers are still supported.
+- Input passages keep source text, remove duplicates, bound context and reach later name mentions in long observations.
+- The model picks short passage IDs; the application attaches the quote from the original source instead of the model rewriting it.
+- The validator rejects longer personal names in biography introductions and collective bodies used as individual titles. Period and relationship type corrections still need source support.
 
-`go test ./...`, `go vet ./...`, dan build Windows lulus. Corpus regresi 13 kasus sebelumnya juga dijalankan pada Qwen nyata: sepuluh hubungan yang diharapkan dipertahankan, empat kasus negatif tidak menghasilkan hubungan yang dipertahankan. Ini corpus yang sudah diketahui, bukan bukti generalisasi.
+`go test ./...`, `go vet ./...` and the Windows build passed. The earlier 13-case regression corpus was also run on the real Qwen: the ten expected relationships were kept and the four negative cases produced none. This is a known corpus, not evidence of generalization.
 
-## Artefak dan reproduksi
+## Artifacts and reproduction
 
-Artefak lokal berada pada ignored `data/new-name-comparison-20261024/`:
+Local artifacts are in the ignored `data/new-name-comparison-20261024/`:
 
-- `*-before-rules.json`: hasil koleksi awal.
-- `*-before-hybrid.json`: Qwen sebelum perubahan.
-- `*-final-rules.json` dan `*-final-hybrid.json`: replay setelah perubahan.
-- `comparison.json`: keterisian field, jumlah usulan, durasi, dan hash observasi/input.
-- `regression-v4.json`: keluaran corpus regresi dengan model nyata.
+- `*-before-rules.json`: initial collection results.
+- `*-before-hybrid.json`: Qwen before the change.
+- `*-final-rules.json` and `*-final-hybrid.json`: replays after the change.
+- `comparison.json`: field filling, proposal counts, durations and observation and input hashes.
+- `regression-v4.json`: regression corpus output with the real model.
 
-Contoh replay yang memakai snapshot identik:
+Example replay using the identical snapshot:
 
 ```powershell
 .\bin\pmiyc.exe enrich -input data/new-name-comparison-20261024/katie-before-rules.json -out data/katie-rules-replay.json
 .\bin\pmiyc.exe enrich -input data/new-name-comparison-20261024/katie-before-rules.json -out data/katie-hybrid-replay.json -model qwen2.5:7b -debug-extraction
 ```
 
-Pengujian ini menunjukkan masalah rules yang dapat diperbaiki dan peningkatan usulan model yang dapat diperiksa. Masih diperlukan penilaian independen atas atribusi orang, periode yang sebenarnya berlaku, konflik antarsumber, daftar beberapa organisasi, dan profil dengan bukti tipis. Tidak ada klaim kesiapan Black Hat Arsenal dari sampel ini.
+This test shows rules problems that can be fixed and an increase in model proposals that can be checked. Independent judgment is still needed on person attribution, periods that actually apply, conflicts between sources, lists of several organizations and profiles with thin evidence. No Black Hat Arsenal readiness is claimed from this sample.

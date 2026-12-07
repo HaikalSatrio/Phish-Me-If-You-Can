@@ -1,18 +1,18 @@
-# Keandalan akses publik
+# Public access reliability
 
-Keberhasilan koneksi, tersedianya hasil pencarian, dan kecocokan identitas adalah tiga ukuran berbeda. HTTP 200 belum membuktikan halaman berisi hasil yang dapat dipakai. Kandidat yang ditemukan tetap memerlukan review identitas.
+Connection success, availability of search results and identity match are three different measures. HTTP 200 does not prove a page contains usable results. Candidates that are found still need identity review.
 
-## Konfigurasi default
+## Default configuration
 
-Pencarian baru menggunakan `configs/collector-default-v3.json`. Profil ini mengaktifkan antrean per host, cooldown persisten, penghormatan `Retry-After`, maksimal satu retry, dan maksimal 5 detik menunggu cooldown. Jeda minimum adalah 1 detik per host dan 6 detik untuk pencarian. State disimpan di `data/access-state`, relatif terhadap direktori kerja. Resolver sistem dan negosiasi TLS standar tetap dipakai, kecuali `html.duckduckgo.com` yang di-resolve lewat DNS-over-HTTPS Cloudflare karena sebagian resolver ISP memblokirnya. Versi v2 (resolver sistem untuk semua host) tetap tersedia untuk me-resume sesi lama.
+New searches use `configs/collector-default-v3.json`. This profile enables a per-host queue, persistent cooldown, respect for `Retry-After`, at most one retry, and at most 5 seconds of waiting on a cooldown. The minimum delay is 1 second per host and 6 seconds for search. State is stored in `data/access-state`, relative to the working directory. The system resolver and standard TLS negotiation are still used, except for `html.duckduckgo.com`, which is resolved through Cloudflare DNS-over-HTTPS because some ISP resolvers block it. Version v2 (system resolver for every host) remains available to resume old sessions.
 
-Profil default belum diuji ulang terhadap penyedia secara live; angka pilot di laporan akses hanya berlaku pada konfigurasi yang direkam dalam laporan tersebut. Peningkatan jeda/retry dapat menambah latensi. Browser Google dan fan-out engine SearXNG tetap berada di luar antrean HTTP ini.
+The default profile has not been retested live against providers; the pilot numbers in the access report apply only to the configuration recorded in that report. Longer delays and retries can add latency. The Google browser and SearXNG engine fan-out are still outside this HTTP queue.
 
-Konfigurasi `collector-v1.json` tetap tersedia untuk reproduksi dan melanjutkan sesi lama. Resume harus menyertakan `-config` yang sama dengan sesi asal; perubahan default tidak mengubah snapshot lama.
+The `collector-v1.json` configuration remains available for reproduction and for continuing old sessions. Resume must pass the same `-config` as the original session; changing the default does not change old snapshots.
 
-## Menjalankan di WSL
+## Running on WSL
 
-Dari direktori repository, dengan SearXNG lokal berjalan pada port 8888:
+From the repository directory, with a local SearXNG running on port 8888:
 
 ```bash
 go build -o bin/pmiyc ./cmd/pmiyc
@@ -20,62 +20,62 @@ go build -o bin/pmiyc ./cmd/pmiyc
   -config configs/collector-reliable-v4.json
 ```
 
-Profil ini bersifat opt-in. Konfigurasi lama tetap tersedia untuk reproduksi baseline. Ia memilih engine Bing dan Yahoo di SearXNG setelah probe lokal; ketersediaannya tetap bergantung pada instance dan layanan asal. Profil `collector-reliable.json`, `v2`, dan `v3` merupakan konfigurasi eksperimen sebelumnya, bukan rekomendasi penggunaan saat ini.
+This profile is opt-in. Old configurations remain available to reproduce the baseline. It selects the Bing and Yahoo engines in SearXNG after local probing; their availability still depends on the instance and the origin services. The `collector-reliable.json`, `v2` and `v3` profiles are earlier experimental configurations, not current recommendations.
 
-## Perubahan yang tersedia
+## Available changes
 
-| Bagian | Perilaku |
+| Area | Behavior |
 |---|---|
-| Pemilihan engine | Saat `searxng_engines` diisi, request tidak lagi menyertakan `categories=general`. Ini mencegah SearXNG menambahkan engine kategori umum di luar pilihan. |
-| DNS DuckDuckGo | Profil memakai DNS over HTTPS Cloudflare hanya untuk `html.duckduckgo.com`. Sertifikat tetap diperiksa dan tujuan nonpublik tetap ditolak. Host lain memakai resolver sistem. |
-| TLS Bing | `classical_tls_hosts` membatasi kurva pertukaran kunci ke X25519/P-256/P-384 hanya untuk `www.bing.com`. TLS minimum 1.2, pemeriksaan sertifikat/hostname, dan pemeriksaan alamat tetap aktif. Profil ini tidak menawarkan pertukaran kunci post-quantum pada host tersebut. |
-| Jarak request | Jadwal per host dibagi antarproses yang menggunakan `access.state_dir` sama: minimum 1 detik, atau 6 detik untuk pencarian. Request memesan slot, lalu jarak antar-start tetap diperiksa agar proses cepat tidak terus mengambil giliran proses lain. |
-| Retry | Maksimum satu retry pada profil ini untuk timeout atau HTTP 502/503/504, mengikuti batas waktu dan budget. Kegagalan sertifikat tidak diulang. |
-| Pembatasan | HTTP 429 mengikuti `Retry-After`, atau menunggu 15 menit jika tidak ada. HTTP 401/403 serta halaman challenge/login juga menimbulkan cooldown. |
-| Cooldown pendek | Profil ini mengizinkan total tunggu cooldown sampai 5 detik per pemanggilan gate, jika masih muat dalam deadline sesi. Perpanjangan cooldown tidak mereset jatah tunggu. Cooldown lebih panjang dicatat sebagai request yang ditunda. |
-| Engine tersuspensi | SearXNG mengelola cooldown masing-masing engine. Kegagalan satu engine tidak menutup akses ke seluruh layanan lokal. |
-| Audit | `search.access` menyimpan host, hasil koneksi, status HTTP, durasi, dan alasan penundaan. Query dan kredensial tidak disalin ke catatan transport ini. |
+| Engine selection | When `searxng_engines` is set, the request no longer includes `categories=general`. This stops SearXNG from adding general category engines beyond your choice. |
+| DuckDuckGo DNS | The profile uses Cloudflare DNS over HTTPS only for `html.duckduckgo.com`. Certificates are still checked and non-public destinations still rejected. Other hosts use the system resolver. |
+| Bing TLS | `classical_tls_hosts` limits the key exchange curves to X25519/P-256/P-384 only for `www.bing.com`. Minimum TLS 1.2, certificate and hostname checks, and address checks stay active. This profile does not offer post-quantum key exchange to that host. |
+| Request spacing | The per-host schedule is shared between processes that use the same `access.state_dir`: minimum 1 second, or 6 seconds for search. A request reserves a slot, then the gap between starts is still checked so a fast process cannot keep taking another process's turn. |
+| Retry | At most one retry in this profile for timeouts or HTTP 502/503/504, within time and budget limits. Certificate failures are not retried. |
+| Restrictions | HTTP 429 follows `Retry-After`, or waits 15 minutes if absent. HTTP 401/403 and challenge or login pages also cause a cooldown. |
+| Short cooldown | This profile allows up to 5 seconds of total cooldown waiting per gate call, if it still fits within the session deadline. Extending a cooldown does not reset the waiting allowance. Longer cooldowns are recorded as deferred requests. |
+| Suspended engines | SearXNG manages each engine's cooldown. One failing engine does not close access to the whole local service. |
+| Audit | `search.access` stores host, connection result, HTTP status, duration and the reason for deferral. Queries and credentials are not copied into these transport records. |
 
-`access.state_dir` relatif terhadap direktori kerja. Gunakan direktori yang sama untuk semua proses yang harus berbagi batas akses. State tidak mengoordinasikan browser, aplikasi ponsel, perangkat lain, atau request engine di dalam SearXNG; pembatasan SearXNG tetap berlaku sendiri.
+`access.state_dir` is relative to the working directory. Use the same directory for all processes that must share access limits. The state does not coordinate browsers, phone apps, other devices, or engine requests inside SearXNG; SearXNG limits still apply on their own.
 
-Jika proses berhenti paksa saat menulis state, berkas `.lock` bisa tertinggal. Tool berhenti mengakses host itu, bukan mengabaikan lock. Periksa bahwa tidak ada proses PMIYC aktif sebelum membersihkan lock yang benar-benar tertinggal. Jangan menghapus berkas state untuk menghindari cooldown.
+If a process is killed while writing state, a `.lock` file may be left behind. The tool stops accessing that host rather than ignoring the lock. Make sure no PMIYC process is active before clearing a lock that was truly left behind. Do not delete state files to avoid a cooldown.
 
-## Membaca hasil
+## Reading results
 
-- `RESPONSE`: menerima respons HTTP; periksa status dan hasil parser terpisah.
-- `NETWORK_ERROR`: koneksi/request gagal, termasuk DNS, TLS, dan timeout.
-- `DEFERRED`: request tidak dikirim karena cooldown, deadline, pembatalan, atau budget. **Bukan akses sukses.**
-- `STATE_ERROR`: gagal menyimpan cooldown; periksa direktori state.
+- `RESPONSE`: an HTTP response was received; check the status and parser result separately.
+- `NETWORK_ERROR`: the connection or request failed, including DNS, TLS and timeouts.
+- `DEFERRED`: the request was not sent because of cooldown, deadline, cancellation or budget. **Not successful access.**
+- `STATE_ERROR`: the cooldown could not be saved; check the state directory.
 
-Budget mencakup percobaan request konten, termasuk retry. Lookup DNS adalah request infrastruktur di luar hitungan tersebut. Browser Google memiliki mekanisme dan penghitungan terpisah. Cache konten tidak digunakan untuk menghasilkan angka pengujian ini.
+The budget covers content request attempts, including retries. DNS lookups are infrastructure requests outside that count. The Google browser has its own mechanism and counting. No content cache was used to produce these test numbers.
 
-Instagram dapat tetap menolak akses anonim. Hasil indeks tentang Instagram bukan bukti bahwa halaman Instagram berhasil diambil. Jika akses langsung dibutuhkan, evaluasi jalur resmi yang sesuai izin dan cakupan studi; mengganti scraper saja tidak menjamin 429 hilang.
+Instagram may still refuse anonymous access. An index result about Instagram is not evidence that an Instagram page was retrieved. If direct access is needed, evaluate an official route that fits your permission and study scope; swapping scrapers alone does not guarantee the 429 goes away.
 
-## Uji ulang
+## Retesting
 
 ```bash
 python3 scripts/benchmark_consistency.py \
   --binary bin/pmiyc --config configs/collector-reliable-v4.json \
-  --rounds 3 --out data/access-run-baru
+  --rounds 3 --out data/new-access-run
 python3 scripts/report_access_reliability.py \
-  --run data/access-run-baru --out data/access-run-baru/access-summary.json
+  --run data/new-access-run --out data/new-access-run/access-summary.json
 python3 scripts/report_consistency.py \
-  --run data/access-run-baru --out data/access-run-baru/consistency-summary.json
+  --run data/new-access-run --out data/new-access-run/consistency-summary.json
 ```
 
-Runner memakai delapan nama publik, dua pekerja, jeda awal minimal enam detik, dan kontrol API GitHub untuk enam username yang sudah diketahui. Gunakan direktori baru untuk eksperimen dengan binary/config berbeda. Jangan menafsirkan pengulangan terhadap delapan orang sebagai sampel populasi besar.
+The runner uses eight public names, two workers, an initial delay of at least six seconds, and a GitHub API control for six known usernames. Use a new directory for experiments with a different binary or config. Do not read repetitions over eight people as a large population sample.
 
-## Tools yang ditelaah
+## Tools reviewed
 
-| Tool | Keputusan untuk PMIYC |
+| Tool | Decision for PMIYC |
 |---|---|
-| [SearXNG](https://docs.searxng.org/dev/search_api.html) | Dipakai; memperbaiki parameter engine pada integrasi yang sudah ada. |
-| [go-retryablehttp](https://github.com/hashicorp/go-retryablehttp) | Mendukung retry/backoff. Tidak ditambahkan karena PMIYC memerlukan penghitungan setiap percobaan, state antarproses, dan guard tujuan publik yang sudah ada. |
-| [Resty](https://github.com/go-resty/resty) | Alternatif HTTP client; migrasi penuh belum diperlukan untuk masalah yang ditemukan. |
-| [Colly](https://github.com/gocolly/colly) | Framework crawler; tidak memperbaiki sendiri DNS keliru atau pembatasan penyedia. |
-| [Instaloader](https://instaloader.github.io/troubleshooting.html) | Dokumentasinya juga menjelaskan 429 dan rate controller. Tidak dipasang sebagai klaim penyelesaian akses Instagram. |
-| [Cloudflare DNS over HTTPS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/) | Dipakai secara terbatas untuk mengatasi perbedaan resolusi DNS DuckDuckGo yang teramati. |
+| [SearXNG](https://docs.searxng.org/dev/search_api.html) | Used; fixed the engine parameter in the existing integration. |
+| [go-retryablehttp](https://github.com/hashicorp/go-retryablehttp) | Supports retry and backoff. Not added, because PMIYC needs to count every attempt, share state between processes and keep the existing public destination guard. |
+| [Resty](https://github.com/go-resty/resty) | Alternative HTTP client; a full migration is not needed for the problems found. |
+| [Colly](https://github.com/gocolly/colly) | Crawler framework; does not by itself fix wrong DNS or provider restrictions. |
+| [Instaloader](https://instaloader.github.io/troubleshooting.html) | Its documentation also describes 429 and a rate controller. Not installed as a claimed fix for Instagram access. |
+| [Cloudflare DNS over HTTPS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/) | Used in a limited way to work around an observed difference in DuckDuckGo DNS resolution. |
 
-Tidak ada dependency baru yang dipasang. Implementasi menggunakan pustaka standar Go dan mempertahankan pemeriksaan TLS serta alamat tujuan.
+No new dependencies were installed. The implementation uses the Go standard library and keeps TLS and destination address checks.
 
-Go menjelaskan dukungan konfigurasi kurva dan perubahan default hybrid key exchange dalam [dokumentasi TLS](https://go.dev/pkg/crypto/tls/?m=old) dan [rilis Go 1.26](https://go.dev/doc/go1.26). Uji lokal menemukan handshake Bing macet dengan default toolchain yang dipakai, sedangkan profil klasik merespons. Hasil ini menunjukkan masalah kompatibilitas pada jalur yang diuji; belum mengidentifikasi perangkat jaringan atau penyebab internal penyedia secara pasti.
+Go describes curve configuration and the change to default hybrid key exchange in its [TLS documentation](https://go.dev/pkg/crypto/tls/?m=old) and the [Go 1.26 release notes](https://go.dev/doc/go1.26). Local tests found the Bing handshake hanging with the default of the toolchain used, while the classical profile responded. This indicates a compatibility problem on the tested path; it does not identify the network device or the provider's internal cause with certainty.

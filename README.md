@@ -2,38 +2,38 @@
 
 [![Validate](https://github.com/HaikalSatrio/Phish-Me-If-You-Can/actions/workflows/ci.yml/badge.svg)](https://github.com/HaikalSatrio/Phish-Me-If-You-Can/actions/workflows/ci.yml)
 
-Mesin Go untuk menganalisis **exposure** seseorang dari evidence publik, dalam konteks penelitian defensif dan berbasis izin (*consent-based phishing pre-mortem*). Alat ini mengumpulkan jejak publik, meminta operator mereview identitas, lalu menghitung **Personal Exposure Score (PES)** beserta skenario penipuan yang didukung data tersebut dan langkah remediasinya.
+A Go engine that analyzes a person's **exposure** from public evidence, for defensive, consent-based research (a *consent-based phishing pre-mortem*). It collects public traces, asks an operator to review identities, then computes a **Personal Exposure Score (PES)** together with the scam scenarios that data supports and the steps to remediate them.
 
-> **Status: prototipe eksperimental.** PES adalah indeks exposure, bukan probabilitas seseorang terkena phishing. Bobot, threshold, dan rubric belum divalidasi secara empiris. Evaluasi yang ada bersifat offline dan sintetis, bukan ukuran akurasi web.
+> **Status: experimental prototype.** PES is an exposure index, not the probability that someone will be phished. Weights, thresholds and rubrics have not been empirically validated. The existing evaluations are offline and synthetic; they do not measure accuracy on the web.
 
-## Fitur utama
+## Key features
 
-- **Pengumpulan tanpa API key**: pencarian web (SearXNG lokal, DuckDuckGo, Bing RSS), GitHub, DEV Community, Bluesky, Instagram, dan URL langsung. CAPTCHA/login dilaporkan sebagai hambatan akses, tanpa bypass.
-- **Review identitas oleh manusia**: hasil selalu berupa kandidat terpisah beserta bukti; tidak ada yang otomatis menjadi identitas terkonfirmasi.
-- **Personal Exposure Score (PES)**: lima dimensi, dengan atribusi Shapley per fakta/akun dan remediasi *min-cut* (fakta mana yang perlu disembunyikan).
-- **Pemetaan skenario**: jenis pesan penipuan yang didukung fakta publik subjek, tanpa menulis pesan siap kirim.
-- **Exposure graph, ringkasan profil, dan laporan HTML mandiri** yang siap dicetak ke PDF.
-- **UI lokal** bertahap, serta ekstraksi relasi dengan aturan deterministik atau LLM lokal (Ollama) yang opsional.
-- Semua berjalan lokal; snapshot JSON tidak pernah ditimpa.
+- **Collection without API keys**: web search (local SearXNG, DuckDuckGo, Bing RSS), GitHub, DEV Community, Bluesky, Instagram and direct URLs. CAPTCHA and login walls are reported as access barriers and are never bypassed.
+- **Human identity review**: results are always separate candidates with their evidence; nothing becomes a confirmed identity automatically.
+- **Personal Exposure Score (PES)**: five dimensions, with Shapley attribution per fact and account, and *min-cut* remediation (which facts to hide).
+- **Scenario mapping**: the kinds of scam messages the subject's public facts support, without writing ready-to-send messages.
+- **Exposure graph, profile summary and a standalone HTML report** ready to print to PDF.
+- **Step-by-step local UI**, plus relationship extraction with deterministic rules or an optional local LLM (Ollama).
+- Everything runs locally; JSON snapshots are never overwritten.
 
-## Mulai cepat
+## Quick start
 
-Memerlukan Go 1.26 atau lebih baru. Jalankan dari root repository.
+Requires Go 1.26 or later. Run from the repository root.
 
 ```sh
 go build -o bin/pmiyc ./cmd/pmiyc
 go test ./...
 ```
 
-Jalankan UI lokal (Windows):
+Start the local UI (Windows):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/start-local-ui.ps1
 ```
 
-Lalu buka `http://127.0.0.1:8787`. Alternatif lintas platform: `go run ./cmd/pmiyc serve -addr 127.0.0.1:8787 -root .`. Lihat [panduan UI lokal](docs/LOCAL-UI.md).
+Then open `http://127.0.0.1:8787`. Cross-platform alternative: `go run ./cmd/pmiyc serve -addr 127.0.0.1:8787 -root .`. See the [local UI guide](docs/LOCAL-UI.md).
 
-Contoh CLI dengan dataset sintetis:
+CLI example with synthetic data:
 
 ```sh
 go run ./cmd/pmiyc import -input fixtures/kevin.json -out data/kevin.json
@@ -41,71 +41,71 @@ go run ./cmd/pmiyc analyze -input data/kevin.json -out data/kevin-report.json
 go run ./cmd/pmiyc review -input data/kevin.json -candidate kevin-profile-other -decision REJECT -out data/kevin-reviewed.json
 ```
 
-Pencarian nyata:
+A real search:
 
 ```powershell
 .\bin\pmiyc.exe search -username "YOUR_USERNAME"
-.\bin\pmiyc.exe search -source web -name "Nama Lengkap" -out data/hasil.json
-.\bin\pmiyc.exe challenge -input data/hasil.json -out data/hasil-reviewed.json
-.\bin\pmiyc.exe report -input data/hasil-reviewed.json -out data/laporan.html
+.\bin\pmiyc.exe search -source web -name "Full Name" -out data/results.json
+.\bin\pmiyc.exe challenge -input data/results.json -out data/results-reviewed.json
+.\bin\pmiyc.exe report -input data/results-reviewed.json -out data/report.html
 ```
 
-Semua output file harus memakai nama yang belum ada. Pencarian web memakai SearXNG lokal bila tersedia (`scripts/start-local-search.ps1`, memerlukan Docker Desktop); tanpa itu, mesin pencarian publik dipakai dan dapat membatasi akses.
+Every output file must use a name that does not exist yet. Web search uses a local SearXNG when available (`scripts/start-local-search.ps1`, requires Docker Desktop); without it, public search engines are used and may limit access.
 
-## Alur kerja
+## Workflow
 
 ```
-search  →  review identitas  →  analyze / report  →  graph / profile
-(kandidat)   (konfirmasi)        (PES, skenario,       (exposure graph,
-                                  remediasi)            ringkasan klaim)
+search  →  identity review  →  analyze / report  →  graph / profile
+(candidates) (confirmation)      (PES, scenarios,      (exposure graph,
+                                  remediation)          claim summary)
 ```
 
-| Perintah | Fungsi |
+| Command | Purpose |
 | --- | --- |
-| `search` | Mengumpulkan kandidat dari web, GitHub, DEV, Bluesky, Instagram, atau URL |
-| `candidates`, `next` | Menampilkan kandidat dan pertanyaan tindak lanjut |
-| `challenge`, `review` | Review identitas (interaktif atau per kandidat) |
-| `enrich`, `review-relation` | Ekstraksi relasi (pekerjaan, pendidikan) dan review klaimnya |
-| `analyze`, `report` | Menghitung PES; `report` menghasilkan HTML mandiri |
-| `graph`, `profile` | Exposure graph (JSON/DOT) dan ringkasan profil terkonfirmasi |
-| `compare` | Membandingkan dua snapshot |
-| `benchmark` | Evaluasi yang dapat diulang pada corpus sintetis |
-| `serve` | UI lokal |
-| `adapters`, `platforms` | Daftar adapter dan platform yang didukung |
+| `search` | Collect candidates from the web, GitHub, DEV, Bluesky, Instagram or a URL |
+| `candidates`, `next` | Show candidates and follow-up questions |
+| `challenge`, `review` | Review identities (interactively or per candidate) |
+| `enrich`, `review-relation` | Extract relationships (work, education) and review their claims |
+| `analyze`, `report` | Compute PES; `report` produces standalone HTML |
+| `graph`, `profile` | Exposure graph (JSON/DOT) and summary of confirmed profiles |
+| `compare` | Compare two snapshots |
+| `benchmark` | Repeatable evaluation on a synthetic corpus |
+| `serve` | Local UI |
+| `adapters`, `platforms` | List supported adapters and platforms |
 
-Daftar lengkap flag dan perilaku tiap perintah ada di [referensi lengkap](docs/REFERENCE.md).
+All flags and command behavior are covered in the [full reference](docs/REFERENCE.md).
 
-## Struktur repository
+## Repository layout
 
-| Direktori | Isi |
+| Directory | Contents |
 | --- | --- |
 | `cmd/pmiyc` | CLI |
-| `internal/` | Paket inti: `collector`, `search`, `extract`, `identity`, `clues`, `scoring`, `assessment`, `graph`, `report`, `storage`, `webui`, dll. |
-| `configs/` | Policy scoring (`experimental-v*.json`) dan konfigurasi collector |
-| `web/`, `ui/` | UI lokal dan visual Three.js |
-| `fixtures/` | Dataset sintetis |
-| `scripts/` | Skrip PowerShell dan reporter Python untuk evaluasi |
-| `docs/` | Dokumentasi |
+| `internal/` | Core packages: `collector`, `search`, `extract`, `identity`, `clues`, `scoring`, `assessment`, `graph`, `report`, `storage`, `webui`, and others |
+| `configs/` | Scoring policies (`experimental-v*.json`) and collector configurations |
+| `web/`, `ui/` | Local UI and Three.js visual |
+| `fixtures/` | Synthetic datasets |
+| `scripts/` | PowerShell scripts and Python evaluation reporters |
+| `docs/` | Documentation |
 
-## Dokumentasi
+## Documentation
 
-- [Referensi lengkap](docs/REFERENCE.md): detail fitur, collector, dan contoh perintah
-- [Arsitektur](docs/ARCHITECTURE.md)
-- [Spesifikasi PES](docs/PES_SPEC.md) dan [draf PES 1.0 bergaya CVSS](docs/PES-1.0-DRAFT.md) (belum diimplementasikan)
-- [Positioning, use case, dan batas klaim](docs/POSITIONING.md)
-- [Batas riset dan roadmap](docs/RESEARCH_SCOPE.md) dan [backlog](docs/BACKLOG.md)
-- Pengumpulan: [web dan sosial](docs/WEB_AND_SOCIAL.md), [Instagram](docs/INSTAGRAM-COLLECTOR.md), [GitHub/collector](docs/COLLECTORS.md), [direct](docs/DIRECT_COLLECTION.md), [penemuan akun publik](docs/PUBLIC-ACCOUNT-DISCOVERY.md), [keandalan akses](docs/ACCESS-RELIABILITY.md)
-- Analisis: [ekstraksi](docs/EXTRACTION.md), [review identitas](docs/IDENTITY-REVIEW.md), [ringkasan profil](docs/PROFILE-SUMMARY.md), [penelusuran bertahap](docs/ITERATIVE-RESEARCH.md)
-- Evaluasi: [benchmark](docs/BENCHMARK.md), [matriks 200 nama](docs/MATRIX-EVALUATION.md), [validasi](docs/VALIDATION.md), [kualitas narasi](docs/NARRATOR-QUALITY.md)
-- [Arsip](docs/archive/): catatan bertanggal, hasil eksperimen, dan brainstorming yang tidak lagi menjadi panduan utama
+- [Full reference](docs/REFERENCE.md): features, collectors and command examples
+- [Architecture](docs/ARCHITECTURE.md)
+- [PES specification](docs/PES_SPEC.md) and the [CVSS-style PES 1.0 draft](docs/PES-1.0-DRAFT.md) (not implemented)
+- [Positioning, use cases and limits of claims](docs/POSITIONING.md)
+- [Research scope and roadmap](docs/RESEARCH_SCOPE.md) and the [backlog](docs/BACKLOG.md)
+- Collection: [web and social](docs/WEB_AND_SOCIAL.md), [Instagram](docs/INSTAGRAM-COLLECTOR.md), [GitHub collector](docs/COLLECTORS.md), [direct collection](docs/DIRECT_COLLECTION.md), [public account discovery](docs/PUBLIC-ACCOUNT-DISCOVERY.md), [access reliability](docs/ACCESS-RELIABILITY.md)
+- Analysis: [extraction](docs/EXTRACTION.md), [identity review](docs/IDENTITY-REVIEW.md), [profile summary](docs/PROFILE-SUMMARY.md), [iterative research](docs/ITERATIVE-RESEARCH.md)
+- Evaluation: [benchmark](docs/BENCHMARK.md), [200-name matrix](docs/MATRIX-EVALUATION.md), [validation](docs/VALIDATION.md), [narrator quality](docs/NARRATOR-QUALITY.md)
+- [Archive](docs/archive/): dated notes, experiment results and brainstorming that are no longer primary guides
 
-## Privasi dan etika
+## Privacy and ethics
 
-Gunakan hanya dengan izin subjek atau pada data Anda sendiri. Proyek dan laporan dapat memuat informasi pribadi: direktori `data/` tidak disertakan dalam Git, dan penyimpanan versi awal tidak terenkripsi. Alat ini tidak mengirim pesan, tidak melewati CAPTCHA/login, dan tidak menghasilkan pesan phishing siap kirim.
+Use it only with the subject's permission or on your own data. Projects and reports can contain personal information: the `data/` directory is excluded from Git, and storage in this early version is not encrypted. The tool does not send messages, does not bypass CAPTCHA or login, and does not produce ready-to-send phishing messages.
 
-## Pengembangan
+## Development
 
-CI (`.github/workflows/ci.yml`) menjalankan build visual, tes UI (Node), `go test`, `go vet`, build CLI, tes reporter Python, dan pemeriksaan data race di Linux. Jalankan secara lokal:
+CI (`.github/workflows/ci.yml`) runs the visual build, UI tests (Node), `go test`, `go vet`, the CLI build, the Python reporter tests, and a data race check on Linux. To run the same locally:
 
 ```sh
 npm ci && npm run build:visual && npm run test:ui
@@ -113,6 +113,6 @@ go test ./... && go vet ./...
 python -m unittest discover -s scripts -p "test_*.py" -v
 ```
 
-## Lisensi
+## License
 
-Copyright 2026 HaikalSatrio. Dirilis di bawah [Apache License 2.0](LICENSE). Komponen pihak ketiga yang disertakan membawa lisensinya sendiri (lihat `third_party/` dan `web/vendor/`).
+Copyright 2026 HaikalSatrio. Released under the [Apache License 2.0](LICENSE). Bundled third-party components carry their own licenses (see `third_party/` and `web/vendor/`).

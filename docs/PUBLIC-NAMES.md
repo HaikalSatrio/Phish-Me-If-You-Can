@@ -1,6 +1,6 @@
-# Nama panggung, nama publik, dan ambiguitas
+# Stage names, public names and ambiguity
 
-Pencarian dan enrichment sekarang menyimpan `name_claims`: hubungan nama yang dinyatakan secara eksplisit pada sumber publik. Contohnya, kalimat dengan pola `known professionally as`, `nama panggung`, `bernama asli`, atau `whose real name is`. Fitur ini berjalan tanpa Ollama dan tanpa API berbayar. Pencarian web tetap memerlukan provider yang dapat diakses; konfigurasi bawaan memakai SearXNG lokal dengan fallback publik.
+Search and enrichment store `name_claims`: name relationships stated explicitly in public sources, such as sentences with the patterns `known professionally as`, `nama panggung`, `bernama asli` or `whose real name is`. The feature runs without Ollama and without paid APIs. Web search still needs an accessible provider; the default configuration uses a local SearXNG with a public fallback.
 
 ```powershell
 .\bin\pmiyc.exe search -source web -name "Lorde" -out data/lorde-search.json
@@ -9,51 +9,51 @@ Pencarian dan enrichment sekarang menyimpan `name_claims`: hubungan nama yang di
 .\bin\pmiyc.exe profile -input data/lorde-reviewed.json -out data/lorde-profile.json
 ```
 
-Snapshot lama dapat diproses ulang tanpa request web:
+Old snapshots can be reprocessed without web requests:
 
 ```powershell
-.\bin\pmiyc.exe enrich -input data/hasil-lama.json -out data/hasil-nama.json
+.\bin\pmiyc.exe enrich -input data/old-results.json -out data/name-results.json
 ```
 
-Setiap klaim membawa alias, nama publik, kandidat asal, ID bukti, kutipan literal, metode, dan status `UNVERIFIED`. Kutipan mempertahankan teks sumber termasuk gelar; gelar pascanama yang dikenali seperti KBE dipisahkan dari nilai nama. Nama hasil ekstraksi tidak mengganti `display_name`, tidak menjadi identitas legal terverifikasi, dan tidak menaikkan PES atau mengonfirmasi kandidat.
+Every claim carries the alias, public name, origin candidate, evidence ID, literal quote, method and status `UNVERIFIED`. The quote keeps the source text including titles; recognized post-nominal honors such as KBE are separated from the name value. An extracted name does not replace `display_name`, does not become a verified legal identity, and does not raise PES or confirm a candidate.
 
-Ekstraktor memakai nama alternatif untuk mencari hubungan pekerjaan/profesi hanya dalam dokumen yang secara eksplisit menghubungkan kedua nama. Nama dari satu halaman tidak otomatis ditempelkan ke akun atau halaman lain. `Evidence.aliases` tetap berarti alias ID bukti, bukan alias orang.
+The extractor uses alternative names to look for employment or profession relationships only inside documents that explicitly connect both names. A name from one page is not automatically attached to another account or page. `Evidence.aliases` still means evidence ID aliases, not a person's aliases.
 
-Nama yang berbeda untuk alias yang sama tetap dipertahankan dan diberi penanda review. Ini dapat berarti orang berbeda, nama yang dipendekkan, perubahan nama, atau sumber yang tidak konsisten. Misalnya hasil `Sting` dapat memuat musisi dan pegulat, sedangkan `Bono` dapat memuat musisi dan pemain sepak bola. `next` dan `challenge` menampilkan nama beserta sumbernya. Laporan `profile` hanya memakai kandidat yang dikonfirmasi operator, dan tetap menandai variasi nama.
+Different names for the same alias are kept and flagged for review. This can mean different people, a shortened name, a name change or inconsistent sources. For example, results for `Sting` can contain a musician and a wrestler, and `Bono` a musician and a footballer. `next` and `challenge` show the names with their sources. The `profile` report uses only candidates the operator confirmed, and still flags name variants.
 
-Pencarian web dengan nama saja, tanpa pembatas platform, menyisihkan satu slot kandidat untuk pencarian biografi ketika budget minimal delapan request dan batas kandidat minimal tiga. Jika hasil awal belum memuat hubungan nama eksplisit, mesin menambahkan query biografi. Query tambahan tetap diperiksa terhadap nama input asli, tetap memakai budget dan batas waktu yang sama, dan tercatat pada `search.research`. Snippet dengan hubungan nama eksplisit diprioritaskan dalam ranking. Username saja, kemiripan nama, atau ingatan model tidak menjadi bukti nama asli.
+A name-only web search without a platform restriction sets aside one candidate slot for a biography search when the budget is at least eight requests and the candidate limit at least three. If the initial results contain no explicit name relationship, the engine adds a biography query. The extra query is still checked against the original input name, uses the same budget and time limit, and is recorded in `search.research`. Snippets with an explicit name relationship are ranked first. A username alone, name similarity or a model's memory is not proof of a real name.
 
-Profesi majemuk yang jelas dapat dipertahankan sebagai klaim terpisah. Nama panggung terdahulu tidak mengubah profesi aktif menjadi pekerjaan historis. Institusi pendidikan tetap terpisah dari employer; company yang belum didukung bukti pekerjaan tetap kosong.
+Clearly compound professions can be kept as separate claims. A former stage name does not turn an active profession into historical work. Educational institutions stay separate from employers; a company without employment evidence stays empty.
 
-## Validasi 25-26 Oktober 2026
+## Validation, 25–26 October 2026
 
-Pencarian langsung dilakukan pada 17 query, memakai batas bawaan lima kandidat dan 20 request. Semua run memiliki status cakupan `PARTIAL`. Delapan nama tambahan diuji selain tiga contoh awal, kemudian enam nama lain diuji sebelum hasilnya diperiksa. Temuan dari kedua tahap dipakai untuk perbaikan. Karena itu, kumpulan ini sekarang merupakan regression set, bukan pengukuran akurasi independen.
+Live searches were run on 17 queries with the default limits of five candidates and 20 requests. Every run had coverage status `PARTIAL`. Eight additional names were tested beyond three initial examples, then six more before their results were inspected. Findings from both stages were used for fixes, so this collection is now a regression set, not an independent accuracy measurement.
 
-| Query | Klaim nama pada replay akhir | Catatan |
+| Query | Name claims in the final replay | Notes |
 | --- | --- | --- |
-| IShowSpeed | Darren Jason Watkins Jr. | Nama dan profesi terbaca tanpa Ollama |
-| PewDiePie | Felix Arvid Ulf Kjellberg | Query biografi membantu memperoleh bukti |
-| Rich Brian | Brian Imanuel Soewarno | Keterangan alias terdahulu tidak lagi membuat profesi historis |
-| Lady Gaga | Stefani Joanne Angelina Germanotta | Klaim dari sumber biografi |
-| Bruno Mars | Peter Gene Hernandez; Peter Eugene Hernandez | Ejaan sumber berbeda, tidak dipilih otomatis |
-| The Weeknd | Abel Tesfaye | Tidak melengkapi nama dengan pengetahuan di luar sumber |
-| Lorde | Ella Marija Lani Yelich-O'Connor | Apostrof dan tanda hubung dipertahankan |
-| MrBeast | Jimmy Donaldson | Tidak mengubah nama sumber menjadi versi yang lebih panjang |
-| Cak Lontong | Lies Hartono | Mendukung pola nama panggung berbahasa Indonesia |
-| Sting | Gordon Matthew Thomas Sumner; Steve Borden | Kandidat musisi dan pegulat tetap terpisah |
-| Banksy | Tidak ada klaim nama yang diterima | Tidak membuat tebakan nama dari hasil yang terkumpul |
-| Eminem | Marshall Bruce Mathers III | Akhiran nama dipertahankan |
-| Snoop Dogg | Calvin Cordozar Broadus Jr. | Titik pada Jr. tidak memutus atribusi |
-| Doja Cat | Amala Ratna Zandile Dlamini | Nama dan profesi terbaca |
-| Bono | Paul David Hewson; Yassine Bounou | Gelar dipisahkan; dua orang tetap menjadi kandidat berbeda |
-| Agnez Mo | Agnes Monica Muljoto | Klaim dari sumber biografi |
-| Deddy Corbuzier | Deodatus Andreas Deddy Cahyadi Sundjojo; Deodatus Andreas Deddy Cahyadi Sunjoyo | Perbedaan ejaan sumber dipertahankan |
+| IShowSpeed | Darren Jason Watkins Jr. | Name and profession read without Ollama |
+| PewDiePie | Felix Arvid Ulf Kjellberg | The biography query helped obtain evidence |
+| Rich Brian | Brian Imanuel Soewarno | A former alias note no longer makes the profession historical |
+| Lady Gaga | Stefani Joanne Angelina Germanotta | Claim from a biography source |
+| Bruno Mars | Peter Gene Hernandez; Peter Eugene Hernandez | Source spellings differ, none chosen automatically |
+| The Weeknd | Abel Tesfaye | Name not completed with knowledge outside the source |
+| Lorde | Ella Marija Lani Yelich-O'Connor | Apostrophe and hyphen preserved |
+| MrBeast | Jimmy Donaldson | Source name not changed to a longer version |
+| Cak Lontong | Lies Hartono | Supports Indonesian stage name patterns |
+| Sting | Gordon Matthew Thomas Sumner; Steve Borden | Musician and wrestler candidates stay separate |
+| Banksy | No name claim accepted | No name guess made from the collected results |
+| Eminem | Marshall Bruce Mathers III | Name suffix preserved |
+| Snoop Dogg | Calvin Cordozar Broadus Jr. | The period in Jr. does not break attribution |
+| Doja Cat | Amala Ratna Zandile Dlamini | Name and profession read |
+| Bono | Paul David Hewson; Yassine Bounou | Honors separated; two people remain different candidates |
+| Agnez Mo | Agnes Monica Muljoto | Claim from a biography source |
+| Deddy Corbuzier | Deodatus Andreas Deddy Cahyadi Sundjojo; Deodatus Andreas Deddy Cahyadi Sunjoyo | Source spelling difference preserved |
 
-Tabel mencatat apa yang dinyatakan sumber, bukan sertifikasi kebenaran nama atau kepemilikan akun. Dalam replay akhir, 16 query menghasilkan setidaknya satu klaim nama; satu query tidak. Angka ini bukan precision atau recall. Sumber indeks dan halaman tujuan juga dapat memuat informasi yang sama dan tidak dihitung sebagai konfirmasi independen.
+The table records what sources state, not a certification of a name's truth or account ownership. In the final replay, 16 queries produced at least one name claim and one did not. These numbers are not precision or recall. Index sources and destination pages can also carry the same information and are not counted as independent confirmation.
 
-Uji otomatis mencakup nama sintetis, Unicode, inisial, nama tunggal, klaim negatif, rumor, perusahaan/band, fanpage, nama mirip, kutipan palsu, bukti milik kandidat lain, dua orang dengan alias sama, replay, dan alur review. Uji fuzz memeriksa bahwa nama dan kutipan tetap merupakan bagian literal sumber, bukan bahwa klaim sumber benar.
+Automated tests cover synthetic names, Unicode, initials, mononyms, negated claims, rumors, companies and bands, fan pages, similar names, fake quotes, evidence owned by another candidate, two people with the same alias, replay and the review flow. A fuzz test checks that names and quotes remain literal parts of the source, not that the source claim is true.
 
-Cuplikan publik dan ekspektasi per kandidat disimpan dalam [fixture regresi](../fixtures/public-name-snapshots-v1.json). Ini adalah cuplikan yang dikurasi dari snapshot, bukan salinan lengkap halaman. Hash snapshot asal dicatat per kasus. Ekspektasi menilai ekstraksi klaim sumber dan diperiksa setelah output tersedia; tidak ada anotasi penilai independen. Jalankan:
+Public snippets and per-candidate expectations are stored in the [regression fixture](../fixtures/public-name-snapshots-v1.json). These are curated snippets from snapshots, not full page copies. The origin snapshot hash is recorded per case. Expectations judge extraction of source claims and were checked after output was available; there are no independent annotations. Run:
 
 ```powershell
 go test ./...
@@ -62,10 +62,10 @@ go test ./internal/enrich -run TestLivePublicNameSnapshots -v
 go test ./internal/personname -run '^$' -fuzz FuzzNamesRetainLiteralEvidence -fuzztime=20s -parallel=2
 ```
 
-Benchmark ekstraksi lama tetap menghasilkan TP=14, FP=0, FN=2 pada 24 kasus sintetis, dengan abstensi benar 11/11. Dua kasus yang masih terlewat adalah narasi memakai kata ganti dan pendidikan dalam prosa. Perubahan ini tidak menyelesaikan semua bentuk atribusi.
+The old extraction benchmark still gives TP=14, FP=0, FN=2 on 24 synthetic cases, with 11/11 correct abstentions. The two cases still missed are pronoun narratives and education in prose. This change does not solve every form of attribution.
 
-Perbandingan Ollama `qwen2.5:7b` pada empat input identik (Bruno Mars, Cak Lontong, Lorde, Rich Brian) mempertahankan klaim nama yang sama. Model menghasilkan usulan hubungan tambahan yang tetap perlu review; ia tidak mengisi nama dari ingatan. Hasil terukur disimpan dalam [catatan validasi](../benchmarks/results/2026-10-26-public-names.json).
+A comparison with Ollama `qwen2.5:7b` on four identical inputs (Bruno Mars, Cak Lontong, Lorde, Rich Brian) kept the same name claims. The model produced extra relationship proposals that still need review; it did not fill names from memory. Measured results are stored in the [validation notes](../benchmarks/results/2026-10-26-public-names.json).
 
-## Batas yang masih ada
+## Remaining limits
 
-Pola nama yang implisit, bahasa yang belum didukung, halaman yang tidak terambil, dan sumber yang bertentangan masih membutuhkan review. Tidak semua profesi atau employer ditemukan. Tanpa nama atau hubungan eksplisit pada sumber yang terkumpul, field boleh tetap kosong. Langkah evaluasi berikutnya adalah anotasi independen pada snapshot baru yang tidak digunakan untuk memperbaiki aturan, disertai ukuran keberhasilan retrieval dan salah atribusi per kandidat.
+Implicit name patterns, unsupported languages, pages that were not retrieved and contradicting sources still need review. Not every profession or employer is found. Without an explicit name or relationship in the collected sources, a field may stay empty. The next evaluation step is independent annotation on new snapshots not used to improve the rules, with measures of retrieval success and misattribution per candidate.

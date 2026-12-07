@@ -1,65 +1,65 @@
-# Collector Instagram Go
+# Go Instagram collector
 
-Integrasi 30 Oktober 2026. Mengadaptasi subset anonim Instaloader 4.16 dari prototipe Go terpisah; bukan port seluruh fitur Instaloader. Lisensi sumber ada di [instaloader-LICENSE](../third_party/instaloader-LICENSE).
+Integrated on 30 October 2026. It adapts an anonymous subset of Instaloader 4.16 from a separate Go prototype; it is not a port of all Instaloader features. The source license is in [instaloader-LICENSE](../third_party/instaloader-LICENSE).
 
-**Perbaikan caption:** collector kini membaca caption yang sudah ada dalam timeline HTML profil terlebih dahulu. Uji langsung `YOUR_USERNAME` berhasil mengambil caption **“[caption akun uji disamarkan]”** dengan satu request dan status postingan `SUCCESS`. Sebelumnya caption tersebut diabaikan, lalu request detail tambahan terkena 429.
+**Caption fix:** the collector now reads captions already present in the profile's HTML timeline first. A live test on `YOUR_USERNAME` retrieved the caption **“[test account caption redacted]”** with one request and post status `SUCCESS`. Previously that caption was ignored, and the extra detail request then hit 429.
 
-## Jalankan di WSL
+## Run on WSL
 
-Dari root repository:
+From the repository root:
 
 ```bash
 go build -o bin/pmiyc ./cmd/pmiyc
 
-# Satu username yang sudah diketahui; config lama tetap bisa digunakan.
+# One already known username; old configs still work.
 ./bin/pmiyc search -source instagram -username YOUR_USERNAME \
   -out data/instagram-search.json
 
-# Alternatif: URL profil.
+# Alternative: profile URL.
 ./bin/pmiyc search -source url \
   -url 'https://www.instagram.com/YOUR_USERNAME/' \
   -out data/instagram-url.json
 
-# Gabungkan dengan pencarian web. Setiap akun tetap kandidat tersendiri.
-./bin/pmiyc search -source web -name 'NAMA SUBJEK' \
+# Combine with web search. Every account remains its own candidate.
+./bin/pmiyc search -source web -name 'SUBJECT NAME' \
   -account instagram:USERNAME \
   -out data/web-instagram.json
 ```
 
-Gunakan nama output baru setiap run, atau hapus opsi `-out` agar nama dibuat otomatis. Tidak perlu mengaktifkan Python/venv, menjalankan prototipe, atau menyetel environment variable. Mode `auto` tetap memakai sumber API publik yang sebelumnya tersedia; Instagram dipanggil lewat jalur di atas. URL postingan langsung belum memakai adapter Instagram ini: input adapter adalah profil.
+Use a new output name on every run, or drop `-out` so a name is generated. There is no need to activate Python or a venv, run the prototype, or set environment variables. `auto` mode still uses the public API sources that were already available; Instagram is called through the paths above. Direct post URLs do not use this Instagram adapter yet: the adapter takes a profile.
 
-Default **maksimal 3 postingan**, mengikuti urutan yang diberikan Instagram, bukan jaminan tiga postingan terbaru. Tambahkan field berikut ke salinan config collector lengkap jika perlu mengubah batas; nilai yang diterima 1–12:
+The default is **at most 3 posts**, in the order Instagram returns them, which is not guaranteed to be the three newest. Add this field to a copy of the full collector config if you need a different limit; accepted values are 1–12:
 
 ```json
 "instagram": { "max_posts": 3 }
 ```
 
-Lalu gunakan `-config configs/NAMA-CONFIG.json`. Budget request dan timeout tetap mengikat. Bila timeline HTML sudah memuat caption dan identitas penerbit, satu request profil cukup untuk sampel yang tersedia. Detail API hanya diminta bila informasi tersebut tidak tersedia/valid; jalur itu memerlukan bootstrap anonim dan request detail per postingan. Pagination dapat menambah request. Penelusuran profil dari hasil riset web memperoleh budget metadata sesuai batas postingan, selama budget sesi masih tersedia.
+Then use `-config configs/CONFIG-NAME.json`. Request budget and timeout still apply. If the HTML timeline already contains captions and the publisher identity, one profile request is enough for the available sample. The detail API is called only when that information is missing or invalid; that path needs an anonymous bootstrap and one detail request per post. Pagination can add requests. Profile research from web search results receives a metadata budget matching the post limit, as long as session budget remains.
 
-## Yang disimpan dan diekstrak
+## What is stored and extracted
 
-| Data | Letak dalam JSON |
+| Data | Location in JSON |
 |---|---|
-| Username dan nama tampilan yang diamati | `candidates`, dengan keputusan awal `PENDING` |
-| Caption, URL, waktu publikasi, username dan ID penerbit | `social_posts[]` |
-| Mention, hashtag, label eksplisit `Lokasi:`, `Location:`, `Kegiatan:`, `Acara:`, `Event:`, `Organisasi:`, `Organization:` | `social_posts[].clues`, dengan kutipan asli dan `UNVERIFIED` |
-| ID bukti, URL sumber, URL request, waktu observasi, hash respons, aturan parser | `social_posts[].sources` dan evidence `instagram_post` |
-| Profil sumber, batas sampel, jumlah terkumpul, alasan berhenti, status per tahap, receipt request | Evidence `instagram_collection`; `value` adalah JSON yang diserialisasi |
-| Jejak akses dan status sesi | `search.access`, `search.events`, `search.status` |
+| Observed username and display name | `candidates`, with initial decision `PENDING` |
+| Caption, URL, publication time, publisher username and ID | `social_posts[]` |
+| Mentions, hashtags, explicit labels `Lokasi:`, `Location:`, `Kegiatan:`, `Acara:`, `Event:`, `Organisasi:`, `Organization:` | `social_posts[].clues`, with the original quote and `UNVERIFIED` |
+| Evidence ID, source URL, request URL, observation time, response hash, parser rule | `social_posts[].sources` and `instagram_post` evidence |
+| Source profile, sample limit, number collected, stop reason, status per stage, request receipts | `instagram_collection` evidence; `value` is serialized JSON |
+| Access trace and session status | `search.access`, `search.events`, `search.status` |
 
-`social_posts` dibangun ulang dari evidence saat normalisasi. Mengedit tampilan turunannya tidak mengubah bukti sumber. Spasi, baris baru, emoji dan huruf besar caption dipertahankan setelah normalisasi Unicode NFC. Caption `null` berarti sumber secara eksplisit mengembalikan tanpa caption; field yang hilang dianggap kegagalan parser.
+`social_posts` is rebuilt from evidence during normalization. Editing the derived view does not change the source evidence. Caption spacing, line breaks, emoji and capitalization are preserved after Unicode NFC normalization. A `null` caption means the source explicitly returned no caption; a missing field is treated as a parser failure.
 
-Timeline HTML tidak selalu menyediakan waktu publikasi. Dalam kondisi itu `published_at` kosong, `timestamp_status: "UNAVAILABLE"`, dan CLI menampilkan `Published: unknown (not provided by source)`. Waktu observasi tidak dipakai sebagai pengganti waktu unggahan. Caption yang tersedia tetap disimpan tanpa request tambahan hanya untuk melengkapi tanggal.
+The HTML timeline does not always provide a publication time. In that case `published_at` is empty, `timestamp_status: "UNAVAILABLE"`, and the CLI shows `Published: unknown (not provided by source)`. The observation time is not used in place of the upload time. Available captions are still stored, without extra requests made only to fill in dates.
 
-Postingan hanya dihubungkan ke profil bila username **dan ID akun penerbit** cocok dengan metadata profil. ID `pk` dan ID web `id` merupakan dua jenis ID berbeda: `publisher_id_type` mencatat jenisnya dan pemeriksaan membandingkan ID dengan jenis yang sama. Metadata yang hilang, atau username sama dengan ID berbeda, menghentikan pengambilan dengan status gagal/parsial. Postingan kolaborasi yang muncul di grid profil tetapi diterbitkan akun lain (username **dan** ID berbeda) dilewati tanpa dihubungkan ke profil dan tanpa menghentikan pengambilan; jumlahnya dicatat sebagai `skipped_other_publishers`. Kode postingan baru dapat sepanjang 39 karakter; kode hingga 64 karakter diterima. Belum ada dukungan model kepemilikan multiakun.
+A post is linked to a profile only when both the publisher's username **and account ID** match the profile metadata. The `pk` ID and the web `id` are two different kinds of ID: `publisher_id_type` records which one, and the check compares IDs of the same kind. Missing metadata, or the same username with a different ID, stops collection with a failed or partial status. Collaboration posts that appear on the profile grid but were published by another account (different username **and** ID) are skipped without being linked to the profile and without stopping collection; their count is recorded as `skipped_other_publishers`. New post codes can be 39 characters long; codes up to 64 characters are accepted. Multi-account ownership models are not supported yet.
 
-Bukti timeline memakai aturan `instagram-timeline-v1`. URL sumber tetap URL postingan, sedangkan `request_url` dan hash menunjuk respons profil atau halaman pagination yang benar-benar menyediakan caption. Detail API memakai `instagram-post-v1`. Postingan dari dua respons tidak diberi hash respons yang sama secara sembarangan.
+Timeline evidence uses rule `instagram-timeline-v1`. The source URL remains the post URL, while `request_url` and the hash point to the profile response or pagination page that actually supplied the caption. The detail API uses `instagram-post-v1`. Posts from two different responses are not carelessly given the same response hash.
 
-Mention bukan bukti bahwa dua orang bertemu. Label lokasi bukan bukti lokasi terkini. Caption tidak otomatis menjadi employer, lokasi kandidat, hubungan antarmanusia, atau input PES. Identitas yang dikonfirmasi operator juga tidak memverifikasi isi caption. `OBSERVED` pada evidence berarti konten diamati dari sumber; klaimnya tetap `UNVERIFIED`.
+A mention is not proof that two people met. A location label is not proof of current location. A caption does not automatically become an employer, a candidate location, a relationship between people, or PES input. An identity confirmed by the operator also does not verify caption content. `OBSERVED` on evidence means the content was observed at the source; its claims remain `UNVERIFIED`.
 
-Hash adalah sidik jari respons yang dibaca, bukan bukti kebenaran caption atau tanda tangan Instagram. HTML/JSON respons HTTP lengkap tidak disimpan; ini belum merupakan arsip respons yang dapat diputar ulang. Kutipan caption, metadata terpilih, dan hash tersimpan dalam case.
+The hash is a fingerprint of the response that was read, not proof that a caption is true or an Instagram signature. Full HTTP response HTML/JSON is not stored, so this is not yet a replayable response archive. Caption quotes, selected metadata and the hash are stored in the case.
 
-## Review dan membaca hasil
+## Review and reading results
 
 ```bash
 ./bin/pmiyc next -input data/instagram-search.json
@@ -68,31 +68,31 @@ Hash adalah sidik jari respons yang dibaca, bukan bukti kebenaran caption atau t
 ./bin/pmiyc profile -input data/instagram-reviewed.json \
   -out data/instagram-profile.json
 
-# Dengan jq bila tersedia:
+# With jq, if available:
 jq '.social_posts // []' data/instagram-search.json
 jq '.evidence[] | select(.type == "instagram_collection") | .value | fromjson' \
   data/instagram-search.json
 ```
 
-Kartu review menampilkan caption dan provenance. Laporan profil hanya memasukkan postingan dari profil yang dikonfirmasi; klaim caption tetap belum terverifikasi. JSON diagnostik panjang tidak dicetak seluruhnya ke terminal.
+Review cards show captions and provenance. The profile report includes only posts from confirmed profiles; caption claims remain unverified. Long diagnostic JSON is not printed in full to the terminal.
 
-## Keandalan dan arti status
+## Reliability and what statuses mean
 
-- Transport tetap memvalidasi TLS dan membatasi koneksi ke alamat publik; HTTP/2 diaktifkan pada adapter Instagram.
-- Budget seluruh sesi dan budget lokal adapter sama-sama diperiksa. Jarak minimum request Instagram tiga detik; waktu adapter maksimal 75 detik atau deadline sesi yang lebih pendek. Respons dibatasi 8 MiB.
-- Cookie dan token bootstrap anonim hanya berada di memori. Tidak mengimpor sesi login atau mengunduh media.
-- Tidak ada retry otomatis Instagram. HTTP 429 mengikuti `Retry-After`, atau cooldown 15 menit jika tidak diberikan. HTTP 401/403 juga memicu cooldown. Status cooldown dibagi melalui `access.state_dir`; default `data/access-state` tetap aktif untuk Instagram bila config lama tidak memiliki `access`.
-- `PRIVATE_PROFILE_NOT_REQUESTED`: metadata profil berhasil, postingan privat tidak diminta.
-- `EMPTY`: timeline secara eksplisit kosong. Timeline hilang, login/challenge, atau perubahan format bukan `EMPTY`.
-- `sample_limit`: batas sampel tercapai. `source_end`: sumber menyatakan halaman terakhir; tidak membuktikan seluruh riwayat akun tersedia secara anonim.
-- Sesi bisa `PARTIAL` walaupun sampel berhasil, karena cakupan akun tidak dinyatakan lengkap. Periksa status profil dan postingan secara terpisah.
-- Jika profil berhasil tetapi detail postingan gagal, profil dan postingan yang sudah diperoleh tetap disimpan. Cooldown yang mencegah akses tidak dihitung sebagai request HTTP terkirim.
+- Transport still validates TLS and restricts connections to public addresses; HTTP/2 is enabled on the Instagram adapter.
+- Both the session budget and the adapter's local budget are checked. The minimum gap between Instagram requests is three seconds; adapter time is at most 75 seconds, or the session deadline if shorter. Responses are capped at 8 MiB.
+- Anonymous bootstrap cookies and tokens live only in memory. No login session is imported and no media is downloaded.
+- There is no automatic Instagram retry. HTTP 429 follows `Retry-After`, or a 15-minute cooldown if none is given. HTTP 401/403 also trigger a cooldown. Cooldown status is shared through `access.state_dir`; the default `data/access-state` stays active for Instagram when an old config has no `access`.
+- `PRIVATE_PROFILE_NOT_REQUESTED`: profile metadata succeeded, private posts were not requested.
+- `EMPTY`: the timeline is explicitly empty. A missing timeline, a login or challenge page, or a format change is not `EMPTY`.
+- `sample_limit`: the sample limit was reached. `source_end`: the source says this is the last page; it does not prove that the whole account history is available anonymously.
+- A session can be `PARTIAL` even though the sample succeeded, because account coverage is not declared complete. Check profile and post status separately.
+- If the profile succeeds but post details fail, the profile and the posts already retrieved are still stored. A cooldown that prevents access is not counted as a sent HTTP request.
 
-## Validasi integrasi
+## Integration validation
 
-Pengujian otomatis mencakup 18 fixture caption pembanding Python; Unicode/null; pagination; publisher mismatch; profil privat; batas respons; budget; cooldown lintas sesi; tanpa retry 503/429; dispatch web/URL; provenance per postingan; label berbasis kutipan; pemisahan review identitas dari klaim; stabilitas normalisasi; dan tidak bertambahnya PES karena caption/diagnostik.
+Automated tests cover 18 caption fixtures compared against Python; Unicode and null; pagination; publisher mismatch; private profiles; response limits; budgets; cross-session cooldown; no retry on 503/429; web and URL dispatch; per-post provenance; quote-based labels; separation of identity review from claims; normalization stability; and no PES increase from captions or diagnostics.
 
-Regresi tambahan memastikan caption timeline hanya memerlukan satu request, waktu yang tidak tersedia tidak dibuat-buat, ID web tidak tertukar dengan ID `pk`, publisher mismatch tidak memicu request detail, serta bukti pagination memakai hash responsnya sendiri.
+Additional regressions ensure that timeline captions need only one request, unavailable times are not invented, web IDs are not confused with `pk` IDs, publisher mismatch does not trigger a detail request, and pagination evidence uses its own response hash.
 
 ```bash
 go test ./...
@@ -100,26 +100,26 @@ go vet ./...
 go test -race ./internal/instagram ./internal/collector ./internal/search ./cmd/pmiyc
 ```
 
-Run integrasi awal: 531 tes/subtes lulus pada 14 paket yang memiliki tes. Setelah perbaikan caption: **538 tes/subtes lulus**, tanpa kegagalan; `go vet` dan pemeriksaan race juga lulus. Diagnostik jaringan bersifat opt-in dan dilewati pada suite biasa. Log perbaikan caption disimpan terpisah di `data/instagram-caption-fix-tests-20261030.jsonl` dan `data/instagram-caption-fix-race-20261030.txt`. Binary WSL dibuat sebagai `bin/pmiyc`; executable sebelum integrasi disimpan sebagai `bin/pmiyc-before-instagram-20261030`.
+Initial integration run: 531 tests and subtests passed across 14 packages with tests. After the caption fix: **538 tests and subtests passed**, with no failures; `go vet` and the race check also passed. Network diagnostics are opt-in and skipped in the ordinary suite. The caption fix logs are stored separately in `data/instagram-caption-fix-tests-20261030.jsonl` and `data/instagram-caption-fix-race-20261030.txt`. The WSL binary was built as `bin/pmiyc`; the pre-integration executable is kept as `bin/pmiyc-before-instagram-20261030`.
 
-Uji langsung 30 Oktober (WIB), satu akun milik pengguna:
+Live test on 30 October (WIB), one account owned by the user:
 
-| Run | Hasil |
+| Run | Result |
 |---|---|
-| Integrasi awal, sebelum negosiasi HTTP/2 | Profil HTTP 302; berhenti, tidak diklaim berhasil |
-| Prototipe Go yang tidak diubah, kontrol | Profil dan satu caption berhasil, 3 request, sekitar 6,5 detik |
-| Integrasi dengan HTTP/2 | Profil dan bootstrap HTTP 200; detail postingan HTTP 429, 3 request; profil tersimpan dan cooldown aktif |
-| CLI final selama cooldown | `BLOCKED`, 0 request terkirim; `search.access` mencatat `DEFERRED` dan waktu cooldown |
-| CLI final setelah cooldown, sekitar 17:33 WIB | Profil dan bootstrap HTTP 200; detail postingan kembali HTTP 429. Ketiganya memakai HTTP/2. Profil tersimpan, 0 caption; cooldown kembali aktif |
-| Perbaikan pembacaan timeline, sekitar 17:53 WIB | Satu respons profil HTTP 200 menghasilkan caption “[caption akun uji disamarkan]”; status postingan `SUCCESS`, `source_end`, 1 request, sekitar 0,94 detik waktu collector. Tidak ada request detail API |
-| Verifikasi `bin/pmiyc` final, sekitar 17:57 WIB | Caption dan URL yang sama berhasil lagi; status postingan `SUCCESS`, 1 request. Artefak: `data/instagram-caption-final-20261030.json` dan `.txt` |
+| Initial integration, before HTTP/2 negotiation | Profile HTTP 302; stopped, not claimed as success |
+| Unmodified Go prototype, as control | Profile and one caption succeeded, 3 requests, about 6.5 seconds |
+| Integration with HTTP/2 | Profile and bootstrap HTTP 200; post detail HTTP 429, 3 requests; profile stored and cooldown active |
+| Final CLI during cooldown | `BLOCKED`, 0 requests sent; `search.access` records `DEFERRED` and the cooldown time |
+| Final CLI after cooldown, about 17:33 WIB | Profile and bootstrap HTTP 200; post detail HTTP 429 again. All three used HTTP/2. Profile stored, 0 captions; cooldown active again |
+| Timeline reading fix, about 17:53 WIB | One profile response with HTTP 200 produced the caption “[test account caption redacted]”; post status `SUCCESS`, `source_end`, 1 request, about 0.94 seconds of collector time. No detail API request |
+| Verification of the final `bin/pmiyc`, about 17:57 WIB | The same caption and URL succeeded again; post status `SUCCESS`, 1 request. Artifacts: `data/instagram-caption-final-20261030.json` and `.txt` |
 
-Artefak hasil perbaikan: `data/instagram-caption-fixed-20261030.json` dan `.txt`. Caption serta URL postingan identik dengan hasil kontrol prototipe `../instagram-go-prototype/results/integration-control-20261030.json`. Sumber timeline tidak memberikan timestamp yang tersedia dalam hasil detail API prototipe; perbedaan ini dipertahankan secara eksplisit.
+Artifacts after the fix: `data/instagram-caption-fixed-20261030.json` and `.txt`. The caption and post URL are identical to the prototype control result `../instagram-go-prototype/results/integration-control-20261030.json`. The timeline source does not provide the timestamp that the prototype's detail API result had; this difference is kept explicit.
 
-Artefak sebelum perbaikan: `data/instagram-integration-own-20261030.json`, `data/instagram-integration-http2-20261030.json`, `data/instagram-integration-cooldown-20261030.json`, dan `data/instagram-integration-final-20261030.json`. Semua artefak akun berada di direktori lokal yang tidak ditambahkan ke Git.
+Artifacts before the fix: `data/instagram-integration-own-20261030.json`, `data/instagram-integration-http2-20261030.json`, `data/instagram-integration-cooldown-20261030.json` and `data/instagram-integration-final-20261030.json`. All account artifacts are in a local directory that is not added to Git.
 
-**Batas kesimpulan:** caption sudah berhasil diperoleh secara langsung melalui collector terintegrasi untuk akun uji tersebut. Penyebab 429 pada endpoint detail belum diisolasi; perbaikan menghilangkan kebutuhan akan request itu ketika caption sudah ada dalam respons profil. Endpoint anonim Instagram tetap dapat berubah atau dibatasi. Satu akun uji bukan bukti akses akan selalu berhasil pada semua akun.
+**Limits of the conclusion:** captions have been retrieved live through the integrated collector for that test account. The cause of the 429 on the detail endpoint has not been isolated; the fix removes the need for that request when the caption is already in the profile response. Instagram's anonymous endpoints can still change or be restricted. One test account is not evidence that access will always succeed for every account.
 
-## Pembacaan panjang saat Deep Search
+## Long reads during Deep Search
 
-Pencarian biasa mengambil sampel 12 postingan. Deep Search dari akun Instagram yang sudah dikonfirmasi subjek meminta hingga `deep_max_posts` postingan (bawaan 240, maksimum 1000, diatur di `instagram` pada config collector). Dalam mode ini collector membaca per halaman 12 postingan dan berhenti di batas halaman, sehingga `next_cursor` selalu menunjuk ke halaman berikutnya yang belum dibaca; postingan tanpa caption dihitung di `unread_posts`. Batas request mengikuti jumlah halaman (`postingan/12 + 4`), jeda antar-request tetap berlaku, dan pembatasan oleh Instagram menghentikan pembacaan dengan cursor tersimpan. Deep Search berikutnya meneruskan dari cursor terakhir akun itu (`resumed_from`). Label lokasi (`location`, `location_id`) dan akun yang ditandai (`tagged_users`) ikut disimpan pada evidence `instagram_post`.
+An ordinary search takes a sample of 12 posts. Deep Search from an Instagram account the subject has confirmed requests up to `deep_max_posts` posts (default 240, maximum 1000, set under `instagram` in the collector config). In this mode the collector reads pages of 12 posts and stops on page boundaries, so `next_cursor` always points to the next unread page; posts without captions are counted in `unread_posts`. The request limit follows the number of pages (`posts/12 + 4`), the delay between requests still applies, and an Instagram restriction stops reading with the cursor saved. The next Deep Search continues from that account's last cursor (`resumed_from`). Location labels (`location`, `location_id`) and tagged accounts (`tagged_users`) are also stored on `instagram_post` evidence.

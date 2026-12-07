@@ -1,34 +1,34 @@
-# Baseline 25 Oktober 2026
+# Baseline, 25 October 2026
 
-Corpus: 24 kasus sintetis, 25 hasil indeks yang disediakan, dan 16 hubungan berlabel. SHA256 corpus yang dikanonisasi melalui JSON: `247c342d37d5b4a7096f8856c4860777d20b0e39ab0d95fab6085db435042c0d`. Semua hash input kasus sama pada baseline dan run setelah perbaikan. Corpus dan label tidak diubah setelah hasil pertama dilihat.
+Corpus: 24 synthetic cases, 25 provided index results and 16 labeled relationships. SHA256 of the corpus canonicalized through JSON: `247c342d37d5b4a7096f8856c4860777d20b0e39ab0d95fab6085db435042c0d`. All case input hashes are the same in the baseline and the run after fixes. The corpus and labels were not changed after the first results were seen.
 
-Model lokal: `qwen2.5:7b`, digest `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, temperature 0, num_ctx 8192, num_predict 3072. Ada 21 request generasi pada setiap run hybrid, tanpa FAILED atau SKIPPED. Respons kosong dan respons dengan seluruh proposal ditolak tetap masuk jumlah request. Waktu di bawah adalah satu pengukuran lokal, bukan benchmark performa perangkat.
+Local model: `qwen2.5:7b`, digest `845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e`, temperature 0, num_ctx 8192, num_predict 3072. Each hybrid run had 21 generation requests, with none FAILED or SKIPPED. Empty responses and responses with every proposal rejected still count as requests. The times below are a single local measurement, not a device performance benchmark.
 
-| Mode | Klaim sesuai | Tambahan di luar label | Terlewat | Precision ketat | Recall ketat | Abstensi sesuai | Waktu |
+| Mode | Matching claims | Extra beyond labels | Missed | Strict precision | Strict recall | Matching abstentions | Time |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Rules v7 | 14 | 0 | 2 | 100% | 87,5% | 11/11 | 48 ms |
-| Rules + Qwen v7 | 15 | 5 | 1 | 75% | 93,75% | 9/11 | 40.669 ms |
-| Rules v8 | 14 | 0 | 2 | 100% | 87,5% | 11/11 | 37 ms |
-| Rules + Qwen v8 | 15 | 3 | 1 | 83,33% | 93,75% | 10/11 | 26.729 ms |
+| Rules v7 | 14 | 0 | 2 | 100% | 87.5% | 11/11 | 48 ms |
+| Rules + Qwen v7 | 15 | 5 | 1 | 75% | 93.75% | 9/11 | 40,669 ms |
+| Rules v8 | 14 | 0 | 2 | 100% | 87.5% | 11/11 | 37 ms |
+| Rules + Qwen v8 | 15 | 3 | 1 | 83.33% | 93.75% | 10/11 | 26,729 ms |
 
-Precision dan recall memakai pencocokan tuple kandidat, subject, kind, role, organization, temporal, dan tahun. Angka tambahan di luar label tidak identik dengan jumlah kebohongan faktual: hubungan redundan, pilihan batas field, dan perbedaan periode juga dihitung. Tidak ada identitas yang dikonfirmasi otomatis. Filter kandidat mempertahankan 21 hasil yang dilabeli layak dan menolak 4 hasil yang dilabeli tidak layak; ini tidak mengukur keberhasilan menemukan profil di web.
+Precision and recall use tuple matching on candidate, subject, kind, role, organization, temporal and years. The extra beyond labels count is not the same as the number of factual falsehoods: redundant relationships, field boundary choices and period differences also count. No identity was confirmed automatically. The candidate filter kept the 21 results labeled suitable and rejected the 4 labeled unsuitable; this does not measure success in finding profiles on the web.
 
-## Temuan dan perbaikan
+## Findings and fixes
 
-1. `relative-profession`: Qwen memindahkan profesi suami ke pemilik bio. Grounding v8 menolak klaim ketika role atau organisasi yang diusulkan berada pada klausa eksplisit tentang kerabat atau teman. Tes mencakup Inggris, Indonesia, dan profesi pemilik yang berbeda dari profesi kerabat.
-2. `student-education-label`: Qwen memakai `Undergraduate Computer Science Student` sebagai institusi pendidikan. Grounding v8 menolak institusi yang berupa judul role/student. Pendidikan yang sudah didukung label institusi tetap dihasilkan rules.
-3. `narrative-pronoun`: rules melewatkan hubungan pada kalimat berikutnya dengan kata ganti. Qwen melengkapinya sesuai label. Ini kontribusi model yang nyata pada corpus ini.
-4. `education-in-prose`: Qwen menemukan institusi yang benar tetapi memakai role `studies Computer Science` dan periode headline, sementara label menetapkan role kosong dan present_assertion. Pada metrik institusi pendidikan, recall hybrid mencapai 2/2; pada tuple lengkap masih ada satu klaim terlewat dan satu tambahan.
-5. `shortened-last-name`: Qwen menambahkan occupation yang redundan terhadap employment yang sudah benar. Tidak ada institusi atau role baru yang direkayasa, tetapi tuple tambahan tetap dihitung FP.
-6. `truncated-employer`: Qwen mengambil role yang terlihat sebelum employer terpotong. Corpus menetapkan abstensi untuk headline terpotong; ketidaksesuaian ini menunjukkan perlunya kebijakan anotasi yang ditinjau terpisah. Label awal tetap dipertahankan untuk perbandingan.
+1. `relative-profession`: Qwen moved a husband's profession to the bio owner. v8 grounding rejects claims when the proposed role or organization sits in an explicit clause about a relative or friend. Tests cover English, Indonesian and an owner profession different from the relative's.
+2. `student-education-label`: Qwen used `Undergraduate Computer Science Student` as the educational institution. v8 grounding rejects institutions that are role or student titles. Education already supported by an institution label is still produced by rules.
+3. `narrative-pronoun`: rules missed a relationship in a following sentence with a pronoun. Qwen completed it as labeled. This is a real model contribution on this corpus.
+4. `education-in-prose`: Qwen found the right institution but used role `studies Computer Science` and period headline, while the label specifies an empty role and present_assertion. On the education institution metric, hybrid recall reached 2/2; on the full tuple there is still one missed claim and one extra.
+5. `shortened-last-name`: Qwen added an occupation redundant with an already correct employment. No new institution or role was invented, but the extra tuple still counts as FP.
+6. `truncated-employer`: Qwen took the role visible before a truncated employer. The corpus specifies abstention for truncated headlines; this mismatch shows the need for a separately reviewed annotation policy. The initial label is kept for comparison.
 
-Perbaikan v8 menolak dua kesalahan semantik yang jelas. Penolakan tetap memiliki kode diagnosis dan kutipan; tidak ada penerimaan hubungan otomatis. Perbaikan ini terbatas pada pola yang dikenali, belum menjadi pemahaman atribusi secara umum.
+The v8 fix rejects two clear semantic errors. Rejections still carry a diagnosis code and quote; there is no automatic relationship acceptance. The fix is limited to recognized patterns and is not yet general attribution understanding.
 
-## Artefak dan interpretasi
+## Artifacts and interpretation
 
-- [Laporan lengkap v7](../benchmarks/results/2026-10-25-v7.json)
-- [Laporan lengkap v8](../benchmarks/results/2026-10-25-v8.json)
-- [Corpus dan label](../fixtures/benchmark-exploratory-v1.json)
-- [Cara menjalankan dan definisi metrik](BENCHMARK.md)
+- [Full v7 report](../benchmarks/results/2026-10-25-v7.json)
+- [Full v8 report](../benchmarks/results/2026-10-25-v8.json)
+- [Corpus and labels](../fixtures/benchmark-exploratory-v1.json)
+- [How to run it and metric definitions](BENCHMARK.md)
 
-Hasil ini mendukung penggunaan Ollama sebagai pengusul hubungan yang direview. Data ini belum cukup untuk menyatakan bahwa hybrid lebih akurat secara umum. Corpus dibuat oleh implementer, sebagian memakai pola yang dikenal, dan sekarang sudah dipakai untuk perbaikan. Pengukuran berikutnya memerlukan anotator terpisah serta snapshot nyata yang belum digunakan untuk menyetel rules atau prompt. Jangan menggunakan angka ini sebagai klaim akurasi OSINT di internet.
+These results support using Ollama as a proposer of relationships to be reviewed. The data is not enough to state that hybrid is more accurate in general. The corpus was made by the implementer, partly uses known patterns, and has now been used for fixes. The next measurement needs separate annotators and real snapshots not used to tune rules or prompts. Do not use these numbers as a claim of OSINT accuracy on the internet.

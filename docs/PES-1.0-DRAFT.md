@@ -1,96 +1,96 @@
-# PES 1.0 (draft): Personal Exposure Score bergaya CVSS
+# PES 1.0 (draft): a CVSS-style Personal Exposure Score
 
-Status: **draft, belum diimplementasikan, konstanta belum dikalibrasi.** Dokumen ini adalah panduan penilaian. Skor `experimental_v2` (0–100) yang berjalan sekarang tidak berubah dan tetap dipakai sampai PES 1.0 diimplementasikan.
+Status: **draft, not implemented, constants not calibrated.** This document is a scoring guide. The currently running `experimental_v2` score (0–100) is unchanged and stays in use until PES 1.0 is implemented.
 
-## 1. Tujuan
+## 1. Purpose
 
-PES mengukur **seberapa banyak bahan publik yang tersedia untuk menyusun serangan social engineering yang dipersonalisasi terhadap satu orang**. Seperti CVSS untuk kerentanan, PES 1.0 harus:
+PES measures **how much public material is available to craft a personalized social engineering attack against one person**. Like CVSS for vulnerabilities, PES 1.0 must be:
 
-1. **Konsisten antar penilai.** Dua orang yang menilai profil yang sama mendapat vector dan skor yang sama.
-2. **Bisa diaudit.** Skor selalu ditulis bersama vector string, dan setiap nilai metrik menunjuk ke evidence pendukung.
-3. **Bisa dibandingkan.** Konstanta dikunci per versi spesifikasi, bukan per konfigurasi.
-4. **Mudah dibaca.** Skor 0.0–10.0 dengan kategori keparahan yang sama dengan CVSS.
+1. **Consistent between raters.** Two people rating the same profile get the same vector and score.
+2. **Auditable.** The score is always written with its vector string, and every metric value points to supporting evidence.
+3. **Comparable.** Constants are locked per specification version, not per configuration.
+4. **Easy to read.** A 0.0–10.0 score with the same severity categories as CVSS.
 
-PES bukan peluang seseorang tertipu. PES mengukur ketersediaan bahan, bukan perilaku korban.
+PES is not the chance that someone gets tricked. It measures the availability of material, not victim behavior.
 
-## 2. Kelompok metrik
+## 2. Metric groups
 
-| Kelompok | Siapa yang mengisi | Fungsi |
+| Group | Filled by | Purpose |
 |---|---|---|
-| **Base** | Mesin dari evidence, dapat dikoreksi reviewer | Paparan orang itu sendiri. Tidak berubah antar organisasi. |
-| **Threat** | Mesin dari tanggal evidence | Apakah bahannya masih segar. |
-| **Environmental** | Organisasi pengguna | Seberapa berharga orang itu sebagai target di lingkungan tertentu. |
+| **Base** | The engine from evidence, correctable by a reviewer | The person's own exposure. Does not change between organizations. |
+| **Threat** | The engine from evidence dates | Whether the material is still fresh. |
+| **Environmental** | The user organization | How valuable the person is as a target in a given environment. |
 
-Skor Base adalah skor utama yang dibandingkan antar orang. Threat dan Environmental hanya menyesuaikan, seperti di CVSS.
+The Base score is the main score compared between people. Threat and Environmental only adjust it, as in CVSS.
 
-## 3. Metrik Base
+## 3. Base metrics
 
-Hanya evidence dari identitas **ACCEPTED** (dikonfirmasi reviewer) yang dipakai, mengikuti aturan eligibility PES yang ada (fakta OBSERVED dan clue `derived_clues` dengan scope `profile` atau `near-name`).
+Only evidence from **ACCEPTED** identities (confirmed by a reviewer) is used, following the existing PES eligibility rules (OBSERVED facts and `derived_clues` with `profile` or `near-name` scope).
 
-### 3.1 Contact Channel (CC): bisakah pesan sampai ke orang ini?
+### 3.1 Contact Channel (CC): can a message reach this person?
 
-| Nilai | Kode | Pilih bila | Konstanta |
+| Value | Code | Choose when | Constant |
 |---|---|---|---|
-| None | N | Tidak ada jalur kontak publik dari identitas terkonfirmasi. Penyerang harus mencari jalur di tempat lain. | 0.20 |
-| Platform | P | Hanya bisa dihubungi lewat fitur pesan atau komentar akun sosial terkonfirmasi (DM Instagram, LinkedIn, X, Facebook, Telegram, dan sejenisnya). | 0.62 |
-| Direct | D | Email atau nomor telepon pribadi tersedia untuk publik. Email generik organisasi (`info@`, `humas@`) tidak dihitung. | 0.85 |
+| None | N | No public contact route from confirmed identities. The attacker must find a route elsewhere. | 0.20 |
+| Platform | P | Reachable only through the messaging or comment features of confirmed social accounts (Instagram DM, LinkedIn, X, Facebook, Telegram and similar). | 0.62 |
+| Direct | D | A personal email or phone number is publicly available. Generic organization mailboxes (`info@`, `humas@`) do not count. | 0.85 |
 
-### 3.2 Identity Linkage (IL): bisakah sumber-sumbernya digabungkan?
+### 3.2 Identity Linkage (IL): can the sources be combined?
 
-| Nilai | Kode | Pilih bila | Konstanta |
+| Value | Code | Choose when | Constant |
 |---|---|---|---|
-| Single | S | Semua identitas terkonfirmasi berasal dari satu situs. | 0.77 |
-| Multiple | M | Identitas terkonfirmasi berasal dari dua situs atau lebih (dihitung per domain terdaftar, misalnya `instagram.com` dan `linkedin.com`). | 1.00 |
+| Single | S | All confirmed identities come from one site. | 0.77 |
+| Multiple | M | Confirmed identities come from two or more sites (counted per registered domain, for example `instagram.com` and `linkedin.com`). | 1.00 |
 
-### 3.3 Pretext Context (PC): seberapa kaya bahan untuk cerita palsu?
+### 3.3 Pretext Context (PC): how rich is the material for a false story?
 
-Hitung kategori konteks yang ada:
+Count the context categories present:
 
-1. **Afiliasi:** tempat kerja atau pendidikan
-2. **Peran:** jabatan atau posisi
-3. **Minat:** hobi atau komunitas
-4. **Aktivitas:** acara, lomba, atau kegiatan yang diikuti
-5. **Relasi:** orang lain yang disebut punya hubungan dengan subjek
+1. **Affiliation:** workplace or education
+2. **Role:** job title or position
+3. **Interest:** hobby or community
+4. **Activity:** events, competitions or activities joined
+5. **Relationship:** other people stated to be connected to the subject
 
-| Nilai | Kode | Pilih bila | Konstanta |
+| Value | Code | Choose when | Constant |
 |---|---|---|---|
-| None | N | 0 kategori | 0.00 |
-| Low | L | 1 kategori | 0.22 |
-| High | H | 2 kategori atau lebih | 0.56 |
+| None | N | 0 categories | 0.00 |
+| Low | L | 1 category | 0.22 |
+| High | H | 2 or more categories | 0.56 |
 
-### 3.4 Authority Leverage (AL): bisakah penyerang menyamar sebagai pihak yang dipercaya?
+### 3.4 Authority Leverage (AL): can the attacker pose as a trusted party?
 
-| Nilai | Kode | Pilih bila | Konstanta |
+| Value | Code | Choose when | Constant |
 |---|---|---|---|
-| None | N | Tidak ada institusi atau orang yang bisa ditiru. | 0.00 |
-| Organization | O | Institusi tempat subjek bekerja atau belajar diketahui, sehingga penyerang bisa menyamar sebagai institusi itu. | 0.22 |
-| Named | R | Nama orang dengan relasi tertentu diketahui (atasan, rekan kerja, dosen, rekan satu tim), sehingga penyerang bisa menyamar sebagai orang itu. | 0.56 |
+| None | N | No institution or person can be imitated. | 0.00 |
+| Organization | O | The institution where the subject works or studies is known, so the attacker can pose as it. | 0.22 |
+| Named | R | The name of a person with a specific relationship is known (manager, colleague, lecturer, teammate), so the attacker can pose as them. | 0.56 |
 
-### 3.5 Scenario Readiness (SR): seberapa siap skenario serangan tertentu?
+### 3.5 Scenario Readiness (SR): how ready is a specific attack scenario?
 
-Skenario dan prasyaratnya mengikuti katalog skenario di spesifikasi (lihat §9). Support adalah fraksi prasyarat yang terpenuhi.
+Scenarios and prerequisites follow the scenario catalog in the specification (see §9). Support is the fraction of prerequisites met.
 
-| Nilai | Kode | Pilih bila | Konstanta |
+| Value | Code | Choose when | Constant |
 |---|---|---|---|
-| None | N | Tidak ada skenario dengan support ≥ 50%. | 0.00 |
-| Partial | P | Ada skenario dengan support ≥ 50%, tetapi tidak ada yang 100%. | 0.22 |
-| Complete | C | Ada skenario dengan semua prasyarat terpenuhi. | 0.56 |
+| None | N | No scenario has support ≥ 50%. | 0.00 |
+| Partial | P | A scenario has support ≥ 50% but none is 100%. | 0.22 |
+| Complete | C | A scenario has all prerequisites met. | 0.56 |
 
-## 4. Metrik Threat dan Environmental (opsional)
+## 4. Threat and Environmental metrics (optional)
 
-| Metrik | Nilai | Pilih bila | Konstanta |
+| Metric | Value | Choose when | Constant |
 |---|---|---|---|
-| **Freshness (F)** | Not defined (X) | Tidak ada evidence bertanggal. | 1.00 |
-| | Current (C) | Ada evidence bertanggal dalam 12 bulan sebelum tanggal penilaian. | 1.00 |
-| | Stale (S) | Semua evidence bertanggal lebih tua dari 12 bulan. | 0.90 |
-| **Target Value (TV)** | Not defined (X) | Organisasi tidak menilai. | 1.00 |
-| | Low (L) | Tidak punya akses istimewa. | 0.75 |
-| | Medium (M) | Akses ke data atau sistem internal biasa. | 1.00 |
-| | High (H) | Akses istimewa: keuangan, admin IT, eksekutif, atau data sensitif. | 1.25 |
+| **Freshness (F)** | Not defined (X) | No dated evidence. | 1.00 |
+| | Current (C) | Some evidence is dated within 12 months before the assessment date. | 1.00 |
+| | Stale (S) | All dated evidence is older than 12 months. | 0.90 |
+| **Target Value (TV)** | Not defined (X) | The organization does not rate it. | 1.00 |
+| | Low (L) | No privileged access. | 0.75 |
+| | Medium (M) | Ordinary access to internal data or systems. | 1.00 |
+| | High (H) | Privileged access: finance, IT admin, executive or sensitive data. | 1.25 |
 
-## 5. Rumus
+## 5. Formula
 
-Strukturnya mengikuti CVSS v3.1: satu subskor untuk **bahan cerita** (seperti Impact) dan satu untuk **jangkauan** (seperti Exploitability).
+The structure follows CVSS v3.1: one sub score for **story material** (like Impact) and one for **reach** (like Exploitability).
 
 ```
 Pretext Sub Score  PSS     = 1 − (1 − PC) × (1 − AL) × (1 − SR)
@@ -98,27 +98,27 @@ Pretext            Pretext = 6.42 × PSS
 Reach              Reach   = 4.60 × CC × IL
 
 Base Score:
-  bila PSS = 0  → 0.0
-  selain itu    → Roundup( min( Pretext + Reach, 10 ) )
+  if PSS = 0  → 0.0
+  otherwise   → Roundup( min( Pretext + Reach, 10 ) )
 
-Skor dengan Threat dan Environmental:
-  bila PSS = 0  → 0.0
-  selain itu    → Roundup( min( Pretext × TV + Reach, 10 ) × F )
+Score with Threat and Environmental:
+  if PSS = 0  → 0.0
+  otherwise   → Roundup( min( Pretext × TV + Reach, 10 ) × F )
 ```
 
-- **Roundup** sama dengan CVSS v3.1: bilangan terkecil dengan satu desimal yang ≥ nilai input (4.02 → 4.1, 4.00 → 4.0).
-- **Tanpa bahan cerita, skor 0.** Email yang terbuka tanpa konteks apa pun memungkinkan phishing massal, tetapi tidak menambah paparan *personal*. Pilihan ini dicatat di §11 sebagai keputusan terbuka.
-- **Batas skor.** Base terendah yang bukan nol adalah 2.2 (`CC:N/IL:S/PC:L/AL:N/SR:N`). Tertinggi 9.8 (`CC:D/IL:M/PC:H/AL:R/SR:C`). Skor 10.0 hanya bisa dicapai lewat Target Value High.
+- **Roundup** is the same as CVSS v3.1: the smallest number with one decimal that is ≥ the input (4.02 → 4.1, 4.00 → 4.0).
+- **No story material, score 0.** An exposed email without any context allows mass phishing but adds no *personal* exposure. This choice is listed in §11 as an open decision.
+- **Score bounds.** The lowest non-zero Base is 2.2 (`CC:N/IL:S/PC:L/AL:N/SR:N`). The highest is 9.8 (`CC:D/IL:M/PC:H/AL:R/SR:C`). A score of 10.0 can only be reached through Target Value High.
 
-## 6. Kategori keparahan
+## 6. Severity categories
 
-| Kategori | Skor | Arti praktis |
+| Category | Score | Practical meaning |
 |---|---|---|
-| None | 0.0 | Tidak ada bahan personal yang terkonfirmasi. |
-| Low | 0.1–3.9 | Bahan tipis; serangan personal butuh banyak riset tambahan. |
-| Medium | 4.0–6.9 | Cukup bahan untuk pesan yang terasa personal. |
-| High | 7.0–8.9 | Bahan kaya dan jalur kontak tersedia; pesan tertarget mudah disusun. |
-| Critical | 9.0–10.0 | Skenario lengkap, bisa menyamar sebagai orang yang dikenal, dan kontak langsung. |
+| None | 0.0 | No confirmed personal material. |
+| Low | 0.1–3.9 | Thin material; a personal attack needs much more research. |
+| Medium | 4.0–6.9 | Enough material for a message that feels personal. |
+| High | 7.0–8.9 | Rich material and a contact route; targeted messages are easy to craft. |
+| Critical | 9.0–10.0 | Complete scenario, can pose as a known person, and direct contact. |
 
 ## 7. Vector string
 
@@ -126,21 +126,21 @@ Skor dengan Threat dan Environmental:
 PES:1.0/CC:<N|P|D>/IL:<S|M>/PC:<N|L|H>/AL:<N|O|R>/SR:<N|P|C>[/F:<X|C|S>][/TV:<X|L|M|H>]
 ```
 
-Kelima metrik Base wajib ada dan urutannya tetap. Metrik opsional boleh dihilangkan, dan nilai yang hilang sama dengan X. Skor selalu dilaporkan bersama vectornya, misalnya `6.9 Medium (PES:1.0/CC:P/IL:S/PC:H/AL:O/SR:P)`.
+All five Base metrics are required and their order is fixed. Optional metrics may be omitted, and a missing value equals X. A score is always reported with its vector, for example `6.9 Medium (PES:1.0/CC:P/IL:S/PC:H/AL:O/SR:P)`.
 
-## 8. Contoh perhitungan
+## 8. Worked examples
 
-### 8.1 Satu akun Instagram dengan bio kaya
+### 8.1 One Instagram account with a rich bio
 
-Fakta: satu akun Instagram terkonfirmasi; bio menyebut kampus (Binus), hobi (CTF), dan dua lomba; tidak ada email atau telepon.
+Facts: one confirmed Instagram account; the bio mentions a campus (Binus), a hobby (CTF) and two competitions; no email or phone.
 
-| Metrik | Nilai | Alasan |
+| Metric | Value | Reason |
 |---|---|---|
-| CC | P (0.62) | Hanya bisa dihubungi lewat DM Instagram |
-| IL | S (0.77) | Satu situs |
-| PC | H (0.56) | Afiliasi, minat, dan aktivitas: 3 kategori |
-| AL | O (0.22) | Kampus diketahui, tidak ada nama relasi |
-| SR | P (0.22) | Skenario kampus dan event 67%, kurang email |
+| CC | P (0.62) | Reachable only through Instagram DM |
+| IL | S (0.77) | One site |
+| PC | H (0.56) | Affiliation, interest and activity: 3 categories |
+| AL | O (0.22) | Campus known, no named relationship |
+| SR | P (0.22) | Campus and event scenarios 67%, email missing |
 
 ```
 PSS     = 1 − (0.44 × 0.78 × 0.78) = 0.7323
@@ -150,17 +150,17 @@ Base    = Roundup(6.897)           = 6.9  → Medium
 Vector  = PES:1.0/CC:P/IL:S/PC:H/AL:O/SR:P
 ```
 
-### 8.2 Mahasiswa dengan LinkedIn, halaman klub, dan postingan lomba
+### 8.2 A student with LinkedIn, a club page and competition posts
 
-Fakta: LinkedIn, halaman profil klub kampus, dan postingan lomba yang menyebut nama rekan satu timnya; tidak ada email.
+Facts: LinkedIn, a campus club profile page and competition posts naming a teammate; no email.
 
-| Metrik | Nilai | Alasan |
+| Metric | Value | Reason |
 |---|---|---|
-| CC | P (0.62) | Pesan LinkedIn |
-| IL | M (1.00) | Beberapa situs berbeda |
-| PC | H (0.56) | Afiliasi, peran, minat, aktivitas |
-| AL | R (0.56) | Nama rekan satu tim disebut |
-| SR | P (0.22) | Skenario kampus dan event 67% |
+| CC | P (0.62) | LinkedIn messages |
+| IL | M (1.00) | Several different sites |
+| PC | H (0.56) | Affiliation, role, interest, activity |
+| AL | R (0.56) | A teammate is named |
+| SR | P (0.22) | Campus and event scenarios 67% |
 
 ```
 PSS     = 1 − (0.44 × 0.44 × 0.78) = 0.8490
@@ -169,11 +169,11 @@ Reach   = 4.60 × 0.62 × 1.00       = 2.852
 Base    = Roundup(8.303)           = 8.4  → High
 ```
 
-Bila organisasinya menilai orang ini sebagai target bernilai tinggi (`TV:H`, `F:C`): `min(5.451 × 1.25 + 2.852, 10) × 1.00 = 9.666 → 9.7 Critical`.
+If the organization rates this person as a high-value target (`TV:H`, `F:C`): `min(5.451 × 1.25 + 2.852, 10) × 1.00 = 9.666 → 9.7 Critical`.
 
-### 8.3 Tabel acuan cepat
+### 8.3 Quick reference table
 
-| Vector | Base | Kategori |
+| Vector | Base | Category |
 |---|---|---|
 | `CC:N/IL:S/PC:L/AL:N/SR:N` | 2.2 | Low |
 | `CC:P/IL:M/PC:L/AL:O/SR:N` | 5.4 | Medium |
@@ -183,121 +183,121 @@ Bila organisasinya menilai orang ini sebagai target bernilai tinggi (`TV:H`, `F:
 | `CC:D/IL:M/PC:H/AL:R/SR:C` | 9.8 | Critical |
 | `CC:D/IL:S/PC:N/AL:N/SR:N` | 0.0 | None |
 
-## 9. Pengisian otomatis oleh mesin
+## 9. Automatic filling by the engine
 
-Mesin mengisi setiap metrik dari evidence identitas ACCEPTED dan menyimpan ID evidence pendukungnya:
+The engine fills every metric from the evidence of ACCEPTED identities and stores the supporting evidence IDs:
 
-| Metrik | Aturan otomatis |
+| Metric | Automatic rule |
 |---|---|
-| CC | D bila ada `email` atau `phone` yang eligible (bukan mailbox generik). P bila ada identitas terkonfirmasi pada platform dengan fitur pesan. Selain itu N. |
-| IL | M bila identitas terkonfirmasi berasal dari ≥ 2 domain terdaftar. Selain itu S. |
-| PC | Petakan kategori evidence: `workplace`/`education` → Afiliasi, `role` → Peran, `hobby` → Minat, `public_event` → Aktivitas, `professional_relationship` → Relasi. |
-| AL | R bila ada `professional_relationship` atau nama orang dengan relasi tersebut. O bila ada `workplace` atau `education`. Selain itu N. |
-| SR | Dari support skenario maksimum, memakai katalog skenario policy (`work_related_request`, `community_event`, `campus_request`). |
-| F | Dari tanggal postingan dan tahun acara pada evidence. |
-| TV | Tidak diisi mesin. |
+| CC | D if there is an eligible `email` or `phone` (not a generic mailbox). P if there is a confirmed identity on a platform with messaging. Otherwise N. |
+| IL | M if confirmed identities come from ≥ 2 registered domains. Otherwise S. |
+| PC | Map evidence categories: `workplace`/`education` → Affiliation, `role` → Role, `hobby` → Interest, `public_event` → Activity, `professional_relationship` → Relationship. |
+| AL | R if there is a `professional_relationship` or the name of a person in such a relationship. O if there is a `workplace` or `education`. Otherwise N. |
+| SR | From the maximum scenario support, using the policy scenario catalog (`work_related_request`, `community_event`, `campus_request`). |
+| F | From post dates and event years in the evidence. |
+| TV | Not filled by the engine. |
 
-**Koreksi reviewer.** Reviewer boleh mengubah nilai metrik mana pun dengan alasan tertulis, seperti analis CVSS. Laporan menampilkan nilai otomatis, nilai akhir, dan alasannya.
+**Reviewer corrections.** A reviewer may change any metric value with a written reason, like a CVSS analyst. The report shows the automatic value, the final value and the reason.
 
-**Hubungan dengan fitur lain:**
-- **Shapley** tetap menjelaskan kontribusi tiap fakta, ditambah keterangan metrik mana yang ditentukan oleh fakta itu.
-- **Remediasi** dinyatakan dalam perubahan metrik, misalnya "sembunyikan fakta event → PC tetap H (afiliasi dan minat masih ada), SR turun dari P ke N → 6.9 Medium menjadi 6.5 Medium" pada contoh §8.1.
-- **Gate coverage** tetap berlaku. Bila coverage di bawah minimum, skor tidak dilaporkan.
+**Relation to other features:**
+- **Shapley** still explains each fact's contribution, plus which metric that fact determines.
+- **Remediation** is expressed as metric changes, for example "hide the event facts → PC stays H (affiliation and interest remain), SR drops from P to N → 6.9 Medium becomes 6.5 Medium" for example §8.1.
+- **The coverage gate** still applies. If coverage is below the minimum, no score is reported.
 
-## 10. Kalibrasi konstanta
+## 10. Calibrating the constants
 
-Konstanta di atas meniru skala CVSS v3.1 (0.22/0.56 untuk tingkat Low/High, 0.85 untuk jalur langsung) dan **belum diuji**. Konstanta CVSS sendiri dipilih panel ahli agar rumus cocok dengan penilaian mereka. PES 1.0 perlu proses yang sama sebelum versi final. Sebelum kalibrasi selesai, laporan harus menulis versi sebagai `PES:1.0-draft`.
+The constants above imitate the CVSS v3.1 scale (0.22/0.56 for Low/High levels, 0.85 for a direct route) and **have not been tested**. The CVSS constants themselves were chosen by an expert panel so the formula matched their judgment. PES 1.0 needs the same process before a final version. Until calibration is done, reports must write the version as `PES:1.0-draft`.
 
-### 10.1 Penilai
+### 10.1 Raters
 
-- **Minimal 3 orang, idealnya 3–5**, yang memahami social engineering: dosen keamanan siber, praktisi SOC atau red team, atau pemain CTF berpengalaman.
-- **Perancang PES boleh menjadi salah satu penilai**, tetapi bukan satu-satunya, dan harus menilai sebelum melihat skor mesin. Perancang cenderung menilai dengan logika PES sendiri, sehingga kecocokan bisa tampak tinggi padahal belum tentu benar. Peran utama perancang adalah penyelenggara.
-- **Model AI tidak dipakai sebagai penilai.** Kalibrasi mencari penilaian manusia sebagai acuan.
-- **Penilai bekerja sendiri-sendiri** dan tidak berdiskusi selama penilaian.
+- **At least 3 people, ideally 3–5**, who understand social engineering: cyber security lecturers, SOC or red team practitioners, or experienced CTF players.
+- **The PES designer may be one rater** but not the only one, and must rate before seeing the engine score. The designer tends to rate with PES's own logic, so agreement can look high without being right. The designer's main role is organizer.
+- **AI models are not used as raters.** Calibration looks for human judgment as the reference.
+- **Raters work alone** and do not discuss during rating.
 
-### 10.2 Set acuan dan kartu profil
+### 10.2 Reference set and profile cards
 
-- **15–20 profil** yang mencakup rentang dari None sampai Critical.
-- **Sumber profil:** profil sintetis yang meniru pola profil nyata, profil milik peneliti sendiri, atau profil dengan izin tertulis. Penilai melihat data pribadi, jadi profil nyata tanpa izin tidak boleh dipakai. Untuk penelitian akademik, tanyakan ke pembimbing apakah diperlukan persetujuan komisi etik.
-- **Kartu profil** satu halaman per profil, **tanpa skor dan tanpa nilai metrik**, berisi:
-  - akun dan halaman yang terkonfirmasi (misalnya "Instagram, LinkedIn, halaman klub kampus");
-  - fakta yang terbuka (misalnya "kampus: Universitas Contoh · hobi: CTF · ikut lomba X 2025 · rekan satu tim: …");
-  - jalur kontak (misalnya "DM Instagram, tidak ada email publik").
-- **2 profil latihan** di luar set acuan untuk menyamakan pemahaman sebelum penilaian dimulai.
+- **15–20 profiles** covering the range from None to Critical.
+- **Profile sources:** synthetic profiles imitating real patterns, the researcher's own profiles, or profiles with written permission. Raters see personal data, so real profiles without permission must not be used. For academic research, ask the supervisor whether ethics committee approval is needed.
+- **One profile card** per profile, one page, **without scores or metric values**, containing:
+  - confirmed accounts and pages (for example "Instagram, LinkedIn, campus club page");
+  - exposed facts (for example "campus: Example University · hobby: CTF · joined competition X 2025 · teammate: …");
+  - contact routes (for example "Instagram DM, no public email").
+- **2 practice profiles** outside the reference set to align understanding before rating starts.
 
-### 10.3 Putaran A: penilaian menyeluruh
+### 10.3 Round A: holistic rating
 
-Ini acuan utama kalibrasi. Untuk setiap profil, penilai menjawab satu pertanyaan:
+This is the main calibration reference. For each profile, the rater answers one question:
 
-> "Dengan bahan ini saja, seberapa mudah menyusun pesan phishing personal yang meyakinkan untuk orang ini?"
+> "With only this material, how easy is it to craft a convincing personal phishing message for this person?"
 > None / Low / Medium / High / Critical
 
-Setiap kategori memakai patokan tertulis dari tabel §6, sehingga semua penilai memakai ukuran yang sama. Putaran A dilakukan sebelum Putaran B, supaya penilaian menyeluruh tidak dipengaruhi metrik.
+Every category uses the written anchors from the §6 table so all raters use the same yardstick. Round A happens before Round B so the holistic rating is not influenced by the metrics.
 
-### 10.4 Putaran B: penilaian per metrik
+### 10.4 Round B: per-metric rating
 
-Penilai mengisi CC, IL, PC, AL, dan SR untuk setiap profil memakai panduan §3. Putaran ini memeriksa dua hal:
+Raters fill CC, IL, PC, AL and SR for each profile using the §3 guide. This round checks two things:
 
-- **Kejelasan definisi.** Bila penilai sering berbeda pada satu metrik, definisi metrik itu diperbaiki.
-- **Ketepatan pengisian otomatis.** Isian mesin (§9) dibandingkan dengan isian mayoritas penilai.
+- **Clarity of definitions.** If raters often differ on a metric, that definition is revised.
+- **Accuracy of automatic filling.** The engine's values (§9) are compared with the raters' majority.
 
-### 10.5 Aturan pelaksanaan
+### 10.5 Execution rules
 
-1. Urutan profil diacak untuk setiap penilai.
-2. Satu formulir per penilai (spreadsheet atau Google Form), dengan identitas penilai yang disamarkan dalam laporan.
-3. Catat waktu penilaian per profil; waktu yang sangat singkat menandakan penilaian asal.
-4. Skor mesin baru dibuka setelah semua penilai selesai.
+1. Profile order is randomized per rater.
+2. One form per rater (spreadsheet or Google Form), with rater identities disguised in the report.
+3. Record rating time per profile; very short times indicate careless rating.
+4. Engine scores are opened only after every rater has finished.
 
-### 10.6 Pengolahan hasil
+### 10.6 Processing the results
 
-1. **Kesepakatan antar penilai** dihitung dengan Krippendorff's alpha untuk data ordinal, terpisah untuk Putaran A dan untuk setiap metrik di Putaran B. Alpha ≥ 0.667 masih dapat diterima, ≥ 0.8 baik. Di bawah 0.667, definisi diperbaiki dan penilaian diulang sebelum konstanta disentuh.
-2. **Jawaban acuan** setiap profil adalah kategori mayoritas Putaran A. Bila tidak ada mayoritas, pakai median kategori.
-3. **Konstanta disesuaikan** sampai kategori dari rumus cocok dengan jawaban acuan sebanyak mungkin. Batasan: urutan nilai di setiap metrik dipertahankan (misalnya konstanta Direct > Platform > None), dan nilai metrik yang lebih tinggi tidak boleh menurunkan skor.
-4. **Laporan kalibrasi** mencantumkan jumlah profil, jumlah penilai, alpha Putaran A dan per metrik, persentase kecocokan kategori sebelum dan sesudah penyesuaian, serta konstanta akhir.
-5. **Bekukan** konstanta sebagai PES 1.0. Set acuan dan formulir yang telah dianonimkan disimpan bersama laporan kalibrasi untuk reproduksi.
+1. **Inter-rater agreement** is computed with Krippendorff's alpha for ordinal data, separately for Round A and for each metric in Round B. Alpha ≥ 0.667 is still acceptable, ≥ 0.8 good. Below 0.667, definitions are revised and rating repeated before the constants are touched.
+2. **The reference answer** for each profile is the majority category from Round A. Without a majority, use the median category.
+3. **Constants are adjusted** until the formula's category matches the reference answer as often as possible. Constraints: value order within each metric is preserved (for example the constant Direct > Platform > None), and a higher metric value must not lower the score.
+4. **The calibration report** lists the number of profiles and raters, alpha for Round A and per metric, the percentage of category agreement before and after adjustment, and the final constants.
+5. **Freeze** the constants as PES 1.0. The reference set and anonymized forms are kept with the calibration report for reproduction.
 
-### 10.7 Bahan yang disiapkan pengembang
+### 10.7 Material prepared by the developer
 
-Kartu profil sintetis berdasarkan pola case yang ada, formulir penilaian, dan skrip untuk menghitung alpha serta menyesuaikan konstanta.
+Synthetic profile cards based on existing case patterns, rating forms, and a script to compute alpha and adjust constants.
 
-## 11. Keputusan terbuka
+## 11. Open decisions
 
-1. **Email saja tanpa konteks:** tetap 0.0, atau diberi skor Low?
-2. **Halaman tentang subjek vs akun milik subjek:** apakah halaman pihak ketiga (postingan penyelenggara, PDF hasil lomba) dihitung untuk IL, atau hanya akun milik subjek?
-3. **DM sebagai kontak:** apakah semua platform sosial dihitung sebagai CC:P, termasuk yang membatasi pesan dari orang tak dikenal?
-4. **Ambang SR:** apakah Partial dimulai dari 50%?
-5. **Skala tampilan:** hanya 0.0–10.0, atau juga menampilkan skor `experimental_v2` (0–100) selama masa transisi?
-6. **Katalog skenario:** apakah tiga skenario sekarang cukup, atau perlu skenario lain (misalnya permintaan dari atasan, penawaran kerja, atau dukungan IT)?
+1. **Email only, without context:** stay at 0.0, or give a Low score?
+2. **Pages about the subject versus accounts owned by the subject:** do third-party pages (organizer posts, competition result PDFs) count for IL, or only the subject's own accounts?
+3. **DM as contact:** do all social platforms count as CC:P, including those that restrict messages from strangers?
+4. **SR threshold:** should Partial start at 50%?
+5. **Display scale:** only 0.0–10.0, or also show the `experimental_v2` score (0–100) during the transition?
+6. **Scenario catalog:** are the current three scenarios enough, or are others needed (for example a request from a manager, a job offer, or IT support)?
 
-## 12. Hubungan dengan versi sebelumnya
+## 12. Relation to earlier versions
 
-`experimental_v1` dan `experimental_v2` tetap ada untuk reproduksi hasil lama. Skor 0–100 dari kedua policy itu tidak bisa dikonversi ke skor PES 1.0, dan keduanya tidak boleh dibandingkan sebagai perubahan paparan.
+`experimental_v1` and `experimental_v2` remain to reproduce old results. Their 0–100 scores cannot be converted into PES 1.0 scores, and the two must not be compared as a change in exposure.
 
-## 13. Rencana implementasi dan perkiraan waktu
+## 13. Implementation plan and time estimates
 
-Perkiraan per Desember 2026. Satuan "sesi" adalah satu sesi kerja pengembangan, sekitar beberapa jam. Bagian kode membutuhkan sekitar 3–4 sesi. Kalibrasi membutuhkan sekitar 2–4 minggu kalender, karena bergantung pada ketersediaan penilai.
+Estimates as of December 2026. A "session" is one development work session of a few hours. The code needs about 3–4 sessions. Calibration needs about 2–4 calendar weeks because it depends on rater availability.
 
-### 13.1 Pengerjaan kode
+### 13.1 Code work
 
-| Tahap | Isi | Perkiraan |
+| Stage | Contents | Estimate |
 |---|---|---|
-| 0. Keputusan terbuka | Menjawab keputusan di §11 | ±1 jam diskusi |
-| 1. Mesin skor | Pengisian vector otomatis dari evidence, rumus, Roundup, kategori keparahan, parse dan format vector string, test dengan contoh §8 | 1 sesi |
-| 2. Koreksi reviewer dan UI | Penyimpanan koreksi metrik beserta alasan; tampilan skor, kategori, vector, dan tabel metrik dengan evidence pendukung | 1 sesi |
-| 3. Integrasi | Shapley per metrik, remediasi dalam bentuk perubahan metrik, dokumentasi | ½–1 sesi |
-| 4. Freshness | Membaca tanggal postingan dan tahun acara. Paling tidak pasti karena banyak evidence tidak bertanggal. | ½ sesi |
+| 0. Open decisions | Answer the decisions in §11 | ±1 hour of discussion |
+| 1. Scoring engine | Automatic vector filling from evidence, formula, Roundup, severity categories, parsing and formatting the vector string, tests with the §8 examples | 1 session |
+| 2. Reviewer corrections and UI | Storing metric corrections with reasons; showing score, category, vector and metric table with supporting evidence | 1 session |
+| 3. Integration | Shapley per metric, remediation as metric changes, documentation | ½–1 session |
+| 4. Freshness | Reading post dates and event years. The least certain, because much evidence is undated. | ½ session |
 
-Setelah tahap 3, PES 1.0 dapat dipakai dengan label `PES:1.0-draft`.
+After stage 3, PES 1.0 can be used with the `PES:1.0-draft` label.
 
-### 13.2 Kalibrasi
+### 13.2 Calibration
 
-| Tahap | Pelaksana | Perkiraan |
+| Stage | Who | Estimate |
 |---|---|---|
-| Menyiapkan 15–20 profil acuan (profil sendiri, dengan izin tertulis, atau sintetis) | Peneliti | 2–5 hari |
-| Penilaian independen oleh minimal 3 penilai, Putaran A dan B (§10) | Penilai | ±2–3 jam per penilai untuk kedua putaran; menunggu jadwal dapat memakan 1–2 minggu |
-| Menghitung kesepakatan antar penilai, menyesuaikan konstanta, membekukan versi 1.0 | Pengembang | 1 sesi |
+| Prepare 15–20 reference profiles (own, with written permission, or synthetic) | Researcher | 2–5 days |
+| Independent rating by at least 3 raters, Rounds A and B (§10) | Raters | ±2–3 hours per rater for both rounds; waiting for schedules can take 1–2 weeks |
+| Compute inter-rater agreement, adjust constants, freeze version 1.0 | Developer | 1 session |
 
-### 13.3 Risiko jadwal
+### 13.3 Schedule risks
 
-- **Kesepakatan antar penilai rendah:** definisi metrik perlu diperjelas lalu penilaian diulang, menambah sekitar 1–2 minggu.
-- **Keputusan terbuka belum dijawab:** tahap 1 dapat dimulai dengan pilihan bawaan draft ini, tetapi perubahan keputusan setelahnya menuntut penyesuaian aturan otomatis dan test.
+- **Low inter-rater agreement:** metric definitions need clarifying and rating repeating, adding about 1–2 weeks.
+- **Open decisions unanswered:** stage 1 can start with this draft's default choices, but changing decisions later requires adjusting the automatic rules and tests.

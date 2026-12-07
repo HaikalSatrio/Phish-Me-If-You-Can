@@ -1,38 +1,38 @@
-# Evaluasi kandidat dan ekstraksi
+# Candidate and extraction evaluation
 
-Perintah `benchmark` menjalankan filter kandidat dan enrichment pada observasi beku. Mode rules dan hybrid menerima input identik; hash input setiap kasus disimpan agar perbandingan bisa diperiksa. Tidak ada pencarian web atau konfirmasi identitas dalam perintah ini. Ollama hanya dipanggil melalui origin loopback yang dikonfigurasi.
+The `benchmark` command runs the candidate filter and enrichment on frozen observations. Rules and hybrid modes receive identical input; each case's input hash is stored so the comparison can be checked. This command does no web search or identity confirmation. Ollama is called only through the configured loopback origin.
 
 ```powershell
 .\bin\pmiyc.exe benchmark -out data/benchmark-rules.json
 .\bin\pmiyc.exe benchmark -model qwen2.5:7b -timeout 30 -deadline 600 -out data/benchmark-hybrid.json
 ```
 
-Model harus sudah terpasang dan server Ollama berjalan. Perintah tidak mengunduh model. `-timeout` membatasi setiap request model dan `-deadline` membatasi keseluruhan run. Pembatalan menghasilkan laporan parsial dan exit nonzero. Model gagal atau dilewati tetap dicatat; rules yang berhasil tidak dianggap bukti bahwa model berhasil. File output tidak ditimpa.
+The model must already be installed and the Ollama server running. The command does not download models. `-timeout` limits each model request and `-deadline` limits the whole run. Cancellation produces a partial report and a nonzero exit. A failed or skipped model is still recorded; successful rules are not treated as evidence that the model succeeded. Output files are not overwritten.
 
-## Corpus dan label
+## Corpus and labels
 
-Default corpus adalah `fixtures/benchmark-exploratory-v1.json`, berisi 24 kasus sintetis baru yang dibekukan sebelum baseline pertama. Kasus mencakup nama tunggal, nama dipendekkan, orang dengan nama sama, direktori, teks minim, negasi, pekerjaan kerabat, jabatan terpotong, periode historis, pendidikan, bahasa Indonesia, dan narasi berkata ganti.
+The default corpus is `fixtures/benchmark-exploratory-v1.json`, with 24 new synthetic cases frozen before the first baseline. Cases cover single names, shortened names, people with the same name, directories, minimal text, negation, a relative's job, truncated titles, historical periods, education, Indonesian and pronoun narratives.
 
-Corpus ini tidak diberi label oleh penilai independen. Sebagian pola mirip kasus regresi yang sudah ada. Setelah hasil diperiksa dan dipakai untuk perbaikan, corpus menjadi regression set. Angkanya tidak mengukur akurasi pada orang baru di internet atau kesiapan Black Hat Arsenal.
+This corpus was not labeled by independent judges. Some patterns resemble existing regression cases. Once results have been inspected and used for fixes, the corpus becomes a regression set. Its numbers do not measure accuracy on new people on the internet or Black Hat Arsenal readiness.
 
-Setiap kasus memiliki `name`, `category`, dan daftar `results`. Setiap result mempunyai URL, judul, snippet, dokumen tambahan opsional, label `keep`, serta array `expected`. Array kosong berarti tidak ada klaim yang didukung dalam cakupan evaluasi; array yang tidak diisi ditolak. `keep` menilai kelayakan sebagai kandidat untuk review, bukan apakah profil pasti milik target. Dua orang bernama sama dapat sama-sama layak ditampilkan. Klaim dan nilai diberi label per kandidat agar hubungan antarorang tidak tercampur.
+Each case has a `name`, a `category` and a list of `results`. Each result has a URL, title, snippet, optional additional documents, a `keep` label and an `expected` array. An empty array means no claim is supported within the scope of the evaluation; a missing array is rejected. `keep` judges suitability as a review candidate, not whether the profile certainly belongs to the target. Two people with the same name can both be worth showing. Claims and values are labeled per candidate so relationships between people do not mix.
 
-`expected` memuat subject, kind, role, organization, temporal, serta tahun bila disebutkan. Institusi pendidikan hanya masuk `education`; employer hanya masuk `employment`. Label mengikuti informasi dalam dokumen, bukan pengetahuan di luar sumber. Salin corpus ke versi baru untuk memperbaiki anotasi dan dokumentasikan alasannya; jangan mengubah label hanya untuk menaikkan skor.
+`expected` holds subject, kind, role, organization, temporal and years when stated. Educational institutions go only into `education`; employers only into `employment`. Labels follow the information in the document, not outside knowledge. Copy the corpus to a new version to fix annotations and document why; do not change labels just to raise scores.
 
-## Membaca laporan
+## Reading the report
 
-- `candidate_filter`: TP/FP/FN kelayakan hasil indeks yang telah disediakan. Ini tidak mengukur recall mesin pencari, ranking, request budget, atau ketersediaan provider.
-- `metrics.rules` dan `metrics.hybrid`: jumlah klaim sesuai, tambahan, dan terlewat, disertai precision/recall. Klaim identik dihitung sekali. Subject, kandidat, jenis, nilai, dan periode harus cocok; bentuk lain yang masih didukung dapat terhitung sebagai ketidaksesuaian.
-- Metrik role, company, dan education dihitung terpisah. Penyebut kosong menghasilkan `null`, bukan 100%.
-- `correct_abstentions`: kasus negatif yang selesai tanpa klaim. Pipeline gagal atau dibatalkan tidak dihitung sebagai abstensi benar. Kasus positif yang kosong dicatat terpisah.
-- `model_status_counts`: membedakan SUCCESS, EMPTY, PARTIAL, REJECTED_ALL, FAILED, dan SKIPPED. `model_success` berarti respons berhasil diproses, termasuk respons kosong atau seluruh usulan ditolak; bukan jumlah prediksi benar.
-- `runs`: hasil setiap kasus, input hash, kandidat, bukti, hubungan, trace model, klaim terlewat, klaim tambahan, dan kategori kegagalan.
-- Metadata menyimpan corpus dan hash, versi ekstraktor, revisi build, perubahan lokal, versi Go, konfigurasi model, serta digest model dan prompt di trace bila tersedia.
+- `candidate_filter`: TP/FP/FN for suitability of the provided index results. It does not measure search engine recall, ranking, request budget or provider availability.
+- `metrics.rules` and `metrics.hybrid`: counts of matching, extra and missed claims, with precision and recall. Identical claims count once. Subject, candidate, type, value and period must match; other still-supported forms can count as mismatches.
+- Role, company and education metrics are computed separately. An empty denominator gives `null`, not 100%.
+- `correct_abstentions`: negative cases that completed without claims. A failed or cancelled pipeline does not count as a correct abstention. Empty positive cases are recorded separately.
+- `model_status_counts`: distinguishes SUCCESS, EMPTY, PARTIAL, REJECTED_ALL, FAILED and SKIPPED. `model_success` means the response was processed, including empty responses or all proposals rejected; it is not the number of correct predictions.
+- `runs`: each case's results, input hash, candidates, evidence, relationships, model trace, missed claims, extra claims and failure categories.
+- Metadata stores the corpus and hash, extractor version, build revision, local changes, Go version, model configuration, and model and prompt digests in the trace when available.
 
-Hybrid mencakup rules dan usulan model yang lolos grounding. Usulan model tetap `UNVERIFIED` dan belum diterima operator. Skor usulan tidak berarti company/role pada produk otomatis berubah. Pemeriksaan identitas tetap diperlukan.
+Hybrid includes rules plus model proposals that pass grounding. Model proposals stay `UNVERIFIED` and are not yet accepted by the operator. A proposal's score does not mean the product's company or role automatically changes. Identity checks are still needed.
 
-## Langkah menuju evaluasi independen
+## Toward an independent evaluation
 
-Kumpulkan observasi publik dari relawan atau profil publik yang sesuai lingkup penelitian, lalu minta penilai terpisah memberi label sebelum output mesin dilihat. Simpan kegagalan pengambilan sumber, bukan hanya pencarian yang berhasil. Pisahkan set pengembangan dan set uji; jalankan set uji setelah perubahan dibekukan. Untuk mengukur pencarian langsung, tambahkan daftar profil rujukan yang diketahui dan catatan provider, query, waktu, budget, serta hasil pengambilan. Evaluasi snapshot saat ini belum menyediakan ukuran tersebut.
+Collect public observations from volunteers or public profiles within the research scope, then have a separate judge label them before machine output is seen. Keep failed source fetches, not only successful searches. Separate development and test sets; run the test set after changes are frozen. To measure live search, add a list of known reference profiles and record provider, query, time, budget and fetch results. The current snapshot evaluation does not provide that measure.
 
-Lihat [hasil baseline dan perbaikan pertama](BENCHMARK-BASELINE.md).
+See the [baseline results and first fixes](BENCHMARK-BASELINE.md).
