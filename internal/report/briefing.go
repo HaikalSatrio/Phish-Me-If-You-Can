@@ -78,6 +78,10 @@ type Step struct {
 	Text   string  `json:"text"`
 	Reason string  `json:"reason,omitempty"`
 	Places []Place `json:"places,omitempty"`
+	// kind and values name the information the step hides, so an email
+	// found in Git commits can get its own fix (commitEmailSteps).
+	kind   string
+	values []string
 }
 
 // Place is a page where a step applies.
@@ -352,6 +356,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			// Surface what was already found even though no score can be
 			// claimed: the details are real, only their effect is unknown.
 			b.Findings, b.Steps, b.Outcome = unscoredFindings(facts, cards)
+			b.Steps = commitEmailSteps(b.Steps, findEmailPlaces(c))
 		case len(widely) > 0:
 			b.Next = "Everything we found about you on the pages you confirmed is already widely published, so none of it gives a scammer an edge. Confirm more of your pages if you have them, especially personal ones."
 		default:
@@ -469,6 +474,8 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			Text:   fmt.Sprintf("Remove %s from %s, or make %s private.", strings.ToLower(title[:1])+title[1:], pages(len(t.ids)), them(len(t.ids))),
 			Reason: "Strangers then can't contact you directly with a scam.",
 			Places: places(t.ids),
+			kind:   contact,
+			values: t.values,
 		})
 	}
 	if cut != nil {
@@ -491,6 +498,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 		}
 		for _, key := range bucketOrder {
 			values := byBucket[key]
+			all := values
 			more := ""
 			if len(values) > 3 {
 				more = fmt.Sprintf(" and %d more", len(values)-3)
@@ -500,6 +508,8 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			b.Steps = append(b.Steps, Step{
 				Text:   fmt.Sprintf("Hide or remove %s (%s%s) on %s.", strings.ToLower(bucketByKey(key).title[:1])+bucketByKey(key).title[1:], strings.Join(values, ", "), more, pages(n)),
 				Places: places(ids[key]),
+				kind:   key,
+				values: all,
 			})
 		}
 		before, _ := level(r.Remediation.PESBefore)
@@ -526,6 +536,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 	} else if len(open) == 0 && len(b.Steps) == 0 {
 		b.Outcome = "Nothing urgent to hide right now. Check again if you post new personal details."
 	}
+	b.Steps = commitEmailSteps(b.Steps, findEmailPlaces(c))
 	return b
 }
 
@@ -621,6 +632,8 @@ func unscoredFindings(facts []domain.Attribution, cards map[string]identity.Revi
 			Text:   fmt.Sprintf("Remove %s from %s, or make %s private.", strings.ToLower(title[:1])+title[1:], pages(len(t.ids)), them(len(t.ids))),
 			Reason: "Strangers then can't contact you directly with a scam.",
 			Places: places(t.ids),
+			kind:   contactKey,
+			values: t.values,
 		})
 	}
 

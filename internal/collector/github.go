@@ -28,9 +28,22 @@ func NewGitHub(timeout time.Duration, token string) *GitHub {
 }
 
 func (g *GitHub) get(ctx context.Context, path string, out any) (string, string) {
+	body, status, detail := g.fetch(ctx, path)
+	if status != "SUCCESS" {
+		return status, detail
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return "FAILED", "Malformed API JSON"
+	}
+	return status, detail
+}
+
+// fetch returns the raw body of a public API response, so a caller can hash
+// exactly what it parsed for the evidence receipt.
+func (g *GitHub) fetch(ctx context.Context, path string) ([]byte, string, string) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, g.base+path, nil)
 	if err != nil {
-		return "FAILED", "Unable to construct API request"
+		return nil, "FAILED", "Unable to construct API request"
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2026-03-10")
@@ -40,26 +53,24 @@ func (g *GitHub) get(ctx context.Context, path string, out any) (string, string)
 	}
 	resp, err := doAccess(g.client, req)
 	if err != nil {
-		return networkFailure(err)
+		status, detail := networkFailure(err)
+		return nil, status, detail
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 404 {
-		return "EMPTY", "Profile was not found"
+		return nil, "EMPTY", "Profile was not found"
 	}
 	if resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 429 {
-		return "BLOCKED", fmt.Sprintf("GitHub HTTP %d; authentication or rate limit restriction. No automatic retry.", resp.StatusCode)
+		return nil, "BLOCKED", fmt.Sprintf("GitHub HTTP %d; authentication or rate limit restriction. No automatic retry.", resp.StatusCode)
 	}
 	if resp.StatusCode != 200 {
-		return "FAILED", fmt.Sprintf("GitHub HTTP %d", resp.StatusCode)
+		return nil, "FAILED", fmt.Sprintf("GitHub HTTP %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))
 	if err != nil || len(body) > 2<<20 {
-		return "FAILED", "Invalid or oversized API response"
+		return nil, "FAILED", "Invalid or oversized API response"
 	}
-	if err := json.Unmarshal(body, out); err != nil {
-		return "FAILED", "Malformed API JSON"
-	}
-	return "SUCCESS", "Public GitHub API response received"
+	return body, "SUCCESS", "Public GitHub API response received"
 }
 
 func (g *GitHub) Collect(ctx context.Context, q Query) Result {

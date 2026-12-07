@@ -198,6 +198,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 		if !anchor.Derived {
 			anchor.InstagramPosts, anchor.InstagramAfter = q.InstagramPosts, q.InstagramAfter
 			anchor.SocialPosts = q.SocialPosts
+			anchor.GitHubCommits = q.GitHubCommits
 		}
 		part := d.collectAnchor(ctx, anchor, q.Budget-r.Requests)
 		if q.Focused {

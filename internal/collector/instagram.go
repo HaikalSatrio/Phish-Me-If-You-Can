@@ -175,18 +175,32 @@ type publicPage struct {
 	page      Collector
 	instagram Collector
 	social    Collector
+	github    *GitHub
 }
 
 func NewPublicPage(timeout time.Duration, options *InstagramOptions) Collector {
-	return &publicPage{page: NewPage(timeout), instagram: NewInstagram(timeout, options), social: NewSocial(timeout)}
+	// The commit read uses the public API without a token, like every other
+	// source here.
+	return &publicPage{page: NewPage(timeout), instagram: NewInstagram(timeout, options), social: NewSocial(timeout), github: NewGitHub(timeout, "")}
 }
 func (p *publicPage) Collect(ctx context.Context, q Query) Result {
-	platform, _, ok := AccountRoute(q.URL)
+	platform, handle, ok := AccountRoute(q.URL)
 	if ok && platform == "instagram" {
 		return p.instagram.Collect(ctx, q)
 	}
 	if ok && socialPlatform(platform) {
 		return p.social.Collect(ctx, q)
+	}
+	if ok && platform == "github" && q.GitHubCommits && p.github != nil && ValidLogin(handle) {
+		// Keep enough budget for the commit read; the profile page needs little.
+		page := q
+		page.Budget = max(1, q.Budget-githubCommitRequests)
+		r := p.page.Collect(ctx, page)
+		if remaining := q.Budget - r.Requests; remaining > 0 && ctx.Err() == nil {
+			return withCommitEmails(r, p.github.CommitEmails(ctx, handle, remaining), handle, q.URL)
+		}
+		r.Events = append(r.Events, Event{"github:commits", "NOT_CHECKED", "Request budget or cancellation stopped the commit read"})
+		return r
 	}
 	return p.page.Collect(ctx, q)
 }

@@ -833,6 +833,7 @@ func (s *Server) deepen(w http.ResponseWriter, r *http.Request) {
 	if socialSeeds(c, []string{seed.ID}) > 0 {
 		in.SocialPosts = s.deepPosts()
 	}
+	in.GitHubCommits = githubSeed(c, []string{seed.ID})
 	s.launch(w, in, audit, &c)
 }
 

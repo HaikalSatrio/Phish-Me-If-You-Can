@@ -213,6 +213,7 @@ func (s *Server) deepenCollection(w http.ResponseWriter, input deepenRequest, c 
 	if socialSeeds(c, ids) > 0 {
 		in.SocialPosts = s.deepPosts()
 	}
+	in.GitHubCommits = githubSeed(c, ids)
 	audit := Audit{Action: "deepen", Parent: parent, Seeds: ids, Note: strings.TrimSpace(input.OtherInformation), Scope: fmt.Sprintf("Public relevant pages linked from %d saved candidates; respect robots, access controls, request limits and deadline", len(ids)), Authorization: input.Authorization, At: time.Now().UTC().Format(time.RFC3339)}
 	s.launch(w, in, audit, &c)
 }
@@ -236,6 +237,24 @@ func socialSeeds(c domain.Case, ids []string) int {
 		}
 	}
 	return count
+}
+
+// githubSeed reports whether a confirmed GitHub account is among the seeds, so
+// the Deep Search also reads the author emails of its own public commits.
+func githubSeed(c domain.Case, ids []string) bool {
+	seeds := map[string]bool{}
+	for _, id := range ids {
+		seeds[id] = true
+	}
+	for _, cand := range c.Candidates {
+		if !seeds[cand.ID] || cand.Decision != "CONFIRM" {
+			continue
+		}
+		if platform, _, ok := collector.AccountRoute(cand.ProfileURL); ok && platform == "github" {
+			return true
+		}
+	}
+	return false
 }
 
 // socialPlatformName reports whether a platform's posts the Social collector
