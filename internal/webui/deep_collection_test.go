@@ -3,6 +3,7 @@ package webui
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
@@ -78,6 +79,31 @@ func TestCollectionSupportsMoreThanEightSavedAccountsAndResumesPendingPages(t *t
 		if raw == "https://portfolio.example/projects/a" {
 			t.Fatal("completed pending page queued again")
 		}
+	}
+}
+
+func TestCollectionInputAddsCompanySiteAndSpelling(t *testing.T) {
+	c := domain.Case{Search: &domain.SearchSession{Name: "Haikal", Company: "binus"}, Candidates: []domain.Candidate{
+		{ID: "a", Decision: "CONFIRM", DisplayName: "Haikal Satrio Dewandaru", ProfileURL: "https://www.instagram.com/haikal_satrio/"},
+	}}
+	in, _, err := collectionInput(c, []string{"a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.Site != "binus.ac.id" {
+		t.Fatalf("company domain not derived: %q", in.Site)
+	}
+	found := false
+	for _, org := range in.Organizations {
+		if strings.EqualFold(org, "bina nusantara") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("fuller spelling not searched: %v", in.Organizations)
+	}
+	if in.Company != "binus" || in.Name != "Haikal Satrio Dewandaru" {
+		t.Fatalf("clues lost: %+v", in)
 	}
 }
 

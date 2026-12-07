@@ -85,8 +85,11 @@ func discoveryPhrase(q Query) string {
 
 func rankResults(profiles []Profile, q Query) {
 	score := func(p Profile) int {
-		text := p.URL
+		text := ""
 		for _, f := range p.Facts {
+			if f.Type == "indexed_url" {
+				continue
+			}
 			text += " " + f.Value
 		}
 		haystack := " " + searchWords(text) + " "
@@ -113,10 +116,22 @@ func rankResults(profiles []Profile, q Query) {
 				}
 			}
 		}
-		for _, clue := range append([]string{q.Company, q.Location}, q.Organizations...) {
+		for _, clue := range q.Organizations {
 			if words := searchWords(clue); words != "" && strings.Contains(haystack, " "+words+" ") {
 				n++
 			}
+		}
+		// A company clue may appear in a fuller spelling, and a short keyword
+		// may appear as the first word of a fuller name. Both order the same
+		// results a review would consider first.
+		if q.Company != "" && AffiliationMention(q.Company, text) {
+			n += 2
+		}
+		if words := searchWords(q.Location); words != "" && strings.Contains(haystack, " "+words+" ") {
+			n++
+		}
+		if expandsKeyword(strings.Fields(searchWords(q.Name)), observedName(p)) {
+			n++
 		}
 		return n
 	}

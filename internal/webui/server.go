@@ -679,6 +679,22 @@ func (s *Server) startSearch(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, err.Error())
 		return
 	}
+	// A short keyword plus a company is the common consent-based case: the
+	// operator knows the given name and employer, not the full name. Add the
+	// company's public domain and fuller spelling as search hints so the first
+	// pass can reach institutional pages and spellings the operator omitted.
+	if in.Site == "" {
+		if domains := collector.CompanySites(in.Company, 1); len(domains) > 0 {
+			in.Site = domains[0]
+		}
+	}
+	if aliases := collector.CompanyAliases(in.Company); len(aliases) > 0 {
+		in.Organizations, err = domain.NormalizeOrganizations(mergeOrganizations(in.Organizations, aliases...))
+		if err != nil {
+			problem(w, 422, err.Error())
+			return
+		}
+	}
 	in.Accounts, err = collector.NormalizeAccounts(append(in.Accounts, input.Accounts...))
 	if err != nil {
 		problem(w, 422, err.Error())
@@ -875,8 +891,19 @@ func deeperInput(c domain.Case, seed domain.Candidate) (search.Input, error) {
 	if value, err := normalizeContextClue(seed.Company); err == nil && evidence.Informative(value) {
 		in.Company = value
 	}
+	// A page may spell an abbreviated company out in full, and the company's
+	// own domain is the most likely place to find its people. The site is a
+	// search hint, not a filter; social candidates keep their own URL.
 	if value, err := normalizeContextClue(seed.Location); err == nil && evidence.Informative(value) {
 		in.Location = value
+	}
+	if in.Site == "" {
+		if domains := collector.CompanySites(in.Company, 1); len(domains) > 0 {
+			in.Site = domains[0]
+		}
+	}
+	if in.Company != "" {
+		in.Organizations = mergeOrganizations(in.Organizations, collector.CompanyAliases(in.Company)...)
 	}
 	if in.Name == "" && profile.DisplayName(c.Target.Name) {
 		in.Name = c.Target.Name

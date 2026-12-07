@@ -14,8 +14,32 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/search"
 )
 
+func mergeOrganizations(base []string, extra ...string) []string {
+	out := append([]string(nil), base...)
+	seen := map[string]bool{}
+	for _, value := range out {
+		seen[strings.ToLower(value)] = true
+	}
+	for _, value := range extra {
+		value = strings.Join(strings.Fields(value), " ")
+		if value == "" || seen[strings.ToLower(value)] {
+			continue
+		}
+		if len(out) >= 4 {
+			break
+		}
+		seen[strings.ToLower(value)] = true
+		out = append(out, value)
+	}
+	return out
+}
+
 func collectionInput(c domain.Case, requested []string) (search.Input, []string, error) {
 	in := search.Input{Provider: "web", DiscoverAccounts: true, Focused: true}
+	if c.Search != nil {
+		in.Company = c.Search.Company
+		in.Location = c.Search.Location
+	}
 	ids, hosts := []string{}, map[string]bool{}
 	known, names, urls, organizations := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, seed := range c.Candidates {
@@ -45,6 +69,9 @@ func collectionInput(c domain.Case, requested []string) (search.Input, []string,
 		if in.Company == "" {
 			in.Company = part.Company
 		}
+		if in.Site == "" {
+			in.Site = part.Site
+		}
 		if in.Location == "" {
 			in.Location = part.Location
 		}
@@ -57,6 +84,16 @@ func collectionInput(c domain.Case, requested []string) (search.Input, []string,
 	}
 	if len(ids) == 0 {
 		return in, ids, fmt.Errorf("Save at least one candidate first.")
+	}
+	// The search keyword may be a short name. The company's own domains are
+	// the most likely place to find a fuller name, so add one as a site hint.
+	if in.Site == "" {
+		if domains := collector.CompanySites(in.Company, 1); len(domains) > 0 {
+			in.Site = domains[0]
+		}
+	}
+	if in.Company != "" {
+		in.Organizations = mergeOrganizations(in.Organizations, collector.CompanyAliases(in.Company)...)
 	}
 	emails := map[string]bool{}
 	for _, e := range c.Evidence {

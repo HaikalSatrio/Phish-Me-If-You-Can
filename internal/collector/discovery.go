@@ -223,7 +223,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 		d.followResearchLinks(ctx, q, &r, attempted, seen, 2)
 	}
 	research := q.Budget >= 8 && (len(q.Accounts) > 0 || q.URL != "" || q.Username != "")
-	biography := q.Budget >= 8 && q.Limit >= 3 && q.Platform == "" && strings.TrimSpace(q.Name) != "" && !q.Focused && !shortContextName(q)
+	biography := q.Budget >= 8 && q.Limit >= 3 && q.Platform == "" && strings.TrimSpace(q.Name) != "" && !q.Focused
 	if research && strings.TrimSpace(q.Name) == "" {
 		d.followResearchLinks(ctx, q, &r, attempted, seen, 3)
 	}
@@ -291,6 +291,13 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 				r.Profiles = append(r.Profiles, profile)
 			}
 		}
+	}
+	// A short keyword such as a given name cannot reach pages that only use the
+	// person's full name. Once indexed titles state a fuller name for the
+	// keyword, search again with that name so biography, news, and institutional
+	// pages become reachable. The keyword itself stays the search input.
+	if shortContextName(q) && !q.Focused {
+		d.expandShortName(ctx, q, &r, seen, unavailable, reserve)
 	}
 	if !q.Focused {
 		d.checkNameHandles(ctx, q, &r, attempted, seen)

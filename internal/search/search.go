@@ -14,6 +14,7 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/enrich"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/evidence"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/extract"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/profile"
 )
 
 type Config struct {
@@ -111,6 +112,31 @@ type Input struct {
 }
 
 func norm(s string) string { return strings.ToLower(strings.Join(strings.Fields(s), " ")) }
+
+// profileText joins the public fields a collector observed, so an affiliation
+// clue can match a page that states "Bina Nusantara University" for "Binus"
+// even when the profile's company field is empty.
+func profileText(p collector.Profile) string {
+	values := []string{p.Name, p.Company, p.Location}
+	for _, fact := range p.Facts {
+		values = append(values, fact.Value)
+	}
+	return strings.Join(values, " ")
+}
+
+// observedName returns the person's name a page title states for an indexed
+// profile, so a keyword search that did not yet fetch the page can still
+// recognize the fuller name in the title.
+func observedName(p collector.Profile) string {
+	for _, fact := range p.Facts {
+		if fact.Type == "search_title" || fact.Type == "page_title" {
+			if name, ok := profile.NameFromTitle(p.URL, fact.Value); ok {
+				return name
+			}
+		}
+	}
+	return ""
+}
 
 func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previous *domain.Case) (domain.Case, error) {
 	if err := cfg.Validate(); err != nil {
@@ -324,6 +350,12 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 		if s.Name != "" && norm(s.Name) == norm(p.Name) {
 			candidate.Confidence = cfg.NameConfidence
 			candidate.Matches = append(candidate.Matches, "Exact normalized public display name")
+		} else if s.Name != "" && s.Company != "" && (collector.ExpandsName(s.Name, p.Name) || collector.ExpandsName(s.Name, observedName(p))) {
+			// A short keyword such as a given name is expected to turn up the
+			// person's fuller public name; that is the discovery the search
+			// exists for, not a mismatch.
+			candidate.Confidence += cfg.NameConfidence / 2
+			candidate.Matches = append(candidate.Matches, "Public display name extends the supplied keyword")
 		} else if s.Name != "" {
 			candidate.Missing = append(candidate.Missing, "Exact display name match")
 		}
@@ -334,6 +366,14 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 		for _, a := range []struct{ kind, want, got string }{{"company", s.Company, p.Company}, {"location", s.Location, p.Location}} {
 			if a.want == "" {
 				candidate.Missing = append(candidate.Missing, "No operator "+a.kind+" clue")
+				continue
+			}
+			// An affiliation clue can be satisfied by page text or education
+			// claims even when the collector's workplace field is empty, so the
+			// company check runs before the empty-field shortcut.
+			if a.kind == "company" && (collector.AffiliationMatches(a.want, a.got) || collector.AffiliationMatches(a.want, profileText(p))) {
+				candidate.Confidence += cfg.AttributeBoost
+				candidate.Matches = append(candidate.Matches, "Public affiliation matches the supplied company")
 				continue
 			}
 			if strings.TrimSpace(a.got) == "" {

@@ -54,6 +54,13 @@ func relevantSearchResult(q Query, raw, title, snippet string) bool {
 	if !emailClueMatches(q.Email, title+" "+snippet) {
 		return false
 	}
+	// A single common given name must arrive with the affiliation the operator
+	// supplied; otherwise every namesake passes and crowds out the subject.
+	// The exceptions are an individual profile title that expands the name to
+	// a fuller one, and a page published on the affiliation's own domain.
+	if shortContextName(q) && !affiliationClaimed(q, title+" "+snippet, raw) && !expandsShortName(q, raw, title) {
+		return false
+	}
 	if conflictingLeadingName(q, raw, title, snippet) {
 		return false
 	}
@@ -71,6 +78,51 @@ func relevantSearchResult(q Query, raw, title, snippet string) bool {
 		}
 	}
 	return !directoryResult(raw) && (relevantResult(q, title+" "+snippet+" "+raw) || partialProfileName(q, raw, title))
+}
+
+// affiliationClaimed reports whether page text or its URL repeats the
+// affiliation the operator supplied for a short name. It checks the company
+// clue (including known fuller spellings), the related organizations, an
+// operator-supplied site, and the seed domains of a company. A match is a
+// review clue that the page may be about the subject, never proof of identity.
+func affiliationClaimed(q Query, text, raw string) bool {
+	clues := append([]string{q.Company}, q.Organizations...)
+	for _, clue := range clues {
+		if strings.TrimSpace(clue) != "" && AffiliationMention(clue, text) {
+			return true
+		}
+	}
+	sites := []string{}
+	if ValidSite(q.Site) {
+		sites = append(sites, strings.ToLower(q.Site))
+	}
+	sites = append(sites, CompanySites(q.Company, 2)...)
+	host := ""
+	if u, err := url.Parse(raw); err == nil {
+		host = strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	}
+	for _, site := range sites {
+		if host != "" && (host == site || strings.HasSuffix(host, "."+site)) {
+			return true
+		}
+	}
+	return false
+}
+
+// expandsShortName reports whether an individual profile title states a fuller
+// name that starts with the short query name, such as "Haikal Satrio Dewandaru
+// - Data Analyst" for the query "Haikal". Only a profile title counts: a page
+// that merely mentions a fuller name is not the subject's own profile.
+func expandsShortName(q Query, raw, title string) bool {
+	name, ok := profile.NameFromTitle(raw, title)
+	if !ok {
+		return false
+	}
+	want, got := strings.Fields(searchWords(q.Name)), strings.Fields(searchWords(name))
+	if len(want) != 1 || len(got) < 2 {
+		return false
+	}
+	return want[0] == got[0]
 }
 
 func genericNameResult(name, raw, title string) bool {

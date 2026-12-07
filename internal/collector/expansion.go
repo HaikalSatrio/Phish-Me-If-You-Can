@@ -86,10 +86,24 @@ func searchPhrases(q Query) []string {
 				phrases = append(phrases, base+" "+quoteTerm(company)+" "+quoteTerm(role))
 			}
 			phrases = append(phrases, base+" "+quoteTerm(company))
+			// An abbreviated company clue ("Binus") misses pages that spell
+			// the affiliation out in full ("Bina Nusantara"), and pages
+			// published on the institution's own domain are the most likely
+			// place to find its people. Both are search hints only. An
+			// operator-supplied site outranks the seed domain.
+			for _, domain := range companySiteDomains(q, 1) {
+				phrases = append(phrases, base+" site:"+domain)
+			}
+			for _, alias := range CompanyAliases(q.Company) {
+				if alias = sanitizeTerm(alias); alias != "" {
+					phrases = append(phrases, base+" "+quoteTerm(alias))
+					break
+				}
+			}
 		} else if role != "" {
 			phrases = append(phrases, base+" "+quoteTerm(role))
 		}
-		if site != "" {
+		if company == "" && site != "" {
 			phrases = append(phrases, base+" site:"+site)
 		}
 		for _, organization := range q.Organizations {

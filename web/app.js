@@ -681,11 +681,18 @@ function collectInput() {
     .filter(Boolean);
   if (organizations.length > 4)
     throw Error("Use up to four related organizations.");
+  // The company/location hints panel mirrors the optional story steps. Let the
+  // hints overwrite the step values when the operator typed into the panel, so
+  // the displayed field is the one used.
+  const company = $("company").value.trim() || state.story.values[1];
+  const location = $("location").value.trim() || state.story.values[2];
+  const site = $("site").value.trim();
   return {
     query,
     platform: $("queryPlatform").value,
-    company: state.story.values[1],
-    location: state.story.values[2],
+    company,
+    location,
+    site,
     organizations,
     discover_accounts: $("discoverAccounts").checked,
   };
@@ -2293,6 +2300,14 @@ function advanceStory() {
   const input = $("query");
   if (!input.reportValidity()) return;
   state.story.values[state.story.step] = input.value.trim();
+  // Keep the optional hints panel in step with the story steps so either
+  // entry point shows the same company and location. Only a typed step value
+  // overwrites the panel, so skipping a step does not erase a clue entered in
+  // the panel.
+  if (state.story.step === 1 && state.story.values[1])
+    $("company").value = state.story.values[1];
+  if (state.story.step === 2 && state.story.values[2])
+    $("location").value = state.story.values[2];
   if (state.story.step < 2) {
     state.story.step++;
     showStoryStep();
@@ -2307,6 +2322,8 @@ function advanceStory() {
     $("reviewLocation").textContent = state.pending.location;
     $("reviewCompanyRow").hidden = !state.pending.company;
     $("reviewLocationRow").hidden = !state.pending.location;
+    $("reviewSite").textContent = state.pending.site || "";
+    $("reviewSiteRow").hidden = !state.pending.site;
     $("permissionDialog").showModal();
   } catch (e) {
     toast(e.message, true);

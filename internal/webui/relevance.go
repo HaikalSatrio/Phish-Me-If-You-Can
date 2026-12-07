@@ -57,13 +57,20 @@ func relevance(c domain.Case) map[string]Relevance {
 	out := map[string]Relevance{}
 	name := c.Target.Name
 	var clues []string
+	company := ""
 	if c.Search != nil {
 		if c.Search.Name != "" {
 			name = c.Search.Name
 		}
+		company = c.Search.Company
 		clues = append(clues, c.Search.Company)
+		// A page may spell an abbreviated affiliation out in full ("Bina
+		// Nusantara" for "Binus"), so repeat the same spellings the collection
+		// searched for.
+		clues = append(clues, collector.CompanyAliases(c.Search.Company)...)
 		clues = append(clues, c.Search.Organizations...)
 	}
+	seedSites := collector.CompanySites(company, 2)
 	confirmedSites, confirmedPages := map[string]bool{}, map[string]bool{}
 	for _, p := range c.Candidates {
 		if p.Decision == "CONFIRM" {
@@ -122,11 +129,23 @@ func relevance(c domain.Case) map[string]Relevance {
 			context = true
 			r.Reasons = append(r.Reasons, "Same website as a confirmed page ("+site+")")
 		}
+		// A page published on the affiliation's own institution domain repeats
+		// the company clue by its address. That is a review clue only: a
+		// student directory lists many people, so identity still needs review.
+		if host := collector.SiteScope(p.ProfileURL); host != "" {
+			for _, domain := range seedSites {
+				if host == domain || strings.HasSuffix(host, "."+domain) {
+					context = true
+					r.Reasons = append(r.Reasons, "Published on the affiliation's domain ("+domain+")")
+					break
+				}
+			}
+		}
 		if p.LinkedFrom != "" && confirmedPages[pageKey(p.LinkedFrom)] {
 			context = true
 			r.Reasons = append(r.Reasons, "Linked from a confirmed page")
 		}
-		if !named && context && len(strings.Fields(name)) == 1 {
+		if !named && len(strings.Fields(name)) == 1 {
 			if full, ok := profile.NameFromTitle(p.ProfileURL, p.Label); ok && strings.HasPrefix(words(full), words(name)+" ") {
 				named = true
 				r.Reasons = append(r.Reasons, "Profile title expands the supplied first name to "+full+"; ownership still needs review")
