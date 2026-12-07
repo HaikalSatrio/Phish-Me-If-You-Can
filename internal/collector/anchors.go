@@ -15,6 +15,7 @@ type discoveryAnchor struct {
 	InstagramPosts          int
 	InstagramAfter          map[string]string
 	SocialPosts             int
+	GitHubCommits           bool
 }
 
 func discoveryQueries(q Query) []Query {
@@ -244,7 +245,7 @@ func (d *Discovery) collectAnchor(ctx context.Context, anchor discoveryAnchor, b
 		r.Events = []Event{{op, r.Status, "Invalid public URL or URL outside the requested platform"}}
 		return r
 	}
-	r = d.page.Collect(ctx, Query{URL: anchor.URL, Name: anchor.Name, Budget: budget, Limit: 1, DiscoverAccounts: anchor.DiscoverAccounts, InstagramPosts: anchor.InstagramPosts, InstagramAfter: anchor.InstagramAfter, SocialPosts: anchor.SocialPosts})
+	r = d.page.Collect(ctx, Query{URL: anchor.URL, Name: anchor.Name, Budget: budget, Limit: 1, DiscoverAccounts: anchor.DiscoverAccounts, InstagramPosts: anchor.InstagramPosts, InstagramAfter: anchor.InstagramAfter, SocialPosts: anchor.SocialPosts, GitHubCommits: anchor.GitHubCommits})
 	detail := "Public page could not be collected"
 	if len(r.Events) > 0 {
 		detail = r.Events[len(r.Events)-1].Detail

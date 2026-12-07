@@ -38,6 +38,9 @@ type Query struct {
 	// public API. Threads, X and Facebook have no login-free public API, so
 	// they are reported as BLOCKED. Zero reads the usual short sample.
 	SocialPosts int
+	// GitHubCommits asks a Deep Search of a confirmed GitHub profile URL to
+	// also read the author emails of the account's own public commits.
+	GitHubCommits bool
 	// Topics are details the subject's own posts revealed, such as places
 	// and events; each becomes a "name" "topic" search phrase.
 	Topics []string
