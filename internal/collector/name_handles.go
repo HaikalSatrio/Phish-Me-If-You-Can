@@ -91,6 +91,25 @@ func profileText(p Profile) string {
 	return strings.Join(text, "\n")
 }
 
+var atMention = regexp.MustCompile(`@[A-Za-z0-9_.]+`)
+
+// textWithoutHandles is profileText without @mentions and without the given
+// handles. A handle built from the subject's name folds into the name's own
+// words ("mira_example" reads as "mira example"), and Instagram repeats it in
+// the page title, the username fact and post data, so leaving it in would let
+// any account at that handle, or one that mentions a sibling guess, "name the
+// subject". Only the account's own words may name the subject.
+func textWithoutHandles(p Profile, handles []string) string {
+	text := atMention.ReplaceAllString(profileText(p), " ")
+	for _, h := range handles {
+		if h == "" {
+			continue
+		}
+		text = regexp.MustCompile(`(?i)`+regexp.QuoteMeta(h)).ReplaceAllString(text, " ")
+	}
+	return text
+}
+
 // checkNameHandles looks up Instagram handles built from the subject's name
 // when search found no Instagram profile. Search indexes rarely list profiles
 // whose display name differs from the legal name, so this is the only way to
@@ -115,7 +134,8 @@ func (d *Discovery) checkNameHandles(ctx context.Context, q Query, r *Result, at
 			return
 		}
 	}
-	for i, handle := range nameHandles(q.Name, r.Profiles) {
+	handles := nameHandles(q.Name, r.Profiles)
+	for i, handle := range handles {
 		if i >= maxHandleChecks {
 			break
 		}
@@ -156,7 +176,7 @@ func (d *Discovery) checkNameHandles(ctx context.Context, q Query, r *Result, at
 			continue
 		}
 		p := part.Profiles[0]
-		if !relevantResult(Query{Name: q.Name}, profileText(p)) {
+		if !relevantResult(Query{Name: q.Name}, textWithoutHandles(p, append([]string{p.Login}, handles...))) {
 			r.Events = append(r.Events, Event{op, "EMPTY", fmt.Sprintf("@%s exists but its name, bio and sampled posts do not name the subject; not kept", handle)})
 			continue
 		}

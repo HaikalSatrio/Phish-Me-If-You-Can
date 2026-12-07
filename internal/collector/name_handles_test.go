@@ -45,6 +45,43 @@ func TestRecoverProfileURL(t *testing.T) {
 	}
 }
 
+// A handle built from the subject's name proves nothing by itself: Instagram
+// repeats it in the page title ("Other Name (@mira_example)"), in a username
+// fact and in post data, and folded into words it reads as "mira example".
+// Only the account's own name, bio or captions may name the subject.
+func TestCheckNameHandlesIgnoresTheGuessedHandle(t *testing.T) {
+	q := Query{Name: "Mira Example", Limit: 3, Budget: 40}
+	profile := func(display, caption string) Profile {
+		return Profile{URL: "https://www.instagram.com/mira_example/", Platform: "instagram", Login: "mira_example", Name: display, Facts: []Fact{
+			{Type: "username", Value: "mira_example"},
+			{Type: "name", Value: display},
+			{Type: "page_title", Value: display + " (@mira_example) | Instagram"},
+			{Type: "instagram_post", Value: `{"owner":"@Mira_Example","caption":"` + caption + `"}`},
+		}}
+	}
+	for _, tc := range []struct {
+		label string
+		p     Profile
+		keep  bool
+	}{
+		{"other person behind the guessed handle", profile("orbit_runner", "weekend trip"), false},
+		{"display name names the subject", profile("Mira Example", "weekend trip"), true},
+		{"caption names the subject", profile("orbit_runner", "Mira Example at Orbit University"), true},
+		{"only a mention of the handle itself", profile("orbit_runner", "follow @mira_example"), false},
+	} {
+		p := tc.p
+		page := &anchorPage{response: func(Query) Result {
+			return Result{Status: "SUCCESS", Requests: 1, Access: answered, Profiles: []Profile{p}}
+		}}
+		d := Discovery{page: page}
+		r := Result{}
+		d.checkNameHandles(context.Background(), q, &r, map[string]bool{}, map[string]int{})
+		if kept := len(r.Profiles) == 1; kept != tc.keep {
+			t.Errorf("%s: kept=%v want %v (events %+v)", tc.label, kept, tc.keep, r.Events)
+		}
+	}
+}
+
 func TestCheckNameHandles(t *testing.T) {
 	instagram := func(names map[string]string) (*anchorPage, *[]string) {
 		asked := []string{}
