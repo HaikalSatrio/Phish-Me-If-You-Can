@@ -9,7 +9,14 @@ param(
     # gates reject its output and the report ships with fewer narratives.
     [string]$Model = 'qwen3:8b',
     [string]$OllamaUrl = 'http://127.0.0.1:11434',
-    [ValidateRange(1, 3600)][int]$NarrateTimeout = 200
+    [ValidateRange(1, 3600)][int]$NarrateTimeout = 200,
+    # Setup is automatic: missing Go and Ollama are installed with winget, a
+    # missing model is pulled, and Docker Desktop and SearXNG are started.
+    # -NoInstall only starts what is already installed; -SkipSearch leaves
+    # Docker and SearXNG alone (web search then uses public engines).
+    [switch]$NoInstall,
+    [switch]$SkipSearch,
+    [ValidateRange(10, 600)][int]$SearchTimeout = 180
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,30 +55,112 @@ function Test-Ollama {
     } catch { return $null }
 }
 
+function Update-SessionPath {
+    # winget installers update the registry PATH, not this process's PATH.
+    $env:Path = @([Environment]::GetEnvironmentVariable('Path', 'Machine'), [Environment]::GetEnvironmentVariable('Path', 'User')) -join ';'
+}
+
+function Install-WithWinget([string]$Id, [string]$Label) {
+    if ($NoInstall) { return $false }
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        Write-Warning "$Label is not installed and winget is unavailable to install it."
+        return $false
+    }
+    Write-Host "Installing $Label with winget (first run only)..."
+    & winget install --id $Id --exact --silent --accept-package-agreements --accept-source-agreements
+    $ok = $LASTEXITCODE -eq 0
+    Update-SessionPath
+    if (-not $ok) { Write-Warning "winget could not install $Label (exit $LASTEXITCODE)." }
+    return $ok
+}
+
+function Find-Executable([string]$Name, [string[]]$Candidates) {
+    $found = (Get-Command $Name -ErrorAction SilentlyContinue).Source
+    if ($found) { return $found }
+    foreach ($c in $Candidates) {
+        if ($c -and (Test-Path -LiteralPath $c)) { return $c }
+    }
+    return $null
+}
+
+function Find-Ollama { Find-Executable 'ollama' @((Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe')) }
+
+function Wait-Until([scriptblock]$Ready, [int]$Seconds) {
+    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        if (& $Ready) { return $true }
+        Start-Sleep -Seconds 1
+    }
+    return [bool](& $Ready)
+}
+
 # Curation, caption reading and narratives all call Ollama. A UI started
-# without it fails every model step in 0s, so start it here when it is down.
+# without it fails every model step in 0s, so install, start and pull here.
 if ($Model) {
+    $localOllama = $OllamaUrl -match '^http://(127\.0\.0\.1|localhost):11434/?$'
     $models = Test-Ollama
-    if ($null -eq $models) {
-        $ollama = (Get-Command ollama -ErrorAction SilentlyContinue).Source
-        if (-not $ollama) {
-            $candidate = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'
-            if (Test-Path -LiteralPath $candidate) { $ollama = $candidate }
+    if ($null -eq $models -and $localOllama) {
+        $ollama = Find-Ollama
+        if (-not $ollama -and (Install-WithWinget 'Ollama.Ollama' 'Ollama')) {
+            $ollama = Find-Ollama
+            # The installer usually starts Ollama itself.
+            if (Wait-Until { $null -ne (Test-Ollama) } 15) { $models = Test-Ollama }
         }
-        if ($ollama -and $OllamaUrl -match '^http://(127\.0\.0\.1|localhost):11434/?$') {
+        if ($null -eq $models -and $ollama) {
             Write-Host 'Ollama is not running; starting it.'
             Start-Process -FilePath $ollama -ArgumentList 'serve' -WindowStyle Hidden | Out-Null
-            $ollamaDeadline = [DateTime]::UtcNow.AddSeconds(20)
-            while ($null -eq $models -and [DateTime]::UtcNow -lt $ollamaDeadline) {
-                Start-Sleep -Milliseconds 500
-                $models = Test-Ollama
-            }
+            if (Wait-Until { $null -ne (Test-Ollama) } 30) { $models = Test-Ollama }
         }
     }
+    $hasModel = $models -and (($models -contains $Model) -or ($models -contains "$($Model):latest"))
     if ($null -eq $models) {
         Write-Warning "Ollama is not reachable at $OllamaUrl. Curation and scenario narratives will fail until it runs (ollama serve)."
-    } elseif ($models -notcontains $Model) {
-        Write-Warning "Ollama is running but model '$Model' is not installed. Run: ollama pull $Model"
+    } elseif (-not $hasModel) {
+        $ollama = Find-Ollama
+        if ($NoInstall -or -not $ollama) {
+            Write-Warning "Model '$Model' is not installed in Ollama. Run: ollama pull $Model"
+        } else {
+            Write-Host "Downloading model '$Model' (several GB, first run only)..."
+            & $ollama pull $Model
+            if ($LASTEXITCODE -ne 0) { Write-Warning "Could not pull '$Model'. Curation and narratives will fail until it is installed." }
+        }
+    }
+}
+
+# SearXNG gives web search one stable local engine. It needs Docker Desktop;
+# without it the UI still runs and searches public engines.
+if (-not $SkipSearch) {
+    $dockerBin = Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin'
+    $dockerDesktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $dockerBin 'docker.exe'))) {
+        $env:Path += ";$dockerBin"
+    }
+    $searchReady = { try { (Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8888/healthz' -TimeoutSec 2).StatusCode -eq 200 } catch { $false } }
+    $dockerReady = { $ErrorActionPreference = 'Continue'; & docker info --format '{{.ServerVersion}}' *> $null; $LASTEXITCODE -eq 0 }
+    if (& $searchReady) {
+        # Already running.
+    } elseif (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+        # Docker Desktop needs admin rights, WSL 2 and often a reboot, so it is
+        # not installed silently here.
+        Write-Warning 'Docker Desktop is not installed, so local SearXNG was skipped; web search will use public engines. Install it once with: winget install Docker.DockerDesktop'
+    } else {
+        if (-not (& $dockerReady) -and (Test-Path -LiteralPath $dockerDesktop)) {
+            Write-Host 'Starting Docker Desktop. Waiting for the container engine...'
+            Start-Process -FilePath $dockerDesktop | Out-Null
+            Wait-Until $dockerReady $SearchTimeout | Out-Null
+        }
+        if (-not (& $dockerReady)) {
+            Write-Warning 'Docker engine did not start, so local SearXNG was skipped; web search will use public engines. Open Docker Desktop and check its WSL status.'
+        } else {
+            Write-Host 'Starting local SearXNG...'
+            try {
+                # Its own hints (CLI search examples) are not useful here.
+                & (Join-Path $PSScriptRoot 'start-local-search.ps1') -TimeoutSeconds $SearchTimeout 6> $null
+                Write-Host 'SearXNG is ready at http://127.0.0.1:8888'
+            } catch {
+                Write-Warning "SearXNG did not start: $($_.Exception.Message) Web search will use public engines."
+            }
+        }
     }
 }
 
@@ -101,12 +190,16 @@ if ($stale) {
     New-Item -ItemType Directory -Force -Path (Join-Path $repositoryRoot 'bin') | Out-Null
     Push-Location $repositoryRoot
     try {
-        if (Get-Command go -ErrorAction SilentlyContinue) {
-            & go build -o bin/pmiyc-ui.exe ./cmd/pmiyc
+        $go = Find-Executable 'go' @((Join-Path $env:ProgramFiles 'Go\bin\go.exe'))
+        if (-not $go -and (Install-WithWinget 'GoLang.Go' 'Go')) {
+            $go = Find-Executable 'go' @((Join-Path $env:ProgramFiles 'Go\bin\go.exe'))
+        }
+        if ($go) {
+            & $go build -o bin/pmiyc-ui.exe ./cmd/pmiyc
         } elseif (Get-Command wsl -ErrorAction SilentlyContinue) {
             & wsl --cd $repositoryRoot --exec env GOOS=windows GOARCH=amd64 GOTOOLCHAIN=local go build -o bin/pmiyc-ui.exe ./cmd/pmiyc
         } else {
-            throw 'Go is required to build the UI executable.'
+            throw 'Go 1.26 or later is required to build the UI executable. Install it with: winget install GoLang.Go'
         }
         if ($LASTEXITCODE -ne 0) { throw 'UI build failed.' }
     } finally {
