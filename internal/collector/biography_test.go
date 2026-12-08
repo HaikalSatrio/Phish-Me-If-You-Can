@@ -49,6 +49,33 @@ func TestBiographySkippedWhenEvidenceExistsOrBudgetSmall(t *testing.T) {
 	}
 }
 
+// TestShortContextNameGetsExtraProviderBudgetForRetry locks the per-provider
+// budget for a one-word name that arrives with an affiliation: its phrases
+// all carry the company, so they are as narrow as a focused search, and the
+// third request leaves room to retry the primary phrase after a transient
+// upstream timeout instead of ending with nothing found.
+func TestShortContextNameGetsExtraProviderBudgetForRetry(t *testing.T) {
+	budgets := []int{}
+	index := &anchorPage{response: func(q Query) Result {
+		if q.Purpose == "biography" {
+			return Result{Status: "SUCCESS", Requests: 1}
+		}
+		budgets = append(budgets, q.Budget)
+		return Result{Status: "SUCCESS", Requests: 1}
+	}}
+	page := &anchorPage{response: func(q Query) Result { return Result{Status: "SUCCESS", Requests: 1} }}
+	d := Discovery{providers: []Collector{index}, page: page}
+	d.Collect(context.Background(), Query{Name: "Sari", Company: "Orbit Labs", Limit: 5, Budget: 8})
+	if len(budgets) == 0 {
+		t.Fatal("no discovery query ran")
+	}
+	for _, b := range budgets {
+		if b != 3 {
+			t.Fatalf("short-context provider budget = %d, want 3: %v", b, budgets)
+		}
+	}
+}
+
 func TestBiographyQueriesKeepRelevanceClueSeparate(t *testing.T) {
 	q := Query{Name: "Awan", Purpose: "biography"}
 	if !relevantSearchResult(q, "https://bio.example/awan", "Awan", "Sari Utami, known as Awan, is a singer.") {

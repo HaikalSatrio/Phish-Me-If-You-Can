@@ -1,7 +1,7 @@
 {
   "version": "public_collection_default_v3",
   "searxng_url": "http://127.0.0.1:8888",
-  "searxng_engines": ["startpage", "yahoo", "mojeek"],
+  "searxng_engines": ["yahoo", "google cse"],
   "search_pages": 2,
   "candidate_limit": 20,
   "request_budget": 60,

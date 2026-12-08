@@ -287,6 +287,7 @@ func (s *SearXNG) Collect(ctx context.Context, q Query) Result {
 	upstreamUnavailable := false
 	fallbackTried := map[string]bool{}
 	retryPhrases := []string{}
+	retryQueued := map[string]bool{}
 	fetchOne := func(phrase string, page int) (searchResponse, bool) {
 		data, statusCode, sent, err := s.fetch(ctx, phrase, page, suffix)
 		if !sent {
@@ -316,7 +317,14 @@ phraseLoop:
 		// organization variant has a chance to run.
 		phraseStart := len(r.Profiles)
 		for page := 1; page <= pages; page++ {
-			if ctx.Err() != nil || r.Requests >= q.Budget || len(r.Profiles)-phraseStart >= phraseCap {
+			// Once a phrase has lost an engine to a timeout, keep one budget
+			// slot for the deferred retry: without it the phrases would consume
+			// the whole budget and the retry below could never run.
+			retryReserve := 0
+			if len(retryPhrases) > 0 {
+				retryReserve = 1
+			}
+			if ctx.Err() != nil || r.Requests+retryReserve >= q.Budget || len(r.Profiles)-phraseStart >= phraseCap {
 				break
 			}
 			data, ok := fetchOne(phrase, page)
@@ -340,15 +348,21 @@ phraseLoop:
 			}
 			added, droppedHostless, droppedOther := s.addResults(&r, q, data, seen, phraseStart, phraseCap)
 			cloaked += droppedHostless
+			timedOut := upstreamTimedOut(data)
+			// A phrase whose engine timed out is worth one more try, but only
+			// after every other phrase has had its turn: retrying here would
+			// spend the budget the company or site phrase needs. A suspension
+			// ("too many requests") is not retried because it will not clear
+			// before the next request.
+			//
+			// The retry matters even when another engine answered: the engine
+			// that timed out may be the only one that lists the subject, so a
+			// phrase answered by a different engine still needs it.
+			if timedOut && !retryQueued[phrase] {
+				retryPhrases = append(retryPhrases, phrase)
+				retryQueued[phrase] = true
+			}
 			if added == 0 && len(data.Results) == 0 && len(data.Unresponsive) > 0 {
-				// A phrase whose only engine timed out is worth one more try,
-				// but only after every other phrase has had its turn: retrying
-				// here would spend the budget the company or site phrase needs.
-				// A suspension ("too many requests") is not retried because it
-				// will not clear before the next request.
-				if upstreamTimedOut(data) {
-					retryPhrases = append(retryPhrases, phrase)
-				}
 				upstreamUnavailable = true
 				// SearXNG manages per-engine suspension. Do not block the healthy
 				// local service because one upstream failed for this query.
@@ -391,11 +405,13 @@ phraseLoop:
 	}
 	// A timeout is transient: SearXNG suspends an engine per query, not for
 	// the whole session, so the same phrase often answers on the next request.
-	// Retry each timed-out phrase once, now that every phrase has had its
-	// turn, while budget and time remain. Another phrase already finding the
-	// subject makes the retry unnecessary.
+	// Retry each timed-out phrase once, now that every other phrase has had its
+	// turn, while budget and time remain. The retry runs even when another
+	// engine already answered with unrelated namesakes: the timed-out engine
+	// may be the only one that lists the subject, so generic profiles must not
+	// mask it.
 	for _, phrase := range retryPhrases {
-		if ctx.Err() != nil || r.Requests >= q.Budget || len(r.Profiles) > 0 {
+		if ctx.Err() != nil || r.Requests >= q.Budget {
 			break
 		}
 		phraseStart := len(r.Profiles)

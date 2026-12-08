@@ -1,4 +1,5 @@
 /data/
+/internal/collector/data/
 /bin/
 *.exe
 __pycache__/

@@ -251,6 +251,13 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 					// Focused phrases are all narrow, so let each provider run three.
 					perProvider = 3
 				}
+				if shortContextName(q) {
+					// A short name's phrases all carry the company or site, so
+					// they are narrow like a focused search. The extra request
+					// leaves room to retry the primary phrase after a transient
+					// upstream timeout instead of ending with nothing found.
+					perProvider = 3
+				}
 				next.Budget = min(perProvider, next.Budget)
 			}
 			next.Limit = q.Limit - len(r.Profiles)
