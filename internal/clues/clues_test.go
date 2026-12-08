@@ -252,6 +252,43 @@ func TestConsistentAcrossNames(t *testing.T) {
 	}
 }
 
+// A search can start from a one-word hint while the case already holds the
+// full name. Reading clues against the hint makes every token a match, so a
+// full name and the student number beside it would never be recognised.
+func TestFullNameSurvivesAShortSearchName(t *testing.T) {
+	c := caseFor("Haikal Satrio Dewandaru", []domain.Candidate{{ID: "doc"}},
+		ev("s", "doc", "search_snippet", "27 Mei 2025 ... HAIKAL SATRIO DEWANDARU 2802459600."),
+	)
+	c.Search = &domain.SearchSession{Name: "haikal"}
+	cl := Extract(c)
+	want(t, cl, "identifier", "2802459600", ScopeNearName)
+	want(t, cl, "name", "HAIKAL SATRIO DEWANDARU", ScopeNearName)
+
+	// Another student's number in the same roster still belongs to them.
+	c2 := caseFor("Haikal Satrio Dewandaru", []domain.Candidate{{ID: "doc"}},
+		ev("s", "doc", "search_snippet", "ANDI PRATAMA 2802400001 HAIKAL SATRIO DEWANDARU 2802459600."),
+	)
+	c2.Search = &domain.SearchSession{Name: "haikal"}
+	none(t, Extract(c2), "identifier", "2802400001")
+}
+
+// The subject's own post stating their full name is identity evidence even
+// without a number beside it; a bare name in someone else's title is not.
+func TestOwnPostStatesTheFullName(t *testing.T) {
+	post := `{"publisher_username":"haikal_satrio","url":"https://www.instagram.com/p/x/","caption":"Hello everyone! I'm Haikal Satrio Dewandaru from Binus University."}`
+	c := caseFor("Haikal Satrio Dewandaru", []domain.Candidate{{ID: "ig", Username: "haikal_satrio", Decision: "CONFIRM"}},
+		ev("u", "ig", "username", "haikal_satrio"),
+		ev("p", "ig", "instagram_post", post),
+	)
+	cl := Extract(c)
+	want(t, cl, "name", "Haikal Satrio Dewandaru", ScopeProfile)
+
+	other := caseFor("Mira Example Putri", []domain.Candidate{{ID: "c"}},
+		ev("t", "c", "search_title", "Mira Example Putri - Deputy Project Manager at Contoso Group"),
+	)
+	none(t, Extract(other), "name", "Mira Example Putri")
+}
+
 func TestDeterministicOrder(t *testing.T) {
 	c := testCase(ev("e1", "a", "search_snippet", "Mira Example Putri #b #a @z @y Student at Orbit University"))
 	a, b := Extract(c), Extract(c)

@@ -188,3 +188,83 @@ func TestCheckNameHandles(t *testing.T) {
 		t.Fatalf("blocked access not respected: %+v", r)
 	}
 }
+
+func TestCheckGitHubHandles(t *testing.T) {
+	github := func(names map[string]string) (*anchorPage, *[]string) {
+		asked := []string{}
+		resp := func(q Query) Result {
+			asked = append(asked, q.URL)
+			for handle, text := range names {
+				if q.URL != "https://github.com/"+handle {
+					continue
+				}
+				return Result{Status: "SUCCESS", Requests: 1, Access: answered, Profiles: []Profile{
+					{
+						URL:      "https://github.com/" + handle,
+						Platform: "github",
+						Login:    handle,
+						Facts:    []Fact{{Type: "profile_description", Value: text}},
+					},
+				}}
+			}
+			return Result{Status: "EMPTY", Requests: 1, Access: answered}
+		}
+		return &anchorPage{response: resp}, &asked
+	}
+	q := Query{Name: "Haikal Satrio Dewandaru", Limit: 3, Budget: 40}
+
+	// GitHub logins take no dots or underscores, so only the joined guess runs.
+	page, asked := github(map[string]string{"haikalsatrio": "Student at Binus University. Haikal Satrio Dewandaru."})
+	d := Discovery{page: page}
+	r := Result{}
+	d.checkGitHubHandles(context.Background(), q, &r, map[string]bool{}, map[string]int{})
+	if len(*asked) != 1 || (*asked)[0] != "https://github.com/haikalsatrio" || len(r.Profiles) != 1 {
+		t.Fatalf("github handle check: asked=%v profiles=%+v", *asked, r.Profiles)
+	}
+	if r.Events[len(r.Events)-1].Status != "SUCCESS" {
+		t.Fatalf("handle listing did not name the subject: %+v", r.Events)
+	}
+
+	// An account at the guessed login whose own text never names the subject
+	// is a namesake, not the subject: the login alone proves nothing.
+	page, asked = github(map[string]string{"haikalsatrio": "Rust and coffee."})
+	d = Discovery{page: page}
+	r = Result{}
+	d.checkGitHubHandles(context.Background(), q, &r, map[string]bool{}, map[string]int{})
+	if len(*asked) != 1 || len(r.Profiles) != 1 || r.Profiles[0].Login != "haikalsatrio" {
+		t.Fatalf("name-spelling login not kept for review: asked=%v profiles=%+v", *asked, r.Profiles)
+	}
+	if !strings.Contains(r.Profiles[0].DiscoveryBasis, "ownership unverified") {
+		t.Fatalf("name-derived lead lost its basis: %q", r.Profiles[0].DiscoveryBasis)
+	}
+	if r.Events[len(r.Events)-1].Status != "SUCCESS" {
+		t.Fatalf("name-spelling login not reported: %+v", r.Events)
+	}
+
+	// A login that does not spell the subject's name and whose page names
+	// nobody is not a lead at all.
+	page, asked = github(map[string]string{"haikalsatrio": ""})
+	d = Discovery{page: page}
+	r = Result{}
+	odd := Query{Name: "Rani Wijaya Kusuma", Limit: 3, Budget: 40}
+	d.checkGitHubHandles(context.Background(), odd, &r, map[string]bool{}, map[string]int{})
+	if len(*asked) != 1 || len(r.Profiles) != 0 || r.Events[len(r.Events)-1].Status != "EMPTY" {
+		t.Fatalf("unrelated login kept: asked=%v profiles=%+v events=%+v", *asked, r.Profiles, r.Events)
+	}
+
+	// Skipped when GitHub is already among the results, or the search names a
+	// login, or the query is scoped to another platform.
+	page, asked = github(nil)
+	d = Discovery{page: page}
+	r = Result{Profiles: []Profile{{URL: "https://github.com/someone"}}}
+	d.checkGitHubHandles(context.Background(), q, &r, map[string]bool{}, map[string]int{})
+	scoped := q
+	scoped.Username = "haikalsatrio"
+	d.checkGitHubHandles(context.Background(), scoped, &Result{}, map[string]bool{}, map[string]int{})
+	other := q
+	other.Platform = "instagram"
+	d.checkGitHubHandles(context.Background(), other, &Result{}, map[string]bool{}, map[string]int{})
+	if len(*asked) != 0 {
+		t.Fatalf("unexpected github checks: %v", *asked)
+	}
+}

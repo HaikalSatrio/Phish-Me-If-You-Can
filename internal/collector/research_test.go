@@ -58,7 +58,7 @@ func TestFocusedCollectionRecordsSeedIndexAndBlockedDestination(t *testing.T) {
 		if q.URL == seed {
 			return Result{Status: "SUCCESS", Requests: 1, Profiles: []Profile{{URL: seed, Name: "Mira Anindya Putri"}}}
 		}
-		if strings.HasPrefix(q.URL, "https://www.instagram.com/") {
+		if strings.HasPrefix(q.URL, "https://www.instagram.com/") || strings.HasPrefix(q.URL, "https://github.com/") {
 			return Result{Status: "EMPTY", Requests: 1, Access: answered}
 		}
 		if q.URL != destination {
@@ -68,7 +68,7 @@ func TestFocusedCollectionRecordsSeedIndexAndBlockedDestination(t *testing.T) {
 	}}
 	d := Discovery{providers: []Collector{index}, page: page}
 	r := d.Collect(context.Background(), Query{Name: "Mira Anindya Putri", URL: seed, Company: "Orbit University", Focused: true, Budget: 12, Limit: 5})
-	if r.Requests != 6 || len(r.Research) != 6 || r.Research[0].Action != "fetch_seed" || r.Research[1].Action != "search_index" || r.Research[2].URL != destination || r.Research[2].Status != "BLOCKED" || r.Research[3].Action != "check_handle" || r.Research[5].URL != "https://www.instagram.com/mira.anindya/" {
+	if r.Requests != 7 || len(r.Research) != 7 || r.Research[0].Action != "fetch_seed" || r.Research[1].Action != "search_index" || r.Research[2].URL != destination || r.Research[2].Status != "BLOCKED" || r.Research[3].Action != "check_handle" || r.Research[5].URL != "https://www.instagram.com/mira.anindya/" || r.Research[6].URL != "https://github.com/miraanindya" {
 		t.Fatalf("collection trail does not reflect actual fetches: %+v", r.Research)
 	}
 }

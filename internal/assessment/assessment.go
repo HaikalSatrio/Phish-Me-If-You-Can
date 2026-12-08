@@ -155,9 +155,15 @@ func Build(c domain.Case, g graph.Graph, engine ConfidenceEngine) Output {
 		}
 		if n.Status == "DERIVED" || n.Status != "OBSERVED" && n.Status != "ACCEPTED" {
 			out.Inferred = append(out.Inferred, n)
-			continue
+			// A reading of free text is listed as an inference, but text that
+			// sits next to the subject's own name or on their own profile
+			// still states the fact in public: it counts as a disclosure.
+			if n.Status == "DERIVED" && n.Scope != "near-name" && n.Scope != "profile" {
+				continue
+			}
+		} else {
+			out.Observed = append(out.Observed, n)
 		}
-		out.Observed = append(out.Observed, n)
 		if len(n.Accounts) > 1 {
 			out.Correlations = append(out.Correlations, n)
 		}

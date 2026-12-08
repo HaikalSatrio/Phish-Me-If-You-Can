@@ -44,6 +44,27 @@ func TestConsolidationSeparatesInferencesAndGeneratesOnlyDefensiveAssessmentsOnR
 	}
 }
 
+// A rule-read fact stated next to the subject's name or on their own profile
+// is still a public disclosure: it fills the exposure map as well as the
+// inference list. A reading from elsewhere on the page is only an inference.
+func TestNearNameInferencesStillCountAsExposures(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{{ID: "a", Decision: "CONFIRM"}}}
+	g := graph.Graph{Nodes: []graph.Node{
+		{Kind: "fact", Type: "identifier", Category: "identity", Label: "2802459600", Status: "DERIVED", Scope: "near-name", EvidenceIDs: []string{"e1"}, Accounts: []string{"account:a"}},
+		{Kind: "fact", Type: "identifier", Category: "identity", Label: "2802400001", Status: "DERIVED", Scope: "page", EvidenceIDs: []string{"e2"}, Accounts: []string{"account:a"}},
+		{Kind: "fact", Type: "location", Category: "routine", Label: "Test City", Status: "DERIVED", Scope: "near-name", EvidenceIDs: []string{"e3"}, Accounts: []string{"account:a"}},
+	}}
+	out := Build(c, g, nil)
+	if len(out.Inferred) != 2 || len(out.Exposures) != 2 {
+		t.Fatalf("near-name reading did not reach the exposure map: %+v", out)
+	}
+	for _, e := range out.Exposures {
+		if e.EvidenceIDs[0] == "e2" {
+			t.Fatal("a page-scope reading became an exposure")
+		}
+	}
+}
+
 func TestRepeatedFieldsKeepAllSourcesWithoutRepeatingOutput(t *testing.T) {
 	c := domain.Case{Candidates: []domain.Candidate{{ID: "a", Decision: "CONFIRM", ProfileURL: "https://first.example.com/"}, {ID: "b", Decision: "CONFIRM", ProfileURL: "https://second.example.org/"}}}
 	g := graph.Graph{Nodes: []graph.Node{

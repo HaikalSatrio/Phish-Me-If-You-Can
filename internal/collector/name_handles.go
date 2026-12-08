@@ -234,6 +234,129 @@ func (d *Discovery) checkNameHandles(ctx context.Context, q Query, r *Result, at
 	}
 }
 
+// checkGitHubHandles looks up GitHub profiles whose login is built from the
+// subject's name. Search indexes list a GitHub profile only when a page links
+// it, so a developer whose repositories are never cited stays invisible
+// without this. GitHub logins take letters, digits and hyphens, so of the
+// handle guesses only the joined form ("haikalsatrio") is tried.
+//
+// A profile is kept only when the page's own name or bio names the subject:
+// an existing account at a guessed login proves nothing about who owns it.
+func (d *Discovery) checkGitHubHandles(ctx context.Context, q Query, r *Result, attempted map[string]bool, seen map[string]int) {
+	if d.page == nil || q.Username != "" || q.Purpose != "" {
+		return
+	}
+	if q.Platform != "" && q.Platform != "all" && q.Platform != "github" {
+		return
+	}
+	for _, p := range r.Profiles {
+		if platform, _, ok := AccountRoute(p.URL); ok && platform == "github" {
+			return
+		}
+	}
+	pattern := regexp.MustCompile(DirectAdapters()[0].UsernamePattern)
+	for i, handle := range nameHandles(q.Name, r.Profiles) {
+		if i >= maxHandleChecks {
+			break
+		}
+		if !pattern.MatchString(handle) {
+			continue
+		}
+		op := "github:handle-check"
+		raw := "https://github.com/" + url.PathEscape(handle)
+		key := discoveryURLKey(raw)
+		if attempted[key] {
+			continue
+		}
+		budget := d.inspectionBudget(raw, q.Budget-r.Requests, 1)
+		if ctx.Err() != nil || budget < 1 {
+			r.Events = append(r.Events, Event{op, "NOT_CHECKED", fmt.Sprintf("github.com/%s not checked: budget or session time exhausted", handle)})
+			return
+		}
+		attempted[key] = true
+		part := d.page.Collect(ctx, Query{URL: raw, Name: q.Name, Budget: budget, Limit: 1})
+		if q.Focused {
+			r.Research = append(r.Research, domain.ResearchStep{Action: "check_handle", URL: raw, Reason: "GitHub login built from the subject's name; kept only if the profile names the subject", Status: part.Status, Requests: part.Requests})
+		}
+		r.Requests += part.Requests
+		r.Access = append(r.Access, part.Access...)
+		if part.Status == "BLOCKED" {
+			r.Events = append(r.Events, Event{op, "BLOCKED", fmt.Sprintf("github.com/%s not checked: GitHub limited anonymous access; later handles skipped", handle)})
+			return
+		}
+		if len(part.Profiles) == 0 {
+			answered := false
+			for _, a := range part.Access {
+				answered = answered || a.Outcome == "RESPONSE"
+			}
+			if !answered {
+				r.Events = append(r.Events, Event{op, "NOT_CHECKED", fmt.Sprintf("github.com/%s not checked: GitHub was unreachable; later handles skipped", handle)})
+				return
+			}
+			r.Events = append(r.Events, Event{op, "EMPTY", fmt.Sprintf("github.com/%s: no public profile found", handle)})
+			continue
+		}
+		p := part.Profiles[0]
+		if !relevantResult(Query{Name: q.Name}, textWithoutHandles(p, []string{p.Login})) {
+			// The login is built from the subject's name, so the account is a
+			// real lead even though nothing on it claims the name: a profile
+			// with no display name and no bio states nothing either way. A
+			// login spelling the subject's own name is name-derived evidence,
+			// enough for review, never for an automatic identity claim.
+			if handleSpellsName(p.Login, q.Name) {
+				p.DiscoveryBasis = "login built from the subject's name; profile carries no display name or bio; ownership unverified"
+				if len(r.Profiles) >= q.Limit {
+					rankResults(r.Profiles, q)
+					r.Profiles = r.Profiles[:q.Limit-1]
+				}
+				attempted[discoveryURLKey(p.URL)] = true
+				r.Profiles = append(r.Profiles, p)
+				clear(seen)
+				for i, kept := range r.Profiles {
+					seen[discoveryURLKey(kept.URL)] = i
+				}
+				r.Events = append(r.Events, append(part.Events, Event{op, "SUCCESS", fmt.Sprintf("github.com/%s: login spells the subject's name and no text contradicts it; ownership unverified", handle)})...)
+				return
+			}
+			r.Events = append(r.Events, Event{op, "EMPTY", fmt.Sprintf("github.com/%s exists but its name and bio do not name the subject; not kept", handle)})
+			continue
+		}
+		r.Events = append(r.Events, append(part.Events, Event{op, "SUCCESS", fmt.Sprintf("github.com/%s: profile text names the subject; ownership unverified", handle)})...)
+		p.DiscoveryBasis = "handle built from the subject's name; profile text names the subject; ownership unverified"
+		if len(r.Profiles) >= q.Limit {
+			rankResults(r.Profiles, q)
+			r.Profiles = r.Profiles[:q.Limit-1]
+		}
+		attempted[discoveryURLKey(p.URL)] = true
+		r.Profiles = append(r.Profiles, p)
+		clear(seen)
+		for i, kept := range r.Profiles {
+			seen[discoveryURLKey(kept.URL)] = i
+		}
+		return
+	}
+}
+
+// handleSpellsName reports whether a login or slug spells the leading words of
+// the subject's name as one run: "haikalsatrio" for "Haikal Satrio Dewandaru".
+// A GitHub profile can carry no display name and no bio at all, so without
+// this a real account of the subject states nothing and stays invisible. It is
+// name-derived evidence, not proof of ownership, so the account enters review
+// with that basis spelled out.
+func handleSpellsName(handle, name string) bool {
+	slug := strings.Join(handleWords(handle), "")
+	if slug == "" {
+		return false
+	}
+	words := handleWords(name)
+	for n := len(words); n >= 2; n-- {
+		if slug == strings.Join(words[:n], "") {
+			return true
+		}
+	}
+	return false
+}
+
 // Some engines (Brave through SearXNG) return click-tracking paths such as
 // "/go/v1/..." with no host. Their titles still carry the platform's own
 // "Name (@handle) • Instagram" form, which is enough to rebuild the profile URL.
