@@ -10,7 +10,15 @@ Run from the repository root on Windows:
 powershell -ExecutionPolicy Bypass -File scripts/start-local-ui.ps1
 ```
 
-Open `http://127.0.0.1:8787`. The script builds the executable if it is missing or if the Go source (`cmd/`, `internal/`, `go.mod`, `go.sum`) is newer, then runs the server in the background. If a UI server from an old executable is still running on that port, the script stops it and runs the latest build; `-Restart` forces a restart. Choose another port with `-Port 8788`. Logs and the PID are kept in `data/ui-*` and `data/ui-server.pid`. Files in `web/` are read directly from disk, so UI changes only need a page reload.
+Open `http://127.0.0.1:8787`. The script builds the executable if it is missing or if the Go source (`cmd/`, `internal/`, `go.mod`, `go.sum`) is newer, then runs the server in the background. If a UI server from an old executable is still running on that port, the script stops it and runs the latest build; `-Restart` forces a restart. Choose another port with `-Port 8788`. Logs and the PID are kept in `data/ui-*` and `data/ui-server.pid`.
+
+The script also prepares everything the UI calls, so a fresh clone needs only this one command:
+
+- **Go**: installed with winget when missing and the executable must be built.
+- **Ollama**: installed with winget when missing, started when it is down, and the model (`-Model`, default `qwen3:8b`, about 5 GB) is pulled on first run. Curation, caption reading and scenario narratives all use this model.
+- **Docker Desktop and SearXNG**: Docker Desktop is started when its engine is down, then `scripts/start-local-search.ps1` brings up SearXNG on `127.0.0.1:8888`. Docker Desktop itself is not installed automatically, because it needs admin rights, WSL 2 and often a reboot; install it once with `winget install Docker.DockerDesktop`.
+
+Any step that fails is reported as a warning and the UI still starts: without Ollama the model steps fail with a note that names the cause, and without SearXNG web search uses public engines. `-NoInstall` starts only what is already installed, `-SkipSearch` leaves Docker and SearXNG alone, and `-SearchTimeout` sets how long to wait for Docker and SearXNG (default 180 seconds). Files in `web/` are read directly from disk, so UI changes only need a page reload.
 
 Foreground alternative on platforms with Go:
 

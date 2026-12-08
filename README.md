@@ -31,7 +31,7 @@ Start the local UI (Windows):
 powershell -ExecutionPolicy Bypass -File scripts/start-local-ui.ps1
 ```
 
-Then open `http://127.0.0.1:8787`. Cross-platform alternative: `go run ./cmd/pmiyc serve -addr 127.0.0.1:8787 -root .`. See the [local UI guide](docs/LOCAL-UI.md).
+It installs Go and Ollama with winget when they are missing, pulls the local model, starts Docker Desktop and the local SearXNG, then builds and starts the UI. Then open `http://127.0.0.1:8787`. Cross-platform alternative: `go run ./cmd/pmiyc serve -addr 127.0.0.1:8787 -root .`. See the [local UI guide](docs/LOCAL-UI.md).
 
 CLI example with synthetic data:
 
