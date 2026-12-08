@@ -21,5 +21,10 @@
     "search_interval_ms": 6000,
     "max_cooldown_wait_ms": 5000,
     "max_retries": 1
+  },
+  "solver": {
+    "mode": "off",
+    "wait_seconds": 12,
+    "max_navigations": 3
   }
 }

@@ -20,6 +20,7 @@ import (
 type Config struct {
 	Instagram             *collector.InstagramOptions `json:"instagram,omitempty"`
 	Access                *collector.AccessOptions    `json:"access,omitempty"`
+	Solver                *collector.SolverOptions    `json:"solver,omitempty"`
 	Extraction            *extract.Config             `json:"extraction,omitempty"`
 	SearXNGURL            string                      `json:"searxng_url,omitempty"`
 	Version               string                      `json:"version"`
@@ -58,6 +59,11 @@ func (c Config) Validate() error {
 	}
 	if c.Access != nil {
 		if err := c.Access.Validate(); err != nil {
+			return err
+		}
+	}
+	if c.Solver != nil {
+		if err := c.Solver.Validate(); err != nil {
 			return err
 		}
 	}
@@ -269,6 +275,22 @@ func Run(ctx context.Context, c collector.Collector, in Input, cfg Config, previ
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cfg.SessionTimeoutSeconds)*time.Second)
 	defer cancel()
 	ctx = collector.WithAccess(ctx, cfg.Access, cfg.RequestBudget-s.RequestsUsed)
+	// Attach the challenge solver and its persistent cookie jar so a CAPTCHA
+	// or Cloudflare interstitial is cleared in a real browser once, and the
+	// clearance is reused by later plain-HTTP requests.
+	var solverOpts *collector.SolverOptions
+	if cfg.Solver != nil {
+		solverOpts = cfg.Solver
+	}
+	if solverOpts != nil && solverOpts.Enabled() {
+		var jar *collector.ClearanceJar
+		stateDir := "data/access-state"
+		if cfg.Access != nil && cfg.Access.StateDir != "" {
+			stateDir = cfg.Access.StateDir
+		}
+		jar = collector.NewClearanceJar(stateDir)
+		ctx = collector.WithSolver(ctx, solverOpts, jar)
+	}
 	r := c.Collect(ctx, collector.Query{Name: s.Name, Names: in.Names, Emails: in.Emails, URLs: in.URLs, Username: s.Username, Email: s.Email, Organizations: s.Organizations, DiscoverAccounts: s.DiscoverAccounts, Accounts: s.Accounts, Company: s.Company, Location: s.Location, Role: in.Role, URL: s.URL, Platform: s.Platform, Focused: in.Focused, Site: in.Site, InstagramPosts: in.InstagramPosts, InstagramAfter: in.InstagramAfter, SocialPosts: in.SocialPosts, GitHubCommits: in.GitHubCommits, Topics: in.Topics, Limit: cfg.CandidateLimit, Budget: cfg.RequestBudget - s.RequestsUsed})
 	if requests, access, enabled := collector.AccessSnapshot(ctx); enabled {
 		// Browser subprocesses have their own accounting; ordinary HTTP collectors use this transport.

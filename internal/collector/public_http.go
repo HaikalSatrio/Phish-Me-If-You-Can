@@ -157,6 +157,13 @@ func cleanURL(raw string) (*url.URL, error) {
 }
 
 func publicClient(timeout time.Duration) *http.Client {
+	return publicClientWithJar(timeout, nil)
+}
+
+// publicClientWithJar returns the standard collecting client, optionally
+// sharing a persistent cookie jar so a clearance obtained once is reused by
+// later plain-HTTP requests.
+func publicClientWithJar(timeout time.Duration, jar *clearanceJar) *http.Client {
 	transport := &http.Transport{Proxy: nil, MaxIdleConns: 10, IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: timeout, ResponseHeaderTimeout: timeout}
 	transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(address)
@@ -169,7 +176,11 @@ func publicClient(timeout time.Duration) *http.Client {
 		}
 		return dialCheckedIPs(ctx, network, port, ips, (&net.Dialer{Timeout: timeout}).DialContext)
 	}
-	return &http.Client{Transport: transport, Timeout: timeout, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Transport: transport, Timeout: timeout, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+	if jar != nil {
+		client.Jar = jar
+	}
+	return client
 }
 
 func readPublic(ctx context.Context, client *http.Client, raw string, headers map[string]string) ([]byte, string, string, string) {
@@ -178,49 +189,97 @@ func readPublic(ctx context.Context, client *http.Client, raw string, headers ma
 }
 
 func readPublicOnce(ctx context.Context, client *http.Client, raw string, headers map[string]string) ([]byte, string, string, string, string) {
+	body, status, detail, content, location, kind := readPublicPlain(ctx, client, raw, headers)
+	if status != "BLOCKED" {
+		return body, status, detail, content, location
+	}
+	// A challenge page is worth a solve only when a solver is configured and
+	// the barrier is one a browser can clear. A login wall or a bare 403 has
+	// nothing to solve, so the collector keeps its previous answer.
+	solver := solverFrom(ctx)
+	if !solver.Enabled() || kind == challengeNone || kind == challengeLogin {
+		return body, status, detail, content, location
+	}
+	jar := jarFrom(ctx)
+	solved, _ := solver.solveOnce(ctx, raw, jar)
+	if !solved.OK {
+		if solved.Detail != "" {
+			return nil, status, detail + "; " + solved.Detail, content, location
+		}
+		return body, status, detail, content, location
+	}
+	// A solved page is real content now; report it as a successful read that
+	// was rendered in a browser, so the report says where the HTML came from.
+	return []byte(solved.HTML), "SUCCESS", "Challenge cleared in a local browser; clearance cookies stored for later requests", "text/html", ""
+}
+
+// readPublicPlain is the previous plain-HTTP read, unchanged except that it
+// also reports which barrier it hit so the caller can decide to solve it.
+func readPublicPlain(ctx context.Context, client *http.Client, raw string, headers map[string]string) ([]byte, string, string, string, string, string) {
 	if _, err := cleanURL(raw); err != nil {
-		return nil, "BLOCKED", "URL is not an allowed public destination", "", ""
+		return nil, "BLOCKED", "URL is not an allowed public destination", "", "", challengeNone
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if err != nil {
-		return nil, "FAILED", "Invalid request", "", ""
+		return nil, "FAILED", "Invalid request", "", "", challengeNone
 	}
 	req.Header.Set("User-Agent", "PMIYC/0.3 public-exposure-research")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	// Attach the persistent clearance jar at request time rather than at
+	// collector construction: the jar arrives through the run context, and
+	// every collector here shares one client per source.
+	if jar := jarFrom(ctx); jar != nil && client.Jar == nil {
+		clone := *client
+		clone.Jar = jar
+		client = &clone
+	}
 	resp, err := doAccess(client, req)
 	if err != nil {
 		status, detail := networkFailure(err)
-		return nil, status, detail, "", ""
+		return nil, status, detail, "", "", challengeNone
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 404 {
-		return nil, "EMPTY", "Public resource not found", "", ""
+		return nil, "EMPTY", "Public resource not found", "", "", challengeNone
 	}
 	if resp.StatusCode == 301 || resp.StatusCode == 302 || resp.StatusCode == 303 || resp.StatusCode == 307 || resp.StatusCode == 308 {
-		return nil, "BLOCKED", fmt.Sprintf("HTTP %d redirect", resp.StatusCode), "", resp.Header.Get("Location")
+		return nil, "BLOCKED", fmt.Sprintf("HTTP %d redirect", resp.StatusCode), "", resp.Header.Get("Location"), challengeNone
 	}
 	if resp.StatusCode == 429 {
-		return nil, "BLOCKED", "HTTP 429 rate limit; retry later", "", ""
+		return nil, "BLOCKED", "HTTP 429 rate limit; retry later", "", "", challengeNone
 	}
 	if resp.StatusCode == 401 {
-		return nil, "BLOCKED", "HTTP 401 authentication required", "", ""
+		return nil, "BLOCKED", "HTTP 401 authentication required", "", "", challengeLogin
 	}
 	if resp.StatusCode == 999 {
-		return nil, "BLOCKED", "HTTP 999 access restriction (bot detection); retry later", "", ""
+		return nil, "BLOCKED", "HTTP 999 access restriction (bot detection); retry later", "", "", challengeNone
 	}
-	if resp.StatusCode == 403 || (resp.StatusCode >= 300 && resp.StatusCode < 400) {
-		return nil, "BLOCKED", fmt.Sprintf("HTTP %d; access restriction or redirect not followed", resp.StatusCode), "", ""
+	if resp.StatusCode == 403 || resp.StatusCode == 503 {
+		// A refusal may still carry a solvable challenge body, so read it
+		// before deciding. Anything else at this status is a hard denial.
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))
+		if kind := detectChallenge(resp.StatusCode, b); kind != challengeNone {
+			return nil, "BLOCKED", describeChallenge(kind), "", "", kind
+		}
+		return nil, "BLOCKED", fmt.Sprintf("HTTP %d; access restriction or redirect not followed", resp.StatusCode), "", "", challengeNone
+	}
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return nil, "BLOCKED", fmt.Sprintf("HTTP %d; access restriction or redirect not followed", resp.StatusCode), "", "", challengeNone
 	}
 	if resp.StatusCode != 200 {
-		return nil, "FAILED", fmt.Sprintf("HTTP %d", resp.StatusCode), "", ""
+		return nil, "FAILED", fmt.Sprintf("HTTP %d", resp.StatusCode), "", "", challengeNone
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, (2<<20)+1))
 	if err != nil || len(b) > 2<<20 {
-		return nil, "FAILED", "Unreadable or oversized response", "", ""
+		return nil, "FAILED", "Unreadable or oversized response", "", "", challengeNone
 	}
-	return b, "SUCCESS", "Public response retrieved", resp.Header.Get("Content-Type"), ""
+	// A 200 with a challenge body is still a challenge, not real content.
+	if kind := detectChallenge(resp.StatusCode, b); kind != challengeNone {
+		return nil, "BLOCKED", describeChallenge(kind), "", "", kind
+	}
+	return b, "SUCCESS", "Public response retrieved", resp.Header.Get("Content-Type"), "", challengeNone
 }
 
 type publicResponse struct {
