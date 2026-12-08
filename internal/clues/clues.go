@@ -296,6 +296,12 @@ func Extract(c domain.Case) []Clue {
 				x.context(cand.ID, e.ID, text, ctxScope)
 				if own {
 					x.personal(cand.ID, e.ID, text, text, ScopeProfile, false)
+					// The subject's own writing stating their full name
+					// ("Hello everyone! I'm Haikal Satrio Dewandaru") is the
+					// strongest spelling of their identity.
+					if postType(e.Type) {
+						x.ownName(cand.ID, e.ID, text)
+					}
 				}
 				x.nearName(cand.ID, e.ID, text)
 			case e.Type == "page_text":
@@ -322,8 +328,12 @@ func Extract(c domain.Case) []Clue {
 }
 
 func newExtractor(c domain.Case) *extractor {
+	// A search can start from a short clue ("haikal") and only later learn the
+	// full name from the subject's own posts. Reading clues against the short
+	// form makes every token a match, so a near-name rule would read the whole
+	// page: the fullest name available is the one that bounds a mention.
 	name := c.Target.Name
-	if c.Search != nil && c.Search.Name != "" {
+	if c.Search != nil && fullerName(c.Search.Name, name) {
 		name = c.Search.Name
 	}
 	tokens := nameTokens(collector.MatchName(name))
@@ -347,6 +357,31 @@ func Mentions(c domain.Case) func(string) bool { return newExtractor(c).mentions
 // Fold reduces text to lowercase letters and digits separated by single
 // spaces, without accents, so that values compare as the clue reader sees them.
 func Fold(s string) string { return fold(s) }
+
+// fullerName reports whether candidate names the subject more fully than
+// current: it must carry every word of current and at least one more. A clue
+// search can start from a one-word hint ("haikal") while the case already holds
+// the full name read from the subject's own posts.
+func fullerName(candidate, current string) bool {
+	candidate, current = strings.TrimSpace(candidate), strings.TrimSpace(current)
+	if candidate == "" {
+		return false
+	}
+	if current == "" {
+		return true
+	}
+	have := map[string]bool{}
+	for _, w := range strings.Fields(fold(candidate)) {
+		have[w] = true
+	}
+	need := strings.Fields(fold(current))
+	for _, w := range need {
+		if !have[w] {
+			return false
+		}
+	}
+	return len(strings.Fields(fold(candidate))) > len(need)
+}
 
 func nameTokens(name string) []string {
 	var out []string
@@ -487,8 +522,9 @@ func (x *extractor) add(candidate, kind, value, q, rule, evidenceID, scope strin
 	if len([]rune(value)) < 2 || len([]rune(value)) > 90 {
 		return
 	}
-	// The subject's own name is identity, already on the account node.
-	if kind != "email" && kind != "phone" && kind != "mention" && kind != "community" && x.mentions(value) {
+	// The subject's own name is identity, already on the account node — except
+	// a name clue, whose whole point is to record how the text spelled it.
+	if kind != "email" && kind != "phone" && kind != "mention" && kind != "community" && kind != "name" && kind != "alias" && x.mentions(value) {
 		return
 	}
 	key := candidate + "\x00" + kind + "\x00" + fold(value)

@@ -155,6 +155,34 @@ func (x *extractor) nameSpans(text string) []span {
 	return out
 }
 
+// ownName reads the full name as the subject's own post spells it. The caption
+// is the subject speaking; their stated name belongs with their facts even
+// without a student number beside it.
+func (x *extractor) ownName(candidate, evidenceID, text string) {
+	for _, sp := range x.nameSpans(text) {
+		if name := x.spelledName(text[sp.start:sp.end]); name != "" {
+			x.add(candidate, "name", name, window(text, sp.start, sp.end), "name-own-words", evidenceID, ScopeProfile)
+		}
+	}
+}
+
+// spelledName reports whether a name span spells every token of the subject's
+// name. The span already matches tokens of the name; a full spelling becomes a
+// "name" clue that the graph can show as an identity fact. A span that only
+// covers part of the name stays an account-level fact, not a name clue.
+func (x *extractor) spelledName(spanText string) string {
+	hits := map[string]bool{}
+	for _, w := range strings.Fields(fold(spanText)) {
+		if x.tokens[w] {
+			hits[w] = true
+		}
+	}
+	if len(hits) < len(x.tokens) || len(x.tokens) < 2 {
+		return ""
+	}
+	return strings.Join(strings.Fields(spanText), " ")
+}
+
 // nearName reads the text around each mention of the subject's name.
 func (x *extractor) nearName(candidate, evidenceID, text string) {
 	for _, sp := range x.nameSpans(text) {
@@ -180,10 +208,20 @@ func (x *extractor) nearName(candidate, evidenceID, text string) {
 			tail = tail[:cut]
 		}
 		q := window(text, sp.start, sp.end)
+		number := ""
 		if m := idAfter.FindStringSubmatch(tail); m != nil && !phoneLike(m[1]) {
-			x.add(candidate, "identifier", m[1], q, "number-next-to-name", evidenceID, ScopeNearName)
+			number = m[1]
 		} else if m := idBefore.FindStringSubmatch(head); m != nil && !phoneLike(m[1]) {
-			x.add(candidate, "identifier", m[1], q, "number-next-to-name", evidenceID, ScopeNearName)
+			number = m[1]
+		}
+		if number != "" {
+			x.add(candidate, "identifier", number, q, "number-next-to-name", evidenceID, ScopeNearName)
+			// A source that writes the subject's full name beside a student or
+			// employee number states both: the spelling is a public identity
+			// fact, not a repetition of the name the account already carries.
+			if name := x.spelledName(text[sp.start:sp.end]); name != "" {
+				x.add(candidate, "name", name, q, "name-with-identifier", evidenceID, ScopeNearName)
+			}
 		}
 		if m := groupPost.FindStringSubmatch(tail); m != nil {
 			group := trimValue(m[1])
