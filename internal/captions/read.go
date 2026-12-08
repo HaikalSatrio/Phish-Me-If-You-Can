@@ -105,6 +105,7 @@ func Read(ctx context.Context, cfg scenario.Config, subject string, candidateID 
 	}
 	var out []domain.CaptionFact
 	failed := 0
+	var lastErr error
 	for i := 0; i < len(readable); i += batchSize {
 		if ctx.Err() != nil {
 			break
@@ -113,6 +114,7 @@ func Read(ctx context.Context, cfg scenario.Config, subject string, candidateID 
 		facts, err := readBatch(ctx, cfg, subject, batch)
 		if err != nil {
 			failed++
+			lastErr = err
 			continue
 		}
 		run.Read += len(batch)
@@ -124,9 +126,9 @@ func Read(ctx context.Context, cfg scenario.Config, subject string, candidateID 
 	run.Facts = len(out)
 	switch {
 	case run.Read == 0:
-		return nil, finish("FAILED", fmt.Sprintf("The local model did not read any of %d captions.", len(readable)))
+		return nil, finish("FAILED", withModelError(fmt.Sprintf("The local model did not read any of %d captions.", len(readable)), lastErr))
 	case run.Read < len(readable):
-		return out, finish("PARTIAL", fmt.Sprintf("Read %d of %d captions before the time limit or a model error.", run.Read, len(readable)))
+		return out, finish("PARTIAL", withModelError(fmt.Sprintf("Read %d of %d captions before the time limit or a model error.", run.Read, len(readable)), lastErr))
 	}
 	return out, finish("SUCCESS", "")
 }

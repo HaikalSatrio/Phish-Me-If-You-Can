@@ -41,6 +41,40 @@ function Get-RunningUi {
     return $null
 }
 
+function Test-Ollama {
+    try {
+        $tags = Invoke-RestMethod -Uri "$OllamaUrl/api/tags" -TimeoutSec 2
+        return , @($tags.models | ForEach-Object { $_.name })
+    } catch { return $null }
+}
+
+# Curation, caption reading and narratives all call Ollama. A UI started
+# without it fails every model step in 0s, so start it here when it is down.
+if ($Model) {
+    $models = Test-Ollama
+    if ($null -eq $models) {
+        $ollama = (Get-Command ollama -ErrorAction SilentlyContinue).Source
+        if (-not $ollama) {
+            $candidate = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'
+            if (Test-Path -LiteralPath $candidate) { $ollama = $candidate }
+        }
+        if ($ollama -and $OllamaUrl -match '^http://(127\.0\.0\.1|localhost):11434/?$') {
+            Write-Host 'Ollama is not running; starting it.'
+            Start-Process -FilePath $ollama -ArgumentList 'serve' -WindowStyle Hidden | Out-Null
+            $ollamaDeadline = [DateTime]::UtcNow.AddSeconds(20)
+            while ($null -eq $models -and [DateTime]::UtcNow -lt $ollamaDeadline) {
+                Start-Sleep -Milliseconds 500
+                $models = Test-Ollama
+            }
+        }
+    }
+    if ($null -eq $models) {
+        Write-Warning "Ollama is not reachable at $OllamaUrl. Curation and scenario narratives will fail until it runs (ollama serve)."
+    } elseif ($models -notcontains $Model) {
+        Write-Warning "Ollama is running but model '$Model' is not installed. Run: ollama pull $Model"
+    }
+}
+
 $stale = Test-BinaryStale
 $running = Get-RunningUi
 if ($running -and ($Restart -or $stale -or $running.StartTime.ToUniversalTime() -lt (Get-Item -LiteralPath $binary).LastWriteTimeUtc)) {

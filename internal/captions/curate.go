@@ -170,6 +170,7 @@ func curateCandidate(ctx context.Context, cfg scenario.Config, subject, candidat
 	}
 	var out []domain.CaptionFact
 	failed := 0
+	var lastErr error
 	for i := 0; i < len(texts); i += curateBatchSize {
 		if ctx.Err() != nil {
 			break
@@ -178,6 +179,7 @@ func curateCandidate(ctx context.Context, cfg scenario.Config, subject, candidat
 		got, err := curateBatch(ctx, cfg, subject, batch)
 		if err != nil {
 			failed++
+			lastErr = err
 			continue
 		}
 		run.Read += len(batch)
@@ -189,11 +191,11 @@ func curateCandidate(ctx context.Context, cfg scenario.Config, subject, candidat
 	run.Facts = len(out)
 	switch {
 	case run.Read == 0:
-		return finish("FAILED", fmt.Sprintf("The local model did not read any of %d collected texts.", len(texts)))
+		return finish("FAILED", withModelError(fmt.Sprintf("The local model did not read any of %d collected texts.", len(texts)), lastErr))
 	case run.Read < len(texts):
-		run.Status, run.Note = "PARTIAL", fmt.Sprintf("Read %d of %d collected texts before the time limit or a model error.", run.Read, len(texts))
+		run.Status, run.Note = "PARTIAL", withModelError(fmt.Sprintf("Read %d of %d collected texts before the time limit or a model error.", run.Read, len(texts)), lastErr)
 	case failed > 0 && run.Read > 0:
-		run.Status, run.Note = "PARTIAL", "Some batches failed."
+		run.Status, run.Note = "PARTIAL", withModelError("Some batches failed.", lastErr)
 	default:
 		run.Status, run.Note = "SUCCESS", ""
 	}
