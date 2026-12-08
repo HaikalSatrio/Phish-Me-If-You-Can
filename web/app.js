@@ -669,7 +669,8 @@ function updateDraftBar() {
   $("saveReview").disabled = !count || !!state.job;
   const saved = state.view?.cards.filter((c) => c.decision === "CONFIRM") || [];
   $("deepSearch").textContent = `Deep Search (${saved.length})`;
-  $("deepSearch").disabled = !saved.length || !!count || !!state.job || state.view?.demo;
+  // The sample's Deep Search replays prepared results without the network.
+  $("deepSearch").disabled = !saved.length || !!count || !!state.job;
   $("openReport").setAttribute("aria-disabled", String(!saved.length || !!count));
   persistWorkspace();
 }
@@ -1122,7 +1123,7 @@ function renderDetail() {
   const belonging = node("section", "source-card belongs-section");
   belonging.append(node("h4", "", "Belongs to collection"), node("p", "source-meta", (state.draft.get(card.candidate_id) || card.decision) === "CONFIRM" ? "Selected" : "Not selected"));
   content.append(belonging);
-  if (!state.view.demo) content.append(deeperSearchCard(card));
+  content.append(deeperSearchCard(card));
   if (card.linked_from) {
     const origin = node("section", "source-card");
     origin.append(

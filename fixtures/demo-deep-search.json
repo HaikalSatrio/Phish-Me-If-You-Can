@@ -1,0 +1,72 @@
+{
+  "schema_version": "1",
+  "target": {
+    "id": "search-4f96e5468cf1a376",
+    "name": "Mira Example"
+  },
+  "search": {
+    "provider": "web",
+    "url": "https://github.com/pmiyc-demo-mira-7421",
+    "id": "search-demo-deep-search",
+    "started_at": "2026-11-28T17:50:00Z",
+    "updated_at": "2026-11-28T17:50:00Z",
+    "name": "Mira Example",
+    "attempts": 1,
+    "requests_used": 0,
+    "status": "REVIEW_REQUIRED",
+    "scope": "Authored synthetic Deep Search fixture; no URL was fetched. The commit, repository and email address are illustrative and do not assert that any real account or commit exists.",
+    "events": [
+      {
+        "at": "2026-11-28T17:50:00Z",
+        "operation": "synthetic:github-commits",
+        "status": "SUCCESS",
+        "detail": "Authored synthetic fixture; no URL fetched. Replays a Deep Search that reads the author email of public commits."
+      }
+    ]
+  },
+  "candidates": [
+    {
+      "discovery_basis": "explicit public account self-link; ownership unverified",
+      "linked_from": "https://mira.example/",
+      "label": "Mira Example — GitHub synthetic demo",
+      "requires_review": true,
+      "profile_url": "https://github.com/pmiyc-demo-mira-7421",
+      "username": "pmiyc-demo-mira-7421",
+      "display_name": "Mira Example",
+      "company_status": "no_employment_claim",
+      "id": "demo-github",
+      "matches": [
+        "Exact normalized public display name"
+      ],
+      "contradictions": [],
+      "missing": [],
+      "confidence": 0.3,
+      "decision": "PENDING"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "demo-github-commit-email",
+      "candidate_id": "demo-github",
+      "type": "email",
+      "value": "mira.personal@example.org",
+      "status": "OBSERVED",
+      "confidence": 1,
+      "discoverability": 0.5,
+      "sources": [
+        {
+          "rule": "github-commit-email-v1",
+          "url": "https://github.com/pmiyc-demo-mira-7421/ctf-notes/commit/5e1f0c2a9b7d4e3f8a6c1b0d9e2f7a4c3b8d6e15",
+          "observed_at": "2026-11-28T17:50:00Z",
+          "collector": "web/github_experimental_v1"
+        }
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "source": "synthetic:github-commits",
+      "status": "SUCCESS"
+    }
+  ]
+}
