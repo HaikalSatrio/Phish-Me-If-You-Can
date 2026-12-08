@@ -18,8 +18,8 @@
 
 | ID | Problem | Impact | Proposed fix | Source |
 |---|---|---|---|---|
-| P1-1 | Only 3 themes (campus, community, workplace). | Common scams are not covered. | Add themes: marketplace (fake buyer or seller, fake transfer proof), courier or parcel, job vacancy or recruiter, account security or OTP, family emergency, IT helpdesk, school reunion or alumni. | A, M |
-| P1-2 | Theme prerequisites are only "AND"; all three themes require email. | People contacted through WhatsApp or DM are considered hard to reach. | "OR" prerequisites: channel = email, phone, WhatsApp or DM. | A |
+| P1-1 | ~~Only 3 themes (campus, community, workplace).~~ **Done:** 10 themes now — campus, community, workplace, someone close, marketplace, courier/parcel, job/recruiter, account security/OTP, IT helpdesk, alumni reunion. A policy prerequisite that names no collectable category is now rejected at validation instead of leaving the theme silently closed forever. | Common scams are covered. | — | A, M |
+| P1-2 | ~~Theme prerequisites are only "AND"; all three themes require email.~~ **Done:** the `channel` prerequisite means email, phone or a messaging account; remediation closes it only by hiding every present contact type. | People contacted through WhatsApp or DM are no longer considered hard to reach. | — | A |
 | P1-3 | Remediation is only counterfactual; nothing checks after facts are really removed. | The "proves the reduction" claim is not proven in the real world. | A **Re-check** button: collect the pages in the remediation steps again, compare, show themes that actually closed. | A |
 | P1-4 | Remediation steps are generic ("Hide or remove") and can tell you to remove something from another person's post. | Advice cannot be carried out. | Guidance per platform and ownership: delete or make private for your own content; request removal, report, or leave the group for others' content. | A |
 | P1-5 | Remediation cost is a policy assumption. | Priority order may not match real effort. | Cost based on ownership and platform (own content cheap, others' content expensive); record as an assumption until there is data. | A |

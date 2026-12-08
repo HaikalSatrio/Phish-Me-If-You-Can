@@ -139,6 +139,7 @@ var missingNoun = map[string]string{
 	"professional_relationship": "who you work with", "personal_relationship": "the people close to you", "education": "where you study",
 	"hobby": "your interests", "community": "your communities", "public_event": "events you attend",
 	"event_label": "events you attend", "location": "where you are", "username": "your username",
+	"identifier": "an ID number",
 }
 
 var messageNames = map[string][2]string{
@@ -146,6 +147,12 @@ var messageNames = map[string][2]string{
 	"community_event":        {"An invite from a group or event you care about", "It seems to come from a hobby community or an event's organizers."},
 	"work_related_request":   {"A message pretending to be your workplace", "It seems to come from your employer, a colleague, or a client."},
 	"personal_trust_request": {"A message from someone close to you", "It seems to come from a close friend or family member and asks for help, money, or a code."},
+	"marketplace_request":    {"A marketplace deal gone wrong", "It seems to come from a buyer or seller about a listing, a transfer, or a parcel pickup."},
+	"courier_parcel":         {"A courier holding your parcel", "It mentions your address and a delivery fee or a tracking problem."},
+	"job_recruiter":          {"A recruiter with a job vacancy", "It names your workplace and role and offers an interview or a position."},
+	"account_security":       {"A warning about your account", "It quotes a code or ID you recognize and asks you to verify or share it."},
+	"it_helpdesk":            {"A message from the IT helpdesk", "It names your workplace and asks for your password or to install software."},
+	"reunion_alumni":         {"A message from the alumni office", "It names your school or university and a reunion, a directory, or a donation drive."},
 }
 
 func bucketByKey(key string) bucket {

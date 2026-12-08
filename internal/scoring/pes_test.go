@@ -117,6 +117,18 @@ func TestInvalidInputs(t *testing.T) {
 	}
 }
 
+func TestScenarioPrerequisiteMustBeCollectable(t *testing.T) {
+	c, p := fixture(t)
+	p.Scenarios = map[string][]string{"typo_theme": {"workplase", "channel"}}
+	if _, err := Calculate(c, p); err == nil || !strings.Contains(err.Error(), "workplase") {
+		t.Fatalf("unknown prerequisite accepted: %v", err)
+	}
+	p.Scenarios = map[string][]string{"channel_only": {ChannelToken}}
+	if err := Validate(p); err != nil {
+		t.Fatalf("channel prerequisite rejected: %v", err)
+	}
+}
+
 func TestDifferentProfiles(t *testing.T) {
 	c, p := fixture(t)
 	a, err := Calculate(c, p)

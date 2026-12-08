@@ -119,6 +119,12 @@ var hookCategories = map[string][]string{
 	"personal_trust_request": {"personal_relationship", "location"},
 	"community_event":        {"hobby", "public_event"},
 	"campus_request":         {"education", "public_event"},
+	"marketplace_request":    {"hobby", "location"},
+	"courier_parcel":         {"location", "identifier"},
+	"job_recruiter":          {"workplace", "role"},
+	"account_security":       {"identifier", "location"},
+	"it_helpdesk":            {"workplace", "professional_relationship"},
+	"reunion_alumni":         {"education", "location"},
 }
 
 // contextCategories names the categories that should anchor the second half
@@ -131,6 +137,12 @@ var contextCategories = map[string][]string{
 	"personal_trust_request": {"location", "workplace", "education"},
 	"community_event":        {"hobby"},
 	"campus_request":         {"public_event"},
+	"marketplace_request":    {"location"},
+	"courier_parcel":         {"identifier"},
+	"job_recruiter":          {"role"},
+	"account_security":       {"location"},
+	"it_helpdesk":            {"professional_relationship"},
+	"reunion_alumni":         {"location", "public_event"},
 }
 
 // roleHints tells the model what role to claim in each scenario. The
@@ -140,6 +152,12 @@ var roleHints = map[string]string{
 	"personal_trust_request": "a close friend or family member of the named person",
 	"community_event":        "an organizer for a community around the named hobby",
 	"campus_request":         "a teaching assistant, lecturer, or student committee member at the named university",
+	"marketplace_request":    "a buyer or seller in a marketplace transaction over the named item",
+	"courier_parcel":         "a courier or parcel service with a delivery for the named address",
+	"job_recruiter":          "a recruiter or hiring manager with a vacancy matching the named role",
+	"account_security":       "the security team of a platform the named person uses",
+	"it_helpdesk":            "an IT helpdesk staff member at the named workplace",
+	"reunion_alumni":         "the alumni office or an old classmate from the named school",
 }
 
 // distinctiveCategories are fact categories whose values are specific enough

@@ -86,6 +86,12 @@ var scenarioNames = map[string][2]string{
 	"personal_trust_request": {"Message from someone close", "A message that poses as a close friend or family member."},
 	"community_event":        {"Community event invite", "An invitation tied to a hobby, community or event."},
 	"campus_request":         {"Campus request", "A message that poses as the campus, a lecturer or classmates."},
+	"marketplace_request":    {"Marketplace deal", "A message that poses as a buyer or seller with a fake order or transfer proof."},
+	"courier_parcel":         {"Courier or parcel problem", "A message that poses as a courier holding a parcel that needs a fee."},
+	"job_recruiter":          {"Job vacancy or recruiter", "A message that poses as a recruiter with a vacancy or interview."},
+	"account_security":       {"Account security or OTP", "A message that poses as a platform or bank asking for a code or verification."},
+	"it_helpdesk":            {"IT helpdesk", "A message that poses as the workplace IT team asking for a password or a remote install."},
+	"reunion_alumni":         {"Alumni reunion", "A message that poses as the alumni office or an old classmate."},
 }
 
 var dimensionNames = map[string][2]string{

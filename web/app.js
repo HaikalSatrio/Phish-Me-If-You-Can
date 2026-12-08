@@ -473,6 +473,13 @@ const SCENARIO_NAMES = {
   work_related_request: "Work-related request",
   community_event: "Community event invite",
   campus_request: "Campus request",
+  personal_trust_request: "Message from someone close",
+  marketplace_request: "Marketplace deal",
+  courier_parcel: "Courier or parcel problem",
+  job_recruiter: "Job vacancy or recruiter",
+  account_security: "Account security or OTP",
+  it_helpdesk: "IT helpdesk",
+  reunion_alumni: "Alumni reunion",
 };
 const SCENARIO_HINTS = {
   work_related_request:
@@ -480,6 +487,15 @@ const SCENARIO_HINTS = {
   community_event: "An invitation tied to a hobby, community or event.",
   campus_request:
     "A message that poses as the campus, a lecturer or classmates.",
+  personal_trust_request:
+    "A message that poses as a close friend or family member.",
+  marketplace_request:
+    "A buyer or seller with a fake order, transfer proof or pickup.",
+  courier_parcel: "A courier holding a parcel that needs a fee.",
+  job_recruiter: "A recruiter with a vacancy or interview offer.",
+  account_security: "A platform or bank asking for a code or verification.",
+  it_helpdesk: "Workplace IT asking for a password or a remote install.",
+  reunion_alumni: "The alumni office or an old classmate from your school.",
 };
 const scenarioName = (id) => SCENARIO_NAMES[id] || id.replaceAll("_", " ");
 // Scenario mapping: each pretext class needs a set of fact categories; the

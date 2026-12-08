@@ -48,9 +48,21 @@ func Validate(p domain.Policy) error {
 		return fmt.Errorf("policy requires contact types, context types and scenarios")
 	}
 	groups := [][]string{p.ContactTypes, p.ContextTypes}
+	known := map[string]bool{ChannelToken: true}
+	for _, t := range append(append([]string(nil), p.ContactTypes...), p.ContextTypes...) {
+		known[t] = true
+	}
 	for id, requirements := range p.Scenarios {
 		if id == "" || len(requirements) == 0 {
 			return fmt.Errorf("empty scenario")
+		}
+		// A prerequisite that names nothing the collector emits would leave
+		// the theme permanently closed, so it is a policy error, not a
+		// quietly unmet requirement.
+		for _, t := range requirements {
+			if !known[t] {
+				return fmt.Errorf("scenario %q needs %q, which is not a contact type, context type or %q", id, t, ChannelToken)
+			}
 		}
 		groups = append(groups, requirements)
 	}

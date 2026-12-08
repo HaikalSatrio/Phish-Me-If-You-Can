@@ -78,10 +78,20 @@ func TestRemediationMatchesBruteForce(t *testing.T) {
 	var r domain.Report
 	remediate(&r, p, players)
 	m := r.Remediation
-	if m == nil || len(m.Options) == 0 || len(m.OpenScenarios) != 3 {
-		t.Fatalf("expected options for three open scenarios: %+v", m)
-	}
 	g := newGame(players, p)
+	all := g.empty()
+	for i := range players {
+		all.add(i)
+	}
+	want := 0
+	for i := range g.scenarios {
+		if all.support(i) >= p.Remediation.ScenarioThreshold-1e-9 {
+			want++
+		}
+	}
+	if m == nil || len(m.Options) == 0 || len(m.OpenScenarios) != want {
+		t.Fatalf("expected options for %d open scenarios: %+v", want, m)
+	}
 	best := math.Inf(1)
 	for mask := range 1 << len(players) {
 		keep := make([]bool, len(players))
