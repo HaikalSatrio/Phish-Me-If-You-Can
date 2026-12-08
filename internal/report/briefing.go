@@ -57,6 +57,9 @@ type Finding struct {
 	// information accounts for.
 	Impact    string `json:"impact"`
 	ImpactKey string `json:"impact_key"`
+	// values are the finding's values before trimming, so an email found in
+	// Git commits can say so in Where (commitEmailFindings).
+	values []string
 }
 
 // Message is one kind of scam message and whether the public facts are
@@ -363,7 +366,9 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			// Surface what was already found even though no score can be
 			// claimed: the details are real, only their effect is unknown.
 			b.Findings, b.Steps, b.Outcome = unscoredFindings(facts, cards)
-			b.Steps = commitEmailSteps(b.Steps, findEmailPlaces(c))
+			emails := findEmailPlaces(c)
+			b.Findings = commitEmailFindings(b.Findings, emails)
+			b.Steps = commitEmailSteps(b.Steps, emails)
 		case len(widely) > 0:
 			b.Next = "Everything we found about you on the pages you confirmed is already widely published, so none of it gives a scammer an edge. Confirm more of your pages if you have them, especially personal ones."
 		default:
@@ -432,7 +437,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 		} else if share >= 0.07 {
 			impact, impactKey = "Moderate", "moderate"
 		}
-		b.Findings = append(b.Findings, Finding{Kind: key, Title: title, Values: strings.Join(values, ", ") + more, Why: why, Where: "Found on " + whereFound(t.ids, cards) + ".", Impact: impact, ImpactKey: impactKey})
+		b.Findings = append(b.Findings, Finding{Kind: key, Title: title, Values: strings.Join(values, ", ") + more, Why: why, Where: "Found on " + whereFound(t.ids, cards) + ".", Impact: impact, ImpactKey: impactKey, values: t.values})
 	}
 
 	var open []string
@@ -543,7 +548,9 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 	} else if len(open) == 0 && len(b.Steps) == 0 {
 		b.Outcome = "Nothing urgent to hide right now. Check again if you post new personal details."
 	}
-	b.Steps = commitEmailSteps(b.Steps, findEmailPlaces(c))
+	emails := findEmailPlaces(c)
+	b.Findings = commitEmailFindings(b.Findings, emails)
+	b.Steps = commitEmailSteps(b.Steps, emails)
 	return b
 }
 
@@ -608,7 +615,7 @@ func unscoredFindings(facts []domain.Attribution, cards map[string]identity.Revi
 		if len(t.values) > 1 && t.bucket.plural != "" {
 			title = t.bucket.plural
 		}
-		findings = append(findings, Finding{Kind: key, Title: title, Values: strings.Join(values, ", ") + more, Why: t.bucket.why, Where: "Found on " + whereFound(t.ids, cards) + "."})
+		findings = append(findings, Finding{Kind: key, Title: title, Values: strings.Join(values, ", ") + more, Why: t.bucket.why, Where: "Found on " + whereFound(t.ids, cards) + ".", values: t.values})
 		if len(findings) == 4 {
 			break
 		}

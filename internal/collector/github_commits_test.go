@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 )
 
 // fakeCommitAPI serves a fictional account's repositories and commits.
@@ -145,6 +147,17 @@ func TestPublicCommitEmail(t *testing.T) {
 		if got != want || ok != (want != "") {
 			t.Errorf("%q: got %q %v want %q", raw, got, ok, want)
 		}
+	}
+}
+
+// Only the page the operator chose gets the commit read; accounts derived
+// from other clues keep the plain page fetch.
+func TestDiscoveryPassesGitHubCommitsOnlyToTheChosenPage(t *testing.T) {
+	page := &scriptedCollector{result: Result{Status: "EMPTY", Requests: 1}}
+	d := Discovery{page: page}
+	d.Collect(context.Background(), Query{URL: "https://github.com/mira-example", Accounts: []domain.AccountClue{{Platform: "devto", Username: "mira_example"}}, GitHubCommits: true, Budget: 3, Limit: 1})
+	if len(page.queries) != 2 || !page.queries[0].GitHubCommits || page.queries[0].URL != "https://github.com/mira-example" || page.queries[1].GitHubCommits {
+		t.Fatalf("anchor queries: %+v", page.queries)
 	}
 }
 

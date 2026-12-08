@@ -40,6 +40,9 @@ func TestCommitEmailGetsItsOwnFix(t *testing.T) {
 	if len(s.Places) != 1 || s.Places[0].URL != commitURL || s.Places[0].Name != "GitHub commit" {
 		t.Errorf("commit step places: %+v", s.Places)
 	}
+	if f := emailFinding(b); f.Where != "Found in your public GitHub commits." {
+		t.Errorf("commit-only finding: %q", f.Where)
+	}
 
 	// The same address also shown on the profile keeps the usual step too.
 	c, r = commitEmailCase(commit, domain.Source{URL: "https://github.com/mira-example", Rule: "github-html-v4"})
@@ -47,12 +50,18 @@ func TestCommitEmailGetsItsOwnFix(t *testing.T) {
 	if len(b.Steps) != 2 || !strings.HasPrefix(b.Steps[0].Text, "Remove your email address from 1 page") || !strings.Contains(b.Steps[1].Text, "Git commits") {
 		t.Errorf("profile and commit: %+v", b.Steps)
 	}
+	if f := emailFinding(b); f.Where != "Found on your GitHub profile and in your public GitHub commits." {
+		t.Errorf("profile and commit finding: %q", f.Where)
+	}
 
 	// An address only on a page gets only the usual step.
 	c, r = commitEmailCase(domain.Source{URL: "https://github.com/mira-example", Rule: "github-html-v4"})
 	b = Brief(c, r, 0)
 	if len(b.Steps) != 1 || strings.Contains(b.Steps[0].Text, "Git commits") {
 		t.Errorf("page only: %+v", b.Steps)
+	}
+	if f := emailFinding(b); f.Where != "Found on your GitHub profile." {
+		t.Errorf("page-only finding: %q", f.Where)
 	}
 
 	// The minimum-removal plan names the commit fix too.
@@ -73,4 +82,16 @@ func TestCommitEmailGetsItsOwnFix(t *testing.T) {
 	if len(b.Steps) != 1 || !strings.Contains(b.Steps[0].Text, "Git commits") {
 		t.Errorf("unscored: %+v", b.Steps)
 	}
+	if f := emailFinding(b); f.Where != "Found in your public GitHub commits." {
+		t.Errorf("unscored finding: %q", f.Where)
+	}
+}
+
+func emailFinding(b Briefing) Finding {
+	for _, f := range b.Findings {
+		if f.Kind == "email" {
+			return f
+		}
+	}
+	return Finding{}
 }

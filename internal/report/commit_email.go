@@ -82,6 +82,41 @@ func commitEmailSteps(steps []Step, places emailPlaces) []Step {
 	return out
 }
 
+// commitEmailFindings says where an email finding really comes from. The
+// commits hang off the confirmed GitHub account, so the generic wording would
+// send the person to their profile, which may not show the address at all.
+func commitEmailFindings(findings []Finding, places emailPlaces) []Finding {
+	if len(places.commits) == 0 {
+		return findings
+	}
+	out := append([]Finding(nil), findings...)
+	for i, f := range out {
+		if f.Kind != "email" {
+			continue
+		}
+		inCommits, onlyCommits := 0, true
+		for _, v := range f.values {
+			key := emailKey(v)
+			if _, ok := places.commits[key]; ok {
+				inCommits++
+			}
+			if _, ok := places.commits[key]; !ok || places.elsewhere[key] {
+				onlyCommits = false
+			}
+		}
+		switch {
+		case inCommits == 0:
+		case onlyCommits:
+			out[i].Where = "Found in your public GitHub commits."
+		case len(f.values) == 1:
+			out[i].Where = strings.TrimSuffix(f.Where, ".") + " and in your public GitHub commits."
+		default:
+			out[i].Where += " Some are also written into your public GitHub commits."
+		}
+	}
+	return out
+}
+
 func commitEmailStep(values, urls []string) Step {
 	places := []Place{}
 	seen := map[string]bool{}
