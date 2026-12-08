@@ -57,9 +57,6 @@ type Finding struct {
 	// information accounts for.
 	Impact    string `json:"impact"`
 	ImpactKey string `json:"impact_key"`
-	// values are the finding's values before trimming, so an email found in
-	// Git commits can say so in Where (commitEmailFindings).
-	values []string
 }
 
 // Message is one kind of scam message and whether the public facts are
@@ -81,10 +78,6 @@ type Step struct {
 	Text   string  `json:"text"`
 	Reason string  `json:"reason,omitempty"`
 	Places []Place `json:"places,omitempty"`
-	// kind and values name the information the step hides, so an email
-	// found in Git commits can get its own fix (commitEmailSteps).
-	kind   string
-	values []string
 }
 
 // Place is a page where a step applies.
@@ -283,6 +276,12 @@ type findingTotals struct {
 	seen   map[string]bool
 	ids    []string
 	idSeen map[string]bool
+	// pageValues and pageIDs leave out email addresses that only public Git
+	// commits show (see add).
+	pageValues []string
+	pageSeen   map[string]bool
+	pageIDs    []string
+	pageIDSeen map[string]bool
 }
 
 // Brief builds the plain-language briefing for a scored or unscored report.
@@ -365,10 +364,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			}
 			// Surface what was already found even though no score can be
 			// claimed: the details are real, only their effect is unknown.
-			b.Findings, b.Steps, b.Outcome = unscoredFindings(facts, cards)
-			emails := findEmailPlaces(c)
-			b.Findings = commitEmailFindings(b.Findings, emails)
-			b.Steps = commitEmailSteps(b.Steps, emails)
+			b.Findings, b.Steps, b.Outcome = unscoredFindings(facts, cards, findEmailPlaces(c))
 		case len(widely) > 0:
 			b.Next = "Everything we found about you on the pages you confirmed is already widely published, so none of it gives a scammer an edge. Confirm more of your pages if you have them, especially personal ones."
 		default:
@@ -381,6 +377,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 	b.Score = int(*r.PES + 0.5)
 	b.Level, b.LevelKey = level(*r.PES)
 
+	emails := findEmailPlaces(c)
 	totals := map[string]*findingTotals{}
 	order := []string{}
 	if a := r.Attributions; a != nil {
@@ -392,19 +389,12 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			bk := bucketFor(f.Category)
 			t := totals[bk.key]
 			if t == nil {
-				t = &findingTotals{bucket: bk, seen: map[string]bool{}, idSeen: map[string]bool{}}
+				t = &findingTotals{bucket: bk}
 				totals[bk.key] = t
 				order = append(order, bk.key)
 			}
 			t.score += f.Shapley
-			if k := bk.dedupe(value); !t.seen[k] {
-				t.seen[k] = true
-				t.values = append(t.values, value)
-			}
-			if !t.idSeen[f.CandidateID] {
-				t.idSeen[f.CandidateID] = true
-				t.ids = append(t.ids, f.CandidateID)
-			}
+			t.add(f.CandidateID, value, emails)
 		}
 	}
 	sort.SliceStable(order, func(i, j int) bool { return totals[order[i]].score > totals[order[j]].score })
@@ -437,7 +427,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 		} else if share >= 0.07 {
 			impact, impactKey = "Moderate", "moderate"
 		}
-		b.Findings = append(b.Findings, Finding{Kind: key, Title: title, Values: strings.Join(values, ", ") + more, Why: why, Where: "Found on " + whereFound(t.ids, cards) + ".", Impact: impact, ImpactKey: impactKey, values: t.values})
+		b.Findings = append(b.Findings, Finding{Kind: key, Title: title, Values: strings.Join(values, ", ") + more, Why: why, Where: emails.where(t, cards), Impact: impact, ImpactKey: impactKey})
 	}
 
 	var open []string
@@ -477,52 +467,25 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 		}
 	}
 	if contact != "" && !covered[contact] {
-		t := totals[contact]
-		title := t.bucket.title
-		if len(t.values) > 1 && t.bucket.plural != "" {
-			title = t.bucket.plural
-		}
-		b.Steps = append(b.Steps, Step{
-			Text:   fmt.Sprintf("Remove %s from %s, or make %s private.", strings.ToLower(title[:1])+title[1:], pages(len(t.ids)), them(len(t.ids))),
-			Reason: "Strangers then can't contact you directly with a scam.",
-			Places: places(t.ids),
-			kind:   contact,
-			values: t.values,
-		})
+		b.Steps = append(b.Steps, emails.contactSteps(totals[contact], places)...)
 	}
 	if cut != nil {
-		byBucket := map[string][]string{}
-		valueSeen := map[string]bool{}
+		byBucket := map[string]*findingTotals{}
 		bucketOrder := []string{}
-		ids := map[string][]string{}
 		for _, a := range cut.Actions {
 			bk := bucketFor(a.Category)
-			if _, ok := byBucket[bk.key]; !ok {
+			t := byBucket[bk.key]
+			if t == nil {
+				t = &findingTotals{bucket: bk}
+				byBucket[bk.key] = t
 				bucketOrder = append(bucketOrder, bk.key)
-				byBucket[bk.key] = nil
 			}
-			value := clean(a.Value)
-			if key := bk.key + "|" + bk.dedupe(value); value != "" && !valueSeen[key] {
-				valueSeen[key] = true
-				byBucket[bk.key] = append(byBucket[bk.key], value)
+			if value := clean(a.Value); value != "" {
+				t.add(a.CandidateID, value, emails)
 			}
-			ids[bk.key] = append(ids[bk.key], a.CandidateID)
 		}
 		for _, key := range bucketOrder {
-			values := byBucket[key]
-			all := values
-			more := ""
-			if len(values) > 3 {
-				more = fmt.Sprintf(" and %d more", len(values)-3)
-				values = values[:3]
-			}
-			n := len(places(ids[key]))
-			b.Steps = append(b.Steps, Step{
-				Text:   fmt.Sprintf("Hide or remove %s (%s%s) on %s.", strings.ToLower(bucketByKey(key).title[:1])+bucketByKey(key).title[1:], strings.Join(values, ", "), more, pages(n)),
-				Places: places(ids[key]),
-				kind:   key,
-				values: all,
-			})
+			b.Steps = append(b.Steps, emails.hideSteps(byBucket[key], places)...)
 		}
 		before, _ := level(r.Remediation.PESBefore)
 		after, _ := level(cut.PESAfter)
@@ -548,9 +511,6 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 	} else if len(open) == 0 && len(b.Steps) == 0 {
 		b.Outcome = "Nothing urgent to hide right now. Check again if you post new personal details."
 	}
-	emails := findEmailPlaces(c)
-	b.Findings = commitEmailFindings(b.Findings, emails)
-	b.Steps = commitEmailSteps(b.Steps, emails)
 	return b
 }
 
@@ -560,7 +520,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 // was calculated), and gives one action without a score estimate. It exists so
 // an incomplete search still tells the person what is public about them
 // instead of showing nothing.
-func unscoredFindings(facts []domain.Attribution, cards map[string]identity.ReviewCard) ([]Finding, []Step, string) {
+func unscoredFindings(facts []domain.Attribution, cards map[string]identity.ReviewCard, emails emailPlaces) ([]Finding, []Step, string) {
 	totals := map[string]*findingTotals{}
 	var order []string
 	for _, f := range facts {
@@ -571,18 +531,11 @@ func unscoredFindings(facts []domain.Attribution, cards map[string]identity.Revi
 		bk := bucketFor(f.Category)
 		t := totals[bk.key]
 		if t == nil {
-			t = &findingTotals{bucket: bk, seen: map[string]bool{}, idSeen: map[string]bool{}}
+			t = &findingTotals{bucket: bk}
 			totals[bk.key] = t
 			order = append(order, bk.key)
 		}
-		if k := bk.dedupe(value); !t.seen[k] {
-			t.seen[k] = true
-			t.values = append(t.values, value)
-		}
-		if !t.idSeen[f.CandidateID] {
-			t.idSeen[f.CandidateID] = true
-			t.ids = append(t.ids, f.CandidateID)
-		}
+		t.add(f.CandidateID, value, emails)
 	}
 	// No Shapley values exist without a score, so rank direct contact first
 	// and keep the natural bucket order after that.
@@ -615,7 +568,7 @@ func unscoredFindings(facts []domain.Attribution, cards map[string]identity.Revi
 		if len(t.values) > 1 && t.bucket.plural != "" {
 			title = t.bucket.plural
 		}
-		findings = append(findings, Finding{Kind: key, Title: title, Values: strings.Join(values, ", ") + more, Why: t.bucket.why, Where: "Found on " + whereFound(t.ids, cards) + ".", values: t.values})
+		findings = append(findings, Finding{Kind: key, Title: title, Values: strings.Join(values, ", ") + more, Why: t.bucket.why, Where: emails.where(t, cards)})
 		if len(findings) == 4 {
 			break
 		}
@@ -637,18 +590,7 @@ func unscoredFindings(facts []domain.Attribution, cards map[string]identity.Revi
 		return out
 	}
 	if contactKey != "" {
-		t := totals[contactKey]
-		title := t.bucket.title
-		if len(t.values) > 1 && t.bucket.plural != "" {
-			title = t.bucket.plural
-		}
-		steps = append(steps, Step{
-			Text:   fmt.Sprintf("Remove %s from %s, or make %s private.", strings.ToLower(title[:1])+title[1:], pages(len(t.ids)), them(len(t.ids))),
-			Reason: "Strangers then can't contact you directly with a scam.",
-			Places: places(t.ids),
-			kind:   contactKey,
-			values: t.values,
-		})
+		steps = emails.contactSteps(totals[contactKey], places)
 	}
 
 	outcome := ""
