@@ -132,7 +132,7 @@ func TestUnscoredFindingsRanksContactFirstWithoutImpact(t *testing.T) {
 		{Category: "phone", Value: "0822-2988-3567", CandidateID: "fb1"},
 		{Category: "education", Value: "BINUS University", CandidateID: "ig"},
 	}
-	findings, steps, outcome := unscoredFindings(facts, cards)
+	findings, steps, outcome := unscoredFindings(facts, cards, emailPlaces{})
 	if len(findings) == 0 || findings[0].Kind != "phone" {
 		t.Fatalf("contact first: %+v", findings)
 	}

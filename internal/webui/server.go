@@ -746,8 +746,10 @@ func (s *Server) deepen(w http.ResponseWriter, r *http.Request) {
 		problem(w, 404, "Snapshot not found or invalid.")
 		return
 	}
-	if parent == "demo" || c.Search != nil && strings.Contains(c.Search.Scope, "Authored synthetic review fixture") {
-		problem(w, 422, "Sample results cannot start a public search.")
+	// The synthetic sample never reaches the network: its Deep Search replays
+	// prepared results, so the demo works offline.
+	if isDemo(parent, c) {
+		s.replayDemoDeepSearch(w, input, c, parent)
 		return
 	}
 	if input.CandidateID == "" || len(input.CandidateIDs) > 0 {
