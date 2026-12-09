@@ -175,7 +175,8 @@ func (c *coalition) value() float64 {
 }
 
 // support is the fraction of scenario i's prerequisites the coalition meets.
-// The channel prerequisite counts as met when any contact category is present.
+// The channel prerequisite counts as met when any contact category, or under
+// PES 1.0 an own account with direct messages, is present.
 func (c *coalition) support(i int) float64 {
 	s := c.g.scenarios[i]
 	met := 0
@@ -191,8 +192,12 @@ func (c *coalition) support(i int) float64 {
 	return float64(met) / float64(len(s))
 }
 
-// hasContact reports whether any contact category has a fact in the coalition.
+// hasContact reports whether any contact category has a fact in the coalition,
+// or, under PES 1.0, whether it holds an own account strangers can message.
 func (c *coalition) hasContact() bool {
+	if c.messaging > 0 {
+		return true
+	}
 	for _, k := range c.g.contact {
 		if c.count[k] > 0 {
 			return true

@@ -464,6 +464,9 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 	default:
 		b.Headline = "Not much about you is public enough to build a convincing personal scam."
 	}
+	if r.Coverage < r.MinimumCoverage {
+		b.Next = fmt.Sprintf("Only %d%% of the searches finished, so this is a minimum: the rest may hold more about you. Run the search again later for the full picture.", percent(r.Coverage))
+	}
 
 	name := accountNamer(cards)
 	places := func(ids []string) []Place {
