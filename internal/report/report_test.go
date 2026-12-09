@@ -313,3 +313,25 @@ func TestPublicFigureLearnsWhyPublishedDetailsDoNotCount(t *testing.T) {
 		}
 	}
 }
+
+// Under the PES 1.0 draft policy the report shows the 0-10 score with its
+// vector, the metric table instead of weighted dimensions, and the same
+// sections otherwise.
+func TestReportOnThePES10Scale(t *testing.T) {
+	c, _ := demo(t, "CONFIRM")
+	var p domain.Policy
+	if err := storage.Read("../../configs/pes-1.0-draft.json", &p); err != nil {
+		t.Fatal(err)
+	}
+	out := render(t, c, p, nil)
+	for _, want := range []string{"out of 10<", "PES:1.0-draft/CC:", "Contact channel", "Scenario readiness", "How the score is built", "What gives you away", "Scam messages someone could write about you"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("PES 1.0 report misses %q", want)
+		}
+	}
+	for _, unwanted := range []string{"out of 100", "weighted mean of five measures"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("PES 1.0 report still says %q", unwanted)
+		}
+	}
+}

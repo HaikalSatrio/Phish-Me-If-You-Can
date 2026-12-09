@@ -127,6 +127,9 @@ func remediate(r *domain.Report, p domain.Policy, players []player) {
 		}
 		after := remaining(mask)
 		o := domain.RemediationOption{Categories: []string{}, PESAfter: round2(after.value()), Support: map[string]float64{}, Actions: []domain.RemediationStep{}}
+		if g.pes10 {
+			o.VectorAfter = after.vector().String()
+		}
 		for b, k := range cut {
 			if mask&(1<<b) != 0 {
 				o.Categories = append(o.Categories, names[k])
@@ -136,7 +139,7 @@ func remediate(r *domain.Report, p domain.Policy, players []player) {
 			o.Support[id] = round4(after.support(i))
 		}
 		for _, pl := range players {
-			if hidden(pl, mask) {
+			if !pl.account && hidden(pl, mask) {
 				o.Cost += cost(pl)
 				o.Actions = append(o.Actions, domain.RemediationStep{ID: pl.id, CandidateID: pl.candidate, Category: pl.category, Value: pl.value, Source: pl.source, EvidenceIDs: pl.evidence, Cost: cost(pl)})
 			}

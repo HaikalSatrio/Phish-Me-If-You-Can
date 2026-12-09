@@ -4,13 +4,13 @@
 
 A Go engine that analyzes a person's **exposure** from public evidence, for defensive, consent-based research (a *consent-based phishing pre-mortem*). It collects public traces, asks an operator to review identities, then computes a **Personal Exposure Score (PES)** together with the scam scenarios that data supports and the steps to remediate them.
 
-> **Status: experimental prototype.** PES is an exposure index, not the probability that someone will be phished. Weights, thresholds and rubrics have not been empirically validated. The existing evaluations are offline and synthetic; they do not measure accuracy on the web.
+> **Status: experimental prototype.** PES is an exposure index, not the probability that someone will be phished. The default score is the PES 1.0 draft, whose CVSS-style constants have not been calibrated against human raters; thresholds and rubrics have not been empirically validated either. The existing evaluations are offline and synthetic; they do not measure accuracy on the web.
 
 ## Key features
 
 - **Collection without API keys**: web search (local SearXNG, DuckDuckGo, Bing RSS), GitHub, DEV Community, Bluesky, Instagram and direct URLs. CAPTCHA and login walls are reported as access barriers and are never bypassed.
 - **Human identity review**: results are always separate candidates with their evidence; nothing becomes a confirmed identity automatically.
-- **Personal Exposure Score (PES)**: five dimensions, with Shapley attribution per fact and account, and *min-cut* remediation (which facts to hide).
+- **Personal Exposure Score (PES)**: the CVSS-style [PES 1.0 draft](docs/PES-1.0-DRAFT.md), a 0.0–10.0 score with a vector such as `PES:1.0-draft/CC:P/IL:S/PC:H/AL:O/SR:P`, with Shapley attribution per fact and account, and *min-cut* remediation (which facts to hide).
 - **Scenario mapping**: the kinds of scam messages the subject's public facts support, without writing ready-to-send messages.
 - **Exposure graph, profile summary and a standalone HTML report** ready to print to PDF.
 - **Step-by-step local UI**, plus relationship extraction with deterministic rules or an optional local LLM (Ollama).

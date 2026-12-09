@@ -1961,15 +1961,18 @@ dialog form > .muted {
   padding: 18px 20px;
 }
 .brief-verdict.level-high,
-.brief-verdict.level-very-high {
+.brief-verdict.level-very-high,
+.brief-verdict.level-critical {
   border-color: var(--red);
   background: #fbf1f1;
 }
-.brief-verdict.level-moderate {
+.brief-verdict.level-moderate,
+.brief-verdict.level-medium {
   border-color: var(--amber);
   background: var(--amber-soft);
 }
-.brief-verdict.level-low {
+.brief-verdict.level-low,
+.brief-verdict.level-none {
   border-color: var(--green);
   background: var(--green-soft);
 }
@@ -2001,25 +2004,30 @@ dialog form > .muted {
 }
 .badge.level-high,
 .badge.level-very-high,
+.badge.level-critical,
 .badge.impact-major {
   color: var(--red);
   border-color: var(--red);
 }
 .badge.level-moderate,
+.badge.level-medium,
 .badge.impact-moderate {
   color: var(--amber);
   border-color: var(--amber);
 }
 .badge.level-low,
+.badge.level-none,
 .badge.impact-minor {
   color: var(--green);
   border-color: var(--green);
 }
 #pesValue.level-high,
-#pesValue.level-very-high {
+#pesValue.level-very-high,
+#pesValue.level-critical {
   color: var(--red);
 }
-#pesValue.level-moderate {
+#pesValue.level-moderate,
+#pesValue.level-medium {
   color: var(--amber);
 }
 .brief-block {

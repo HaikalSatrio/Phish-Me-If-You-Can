@@ -2,12 +2,15 @@ package report
 
 import (
 	"fmt"
+	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/scoring"
 )
 
 // Briefing is the plain-language reading of a report for the person whose
@@ -20,16 +23,23 @@ type Briefing struct {
 	// Scored is false when no score could be calculated; Headline and Next
 	// then say why and what to do.
 	Scored bool `json:"scored"`
-	// Level is Low, Moderate, High or Very high; LevelKey is its CSS-safe
-	// form. Both are empty when Scored is false.
+	// Level is the score's category: None, Low, Medium, High or Critical
+	// for PES 1.0 (Low, Moderate, High or Very high for the experimental
+	// formula). LevelKey is its CSS-safe form. Both are empty when Scored is
+	// false.
 	Level    string `json:"level,omitempty"`
 	LevelKey string `json:"level_key,omitempty"`
-	// Score is the rounded experimental score out of 100.
-	Score    int    `json:"score"`
-	Headline string `json:"headline"`
-	Context  string `json:"context"`
-	Caveat   string `json:"caveat"`
-	Next     string `json:"next,omitempty"`
+	// Score is the score as shown: one decimal out of 10 for PES 1.0, a
+	// whole number out of 100 for the experimental formula. ScoreText says
+	// it with its scale, such as "6.9 out of 10", and Vector is the PES 1.0
+	// vector the score comes from.
+	Score     float64 `json:"score"`
+	ScoreText string  `json:"score_text,omitempty"`
+	Vector    string  `json:"vector,omitempty"`
+	Headline  string  `json:"headline"`
+	Context   string  `json:"context"`
+	Caveat    string  `json:"caveat"`
+	Next      string  `json:"next,omitempty"`
 	// Findings are the kinds of information that raise exposure most.
 	Findings []Finding `json:"findings,omitempty"`
 	// Messages are the kinds of scam message the public facts support.
@@ -171,9 +181,14 @@ func bucketFor(category string) bucket {
 	return bucketByKey("other")
 }
 
-// level turns the experimental 0-100 score into a word. The bands are a
-// reading aid, as uncalibrated as the score itself.
-func level(score float64) (string, string) {
+// level turns a score into a word: the PES 1.0 severity for a report with a
+// vector, otherwise the experimental 0-100 bands. Both are reading aids, as
+// uncalibrated as the scores themselves.
+func level(r domain.Report, score float64) (string, string) {
+	if r.Vector != "" {
+		word := scoring.Severity10(score)
+		return word, strings.ToLower(word)
+	}
 	switch {
 	case score >= 75:
 		return "Very high", "very-high"
@@ -373,13 +388,19 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 	}
 
 	b.Scored = true
-	b.Score = int(*r.PES + 0.5)
-	b.Level, b.LevelKey = level(*r.PES)
+	b.Score, b.ScoreText = shownScore(r, *r.PES)
+	b.Vector = r.Vector
+	b.Level, b.LevelKey = level(r, *r.PES)
 
 	totals := map[string]*findingTotals{}
 	order := []string{}
 	if a := r.Attributions; a != nil {
 		for _, f := range a.Facts {
+			// An account's share (being reachable and linkable) is not a
+			// detail to hide; the findings list details.
+			if f.Source == "account" {
+				continue
+			}
 			value := clean(f.Value)
 			if value == "" {
 				continue
@@ -427,7 +448,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			why = "You use it on more than one site, so your accounts are easy to connect into one picture of you."
 		}
 		impact, impactKey := "Minor", "minor"
-		if share := t.score / *r.PES; share >= 0.2 {
+		if share := t.score / math.Max(*r.PES, 1e-9); share >= 0.2 {
 			impact, impactKey = "Major", "major"
 		} else if share >= 0.07 {
 			impact, impactKey = "Moderate", "moderate"
@@ -519,11 +540,14 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 				values: all,
 			})
 		}
-		before, _ := level(r.Remediation.PESBefore)
-		after, _ := level(cut.PESAfter)
-		change := fmt.Sprintf("lowers your score from %d to %d", int(r.Remediation.PESBefore+0.5), int(cut.PESAfter+0.5))
+		before, _ := level(r, r.Remediation.PESBefore)
+		after, _ := level(r, cut.PESAfter)
+		_, from := shownScore(r, r.Remediation.PESBefore)
+		_, to := shownScore(r, cut.PESAfter)
+		from, to = strings.Split(from, " ")[0], strings.Split(to, " ")[0]
+		change := fmt.Sprintf("lowers your score from %s to %s", from, to)
 		if before != after {
-			change = fmt.Sprintf("lowers your exposure from %s to %s (score %d to %d)", strings.ToLower(before), strings.ToLower(after), int(r.Remediation.PESBefore+0.5), int(cut.PESAfter+0.5))
+			change = fmt.Sprintf("lowers your exposure from %s to %s (score %s to %s)", strings.ToLower(before), strings.ToLower(after), from, to)
 		}
 		closes := []string{}
 		for _, id := range open {
@@ -751,14 +775,16 @@ func exposedFacts(c domain.Case, r domain.Report) []domain.Attribution {
 	}
 	if r.Attributions != nil {
 		for _, f := range r.Attributions.Facts {
-			add(f)
+			if f.Source != "account" {
+				add(f)
+			}
 		}
 	} else {
 		byID := map[string]domain.Evidence{}
 		for _, e := range c.Evidence {
 			byID[e.ID] = e
 		}
-		for _, id := range r.Dimensions["discoverability"].EvidenceIDs {
+		for _, id := range scoredIDs(r) {
 			if e, ok := byID[id]; ok {
 				add(domain.Attribution{ID: e.ID, CandidateID: e.CandidateID, Category: e.Type, Value: e.Value, Source: "observed"})
 			}
@@ -797,4 +823,24 @@ func publicNote(sites []string, widely map[string]string) string {
 		lead = fmt.Sprintf("%d details about you, such as %s, are already published on encyclopedia or news sites. They are known to everyone,", len(widely), joinHuman(values))
 	}
 	return lead + " so they don't make a scam message sound like it comes from someone you know, and they aren't counted here. Hiding them won't help. For someone in the public eye, the risk is in details that are not widely known, and in people pretending to be you: say publicly which accounts and numbers you really use, and that you never ask for money, codes or payment changes in a message."
+}
+
+// shownScore is the score as a reader sees it: one decimal out of 10 for
+// PES 1.0, a whole number out of 100 for the experimental formula.
+func shownScore(r domain.Report, score float64) (float64, string) {
+	if r.Vector != "" {
+		v := math.Round(score*10) / 10
+		return v, strconv.FormatFloat(v, 'f', 1, 64) + " out of 10"
+	}
+	v := math.Floor(score + 0.5)
+	return v, strconv.Itoa(int(v)) + " out of 100"
+}
+
+// scoredIDs are the observed evidence IDs the score counts. Reports from
+// before ScoredIDs existed carry them in the discoverability dimension.
+func scoredIDs(r domain.Report) []string {
+	if r.ScoredIDs != nil {
+		return r.ScoredIDs
+	}
+	return r.Dimensions["discoverability"].EvidenceIDs
 }

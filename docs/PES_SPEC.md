@@ -1,4 +1,6 @@
-# Experimental PES v1
+# Experimental PES v1 and v2 (legacy)
+
+> **Legacy.** The UI and CLI now score with the PES 1.0 draft (`configs/pes-1.0-draft.json`, specified in [PES-1.0-DRAFT.md](PES-1.0-DRAFT.md)). This formula stays in the engine so `experimental_v1` and `experimental_v2` reports can be reproduced with `-policy`. It has two known flaws that PES 1.0 fixes: discoverability and linkability are means, so publishing one more fact can lower the score, and they add near-constant points, so a single hobby already scores Moderate.
 
 All five dimensions are in [0, 1]. The aggregate is displayed in [0, 100]. This policy is a development fixture, not a validated scientific scale. Equal weights and the configured thresholds are experimental defaults only.
 

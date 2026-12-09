@@ -245,6 +245,13 @@ var genericMailbox = map[string]bool{
 	"webmaster": true, "privacy": true, "press": true, "media": true, "redaksi": true, "sekretariat": true,
 }
 
+// GenericMailbox reports whether an email address is an organization's role
+// mailbox, such as info@ or humas@, rather than a person's own address.
+func GenericMailbox(address string) bool {
+	local, _, ok := strings.Cut(strings.ToLower(strings.TrimSpace(address)), "@")
+	return ok && (genericMailbox[local] || strings.HasPrefix(local, "noreply"))
+}
+
 type extractor struct {
 	tokens map[string]bool
 	// words holds every word of the name, including short ones ("An" in

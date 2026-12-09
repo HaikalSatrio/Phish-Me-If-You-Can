@@ -167,8 +167,41 @@ func TestSameContactWrittenTwoWaysIsListedOnce(t *testing.T) {
 		t.Error("an email differing only in case is listed twice")
 	}
 	for score, want := range map[float64]string{10: "Low", 25: "Moderate", 49.9: "Moderate", 50: "High", 75: "Very high"} {
-		if got, _ := level(score); got != want {
+		if got, _ := level(domain.Report{}, score); got != want {
 			t.Errorf("level(%v) = %q, want %q", score, got, want)
 		}
+	}
+	pes10 := domain.Report{Vector: "PES:1.0-draft/CC:N/IL:S/PC:L/AL:N/SR:N"}
+	for score, want := range map[float64]string{0: "None", 2.2: "Low", 3.9: "Low", 4: "Medium", 6.9: "Medium", 7: "High", 8.9: "High", 9: "Critical", 9.8: "Critical"} {
+		if got, key := level(pes10, score); got != want || key != strings.ToLower(want) {
+			t.Errorf("PES 1.0 level(%v) = %q/%q, want %q", score, got, key, want)
+		}
+	}
+}
+
+// A PES 1.0 report shows one decimal out of 10, names its severity, keeps an
+// account's share out of the details to hide, and survives a 0.0 score.
+func TestBriefingOnThePES10Scale(t *testing.T) {
+	c, r := briefingCase()
+	pes := 6.9
+	r.PES, r.Vector, r.Severity = &pes, "PES:1.0-draft/CC:P/IL:S/PC:H/AL:O/SR:P", "Medium"
+	r.Attributions.Facts = append(r.Attributions.Facts, domain.Attribution{ID: "account:ig", Category: "account", Value: "@mira", CandidateID: "ig", Source: "account", Shapley: 2})
+	r.Remediation.PESBefore, r.Remediation.Options[0].PESAfter = 6.9, 3.6
+	b := Brief(c, r, 0)
+	if b.Level != "Medium" || b.LevelKey != "medium" || b.Score != 6.9 || b.ScoreText != "6.9 out of 10" || b.Vector != r.Vector {
+		t.Fatalf("level: %+v", b)
+	}
+	for _, f := range b.Findings {
+		if f.Kind == "other" || strings.Contains(f.Values, "@mira") && f.Kind != "username" {
+			t.Errorf("account share listed as a detail: %+v", f)
+		}
+	}
+	if !strings.Contains(b.Outcome, "from medium to low (score 6.9 to 3.6)") {
+		t.Errorf("outcome: %q", b.Outcome)
+	}
+	zero := 0.0
+	r.PES = &zero
+	if b := Brief(c, r, 0); b.Level != "None" || b.ScoreText != "0.0 out of 10" {
+		t.Errorf("zero score: %+v", b)
 	}
 }

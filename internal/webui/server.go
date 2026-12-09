@@ -140,7 +140,7 @@ func New(options Options) (*Server, error) {
 	if err := s.config.Validate(); err != nil {
 		return nil, err
 	}
-	if err := storage.Read(filepath.Join(options.Root, "configs", "experimental-v2.json"), &s.policy); err != nil {
+	if err := storage.Read(filepath.Join(options.Root, "configs", "pes-1.0-draft.json"), &s.policy); err != nil {
 		return nil, err
 	}
 	if err := scoring.Validate(s.policy); err != nil {

@@ -162,18 +162,24 @@ function renderPES() {
   const b = state.view.briefing || {};
   $("pesValue").textContent = b.scored ? b.level : "—";
   $("pesValue").className = b.scored ? `level-${b.level_key}` : "";
-  let note = b.scored ? `Score ${b.score} out of 100 · experimental` : "";
+  // score_text carries the scale: "6.9 out of 10" for PES 1.0, "71 out of
+  // 100" for a snapshot scored under the experimental formula.
+  const scoreText = b.score_text || `${b.score} out of 100`;
+  let note = b.scored
+    ? `Score ${scoreText} · ${b.vector ? "draft, uncalibrated" : "experimental"}`
+    : "";
   const unread = r.excluded_coverage
     ? r.excluded_coverage.total - r.excluded_coverage.completed
     : 0;
   if (b.scored && unread)
-    note = `Score ${b.score} out of 100 · ${unread} of ${r.excluded_coverage.total} pages couldn't be read, so it may be low`;
+    note = `Score ${scoreText} · ${unread} of ${r.excluded_coverage.total} pages couldn't be read, so it may be low`;
   if (changed()) note = "Save your review to update this";
   else if (r.pes == null && !accepted) note = "Confirm your pages first";
   else if (r.pes == null && r.coverage < r.minimum_coverage)
     note = `Only ${percent(r.coverage)} of searches finished (needs ${percent(r.minimum_coverage)}); search again later`;
   else if (r.pes == null) note = "No personal details found yet";
   $("pesNote").textContent = note;
+  $("pesNote").title = b.scored && b.vector ? b.vector : "";
   // The full HTML report reads the saved snapshot, like these panels.
   $("fullReportLink").href = `/api/cases/${encodeURIComponent(state.view.id)}/report`;
   renderBriefing();
@@ -196,7 +202,7 @@ function renderBriefing() {
   if (b.scored)
     level.append(
       node("span", `badge level-${b.level_key}`, `${b.level} exposure`),
-      node("span", "muted", ` score ${b.score} out of 100`),
+      node("span", "muted", ` score ${b.score_text || `${b.score} out of 100`}`),
     );
   level.hidden = !b.scored;
   $("briefHeadline").textContent = b.headline;
@@ -422,8 +428,10 @@ function renderPESBreakdown() {
   const a = state.view?.report?.attributions;
   $("pesBreakdown").hidden = !a || changed() > 0;
   if (!a) return;
+  // PES 1.0 runs 0-10, so shares need two decimals to stay readable.
+  const digits = state.view.report.vector ? 2 : 1;
   const points = (v) =>
-    `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}`;
+    `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits })}`;
   const fill = (list, items, label, detail) => {
     clear(list);
     const largest = Math.max(...items.map((i) => Math.abs(i.shapley)), 0.0001);
@@ -453,7 +461,9 @@ function renderPESBreakdown() {
     a.facts,
     (f) => f.value,
     (f) =>
-      `${GRAPH_TYPES[f.category] || f.category} · ${f.source === "derived" ? "clue" : "observed"} · ${accountName(f.candidate_id)}`,
+      f.source === "account"
+        ? "confirmed account · reach and linkage"
+        : `${GRAPH_TYPES[f.category] || f.category} · ${f.source === "derived" ? "clue" : "observed"} · ${accountName(f.candidate_id)}`,
   );
   fill(
     $("pesAccounts"),
@@ -461,7 +471,10 @@ function renderPESBreakdown() {
     (x) => accountName(x.id),
     (x) => `${x.evidence_ids.length} evidence items`,
   );
-  const total = `Total exposure score ${Number(state.view.report.pes).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  const report = state.view.report;
+  const total = report.vector
+    ? `Total exposure score ${Number(report.pes).toFixed(1)} of 10 (${report.vector})`
+    : `Total exposure score ${Number(report.pes).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   $("pesMethod").textContent =
     a.method === "exact"
       ? `${total} · the rows add up to it`
@@ -616,6 +629,7 @@ function renderRemediation() {
         `PES ${score(m.pes_before)} → ${score(o.pes_after)}`,
       ),
     );
+    if (o.vector_after) head.title = `After: ${o.vector_after}`;
     // The same value on several pages is hidden on each of them; list it
     // once with the places it appears.
     const groups = new Map();

@@ -30,19 +30,30 @@ func Validate(p domain.Policy) error {
 	if !evidence.Unit(p.ConfirmedLinkConfidence) {
 		return fmt.Errorf("confirmed_link_confidence must be between 0 and 1")
 	}
-	if len(p.Weights) != len(Names) {
-		return fmt.Errorf("policy requires exactly five dimension weights")
-	}
-	total := 0.0
-	for _, n := range Names {
-		v, ok := p.Weights[n]
-		if !ok || !evidence.Unit(v) {
-			return fmt.Errorf("invalid weight %s", n)
+	switch p.Formula {
+	case "":
+		if len(p.Weights) != len(Names) {
+			return fmt.Errorf("policy requires exactly five dimension weights")
 		}
-		total += v
-	}
-	if total == 0 {
-		return fmt.Errorf("weights must have a positive sum")
+		total := 0.0
+		for _, n := range Names {
+			v, ok := p.Weights[n]
+			if !ok || !evidence.Unit(v) {
+				return fmt.Errorf("invalid weight %s", n)
+			}
+			total += v
+		}
+		if total == 0 {
+			return fmt.Errorf("weights must have a positive sum")
+		}
+	case domain.FormulaPES10Draft:
+		// The constants belong to the spec version, so weights would be
+		// silently ignored; refuse them instead.
+		if len(p.Weights) > 0 {
+			return fmt.Errorf("formula %s takes no weights", p.Formula)
+		}
+	default:
+		return fmt.Errorf("unknown scoring formula %q", p.Formula)
 	}
 	if len(p.ContactTypes) == 0 || len(p.ContextTypes) == 0 || len(p.Scenarios) == 0 {
 		return fmt.Errorf("policy requires contact types, context types and scenarios")
@@ -207,7 +218,7 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		}
 		all = append(all, e.ID)
 		byType[e.Type] = append(byType[e.Type], e.ID)
-		players = append(players, player{id: e.ID, candidate: e.CandidateID, category: e.Type, value: e.Value, source: "observed", evidence: []string{e.ID}, observed: true, disc: e.Discoverability * e.Confidence, link: confidence[e.CandidateID] * e.Confidence})
+		players = append(players, player{id: e.ID, candidate: e.CandidateID, category: e.Type, value: e.Value, source: "observed", evidence: []string{e.ID}, observed: true, disc: e.Discoverability * e.Confidence, link: confidence[e.CandidateID] * e.Confidence, generic: e.Type == "email" && clues.GenericMailbox(e.Value)})
 		d += e.Discoverability * e.Confidence
 		l += confidence[e.CandidateID] * e.Confidence
 	}
@@ -282,9 +293,18 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		r.Scenarios = append(r.Scenarios, s)
 	}
 	r.Dimensions[Names[4]] = best
+	r.ScoredIDs = all
 	// An accepted profile whose only facts are clues read from its own text
 	// is still exposed; its discoverability and linkability stay zero.
-	if (len(all) > 0 || len(r.DerivedFacts) > 0) && r.Coverage >= p.MinimumCoverage {
+	if (len(all) > 0 || len(r.DerivedFacts) > 0) && r.Coverage >= p.MinimumCoverage && p.Formula == domain.FormulaPES10Draft {
+		r.EngineVersion = "0.4.0"
+		players = append(players, accountPlayers(c, r.IdentityStates)...)
+		score10(&r, p, players, best.EvidenceIDs)
+		attribute(&r, c, p, players)
+		if p.Remediation != nil {
+			remediate(&r, p, players)
+		}
+	} else if (len(all) > 0 || len(r.DerivedFacts) > 0) && r.Coverage >= p.MinimumCoverage {
 		total, weight := 0.0, 0.0
 		for _, n := range Names {
 			total += r.Dimensions[n].Value * p.Weights[n]

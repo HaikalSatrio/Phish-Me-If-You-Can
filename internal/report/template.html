@@ -68,15 +68,15 @@ section.plain h2 { color: var(--green); }
 .scenario-facts { display: flex; flex-wrap: wrap; gap: 5px 8px; align-items: baseline; margin: 6px 0 0; }
 .fact-chip { display: inline-block; font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); }
 .verdict { border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-top: 16px; }
-.verdict.level-high, .verdict.level-very-high { border-color: var(--red); background: #ffffff06; }
-.verdict.level-moderate { border-color: var(--amber); background: var(--amber-soft); }
-.verdict.level-low { border-color: var(--green); background: var(--green-soft); }
+.verdict.level-high, .verdict.level-very-high, .verdict.level-critical { border-color: var(--red); background: #ffffff06; }
+.verdict.level-moderate, .verdict.level-medium { border-color: var(--amber); background: var(--amber-soft); }
+.verdict.level-low, .verdict.level-none { border-color: var(--green); background: var(--green-soft); }
 .verdict-level { margin-bottom: 6px; }
 .verdict-headline { font-size: 1.15rem; font-weight: 600; line-height: 1.4; margin-bottom: 8px; }
 .badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); white-space: nowrap; }
-.badge.level-high, .badge.level-very-high, .badge.impact-major { color: var(--red); border-color: var(--red); }
-.badge.level-moderate, .badge.impact-moderate { color: var(--amber); border-color: var(--amber); }
-.badge.level-low, .badge.impact-minor { color: var(--green); border-color: var(--green); }
+.badge.level-high, .badge.level-very-high, .badge.level-critical, .badge.impact-major { color: var(--red); border-color: var(--red); }
+.badge.level-moderate, .badge.level-medium, .badge.impact-moderate { color: var(--amber); border-color: var(--amber); }
+.badge.level-low, .badge.level-none, .badge.impact-minor { color: var(--green); border-color: var(--green); }
 ul.findings { list-style: none; margin: 8px 0 0; padding: 0; }
 ul.findings > li { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .finding-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
@@ -103,7 +103,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   .embedded-report { background: transparent; }
   h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 2rem; letter-spacing: -.035em; }
   .verdict, section.plain, .card, .tile { background: #ffffff05; border-color: #ffffff12; border-radius: 16px; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
-  .verdict.level-low, .verdict.level-moderate, .verdict.level-high, .verdict.level-very-high, .card.open, .card.best, section.plain, .tile.score { background: #ffffff06; border-color: #ffffff20; }
+  .verdict.level-low, .verdict.level-moderate, .verdict.level-high, .verdict.level-very-high, .verdict.level-none, .verdict.level-medium, .verdict.level-critical, .card.open, .card.best, section.plain, .tile.score { background: #ffffff06; border-color: #ffffff20; }
 }
 @media print {
   :root { --ink: #222; --muted: #555; --green: #333; --green-soft: #eee; --line: #ddd; --bg: #fff; --white: #fff; --amber: #555; --amber-soft: #f5f5f5; --red: #555; }
@@ -123,7 +123,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 
 {{with .Brief}}
 <section class="verdict{{if .Scored}} level-{{.LevelKey}}{{end}}">
-  {{if .Scored}}<p class="verdict-level"><span class="badge level-{{.LevelKey}}">{{.Level}} exposure</span> <span class="muted small">score {{.Score}} out of 100</span></p>{{end}}
+  {{if .Scored}}<p class="verdict-level"><span class="badge level-{{.LevelKey}}">{{.Level}} exposure</span> <span class="muted small">score {{.ScoreText}}</span></p>{{end}}
   <p class="verdict-headline">{{.Headline}}</p>
   <p>{{.Context}}</p>
   {{if .Next}}<p class="callout"><strong>What to do next:</strong> {{.Next}}</p>{{end}}
@@ -262,7 +262,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   <div class="tile"><span>Open phishing themes</span><strong>{{.OpenCount}}{{if .Scenarios}}<small class="muted"> / {{len .Scenarios}}</small>{{end}}</strong></div>
   <div class="tile"><span>Source coverage</span><strong>{{.Coverage}}</strong></div>
 </div>
-<p class="small muted" style="margin-top:8px">{{.PESNote}}</p>
+<p class="small muted" style="margin-top:8px">{{if .Vector}}<code>{{.Vector}}</code> · {{.Severity}} · {{end}}{{.PESNote}}</p>
 
 {{if .Accounts}}
 <h3>Score contribution per page</h3>
@@ -285,7 +285,15 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 {{end}}
 {{end}}
 
-{{if .PES}}
+{{if and .PES .Metrics}}
+<h3>How the score is built</h3>
+<p class="small muted">Five base metrics, each set to a level by the evidence, combined like a CVSS score: story material (pretext, authority, scenario) plus reach (contact channel × linkage). Without story material the score is 0.0.</p>
+<table>
+  <tr><th>Metric</th><th>Level</th><th class="num">Constant</th><th class="num">Evidence</th></tr>
+  {{range .Metrics}}<tr><td>{{.Label}} <small class="muted">· {{.Code}}</small><br><small class="muted">{{.Hint}}</small></td><td>{{.Level}}</td><td class="num">{{.Constant}}</td><td class="num">{{.Evidence}}</td></tr>
+  {{end}}
+</table>
+{{else if .PES}}
 <h3>How the score is built</h3>
 <p class="small muted">PES is the weighted mean of five measures between 0 and 1, scaled to 100.</p>
 <table>
@@ -316,7 +324,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   {{range .Options}}<div class="card{{if .Best}} best{{end}}">
     <div class="card-head"><strong>{{.Title}}</strong><span class="state">PES {{$.Before}} → {{.After}}</span></div>
     <ol class="steps">{{range .Steps}}<li>{{.Value}} <small class="muted">· {{.Label}} · {{range $i, $w := .Where}}{{if $i}}; {{end}}{{$w}}{{end}}</small></li>{{end}}</ol>
-    <small class="muted">{{.Summary}} · cost {{.Cost}}{{if .SupportAfter}} · after: {{range $i, $s := .SupportAfter}}{{if $i}}, {{end}}{{$s}}{{end}}{{end}}</small>
+    <small class="muted">{{.Summary}} · cost {{.Cost}}{{if .VectorAfter}} · <code>{{.VectorAfter}}</code>{{end}}{{if .SupportAfter}} · after: {{range $i, $s := .SupportAfter}}{{if $i}}, {{end}}{{$s}}{{end}}{{end}}</small>
   </div>
   {{end}}
 </div>

@@ -282,8 +282,15 @@ type AccessEvent struct {
 	DurationMS int64  `json:"duration_ms"`
 }
 
+// FormulaPES10Draft selects the CVSS-style PES 1.0 draft (0.0-10.0 with a
+// vector string). An empty formula is the experimental 0-100 weighted mean,
+// kept so experimental_v1 and experimental_v2 results stay reproducible.
+const FormulaPES10Draft = "pes-1.0-draft"
+
 type Policy struct {
-	Version         string              `json:"version"`
+	Version string `json:"version"`
+	// Formula names the scoring formula; see FormulaPES10Draft.
+	Formula         string              `json:"formula,omitempty"`
 	AcceptThreshold float64             `json:"accept_threshold"`
 	ReviewThreshold float64             `json:"review_threshold"`
 	MinimumCoverage float64             `json:"minimum_coverage"`
@@ -398,6 +405,18 @@ type DerivedFact struct {
 	EvidenceIDs []string `json:"evidence_ids"`
 }
 
+// Metric is one PES 1.0 base metric: its level code (such as D for a direct
+// contact channel), the spec constant for that level, and the evidence and
+// accounts that set it.
+type Metric struct {
+	Code         string   `json:"code"`
+	Level        string   `json:"level"`
+	Constant     float64  `json:"constant"`
+	EvidenceIDs  []string `json:"evidence_ids"`
+	CandidateIDs []string `json:"candidate_ids,omitempty"`
+	Explanation  string   `json:"explanation"`
+}
+
 type Dimension struct {
 	Value       float64  `json:"value"`
 	EvidenceIDs []string `json:"evidence_ids"`
@@ -423,7 +442,16 @@ type Report struct {
 	PolicyVersion string   `json:"policy_version"`
 	Status        string   `json:"status"`
 	PES           *float64 `json:"pes"`
-	Coverage      float64  `json:"coverage"`
+	// Vector, Severity and Metrics describe a PES 1.0 score, for example
+	// PES:1.0-draft/CC:P/IL:S/PC:H/AL:O/SR:P, Medium. They are empty under
+	// the experimental formula, which fills Dimensions instead.
+	Vector   string            `json:"vector,omitempty"`
+	Severity string            `json:"severity,omitempty"`
+	Metrics  map[string]Metric `json:"metrics,omitempty"`
+	// ScoredIDs are the observed evidence IDs the score counts, whatever the
+	// formula. Derived facts are listed in DerivedFacts.
+	ScoredIDs []string `json:"scored_ids,omitempty"`
+	Coverage  float64  `json:"coverage"`
 	// MinimumCoverage is the policy's coverage gate, so a reader can tell why
 	// no PES was reported.
 	MinimumCoverage float64 `json:"minimum_coverage"`
@@ -456,11 +484,14 @@ type Remediation struct {
 }
 
 type RemediationOption struct {
-	Categories []string           `json:"categories"`
-	Cost       float64            `json:"cost"`
-	PESAfter   float64            `json:"pes_after"`
-	Support    map[string]float64 `json:"scenario_support_after"`
-	Actions    []RemediationStep  `json:"actions"`
+	Categories []string `json:"categories"`
+	Cost       float64  `json:"cost"`
+	PESAfter   float64  `json:"pes_after"`
+	// VectorAfter is the PES 1.0 vector after hiding the categories, so a
+	// reader sees which metric the cut changes.
+	VectorAfter string             `json:"vector_after,omitempty"`
+	Support     map[string]float64 `json:"scenario_support_after"`
+	Actions     []RemediationStep  `json:"actions"`
 }
 
 // RemediationStep is one fact to hide and what hiding it costs.

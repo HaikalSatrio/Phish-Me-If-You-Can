@@ -68,6 +68,7 @@ type Narrative struct {
 var categories = map[string]string{
 	"name": "Name", "username": "Username", "profile_display_name": "Display name",
 	"alias": "Alias", "email": "Email", "page_email": "Email on page", "phone": "Phone",
+	"account":      "Confirmed account (reach and linkage)",
 	"page_account": "Linked account", "website": "Website", "role": "Role",
 	"education": "Education", "employment": "Employment", "occupation": "Occupation",
 	"membership": "Team / membership", "organization_label": "Organization",
@@ -92,6 +93,14 @@ var scenarioNames = map[string][2]string{
 	"account_security":       {"Account security or OTP", "A message that poses as a platform or bank asking for a code or verification."},
 	"it_helpdesk":            {"IT helpdesk", "A message that poses as the workplace IT team asking for a password or a remote install."},
 	"reunion_alumni":         {"Alumni reunion", "A message that poses as the alumni office or an old classmate."},
+}
+
+var metricNames = map[string][2]string{
+	"CC": {"Contact channel", "Can a message reach the person: none, a platform's direct messages, or a personal email or number."},
+	"IL": {"Identity linkage", "Whether the person's own accounts span one site or several."},
+	"PC": {"Pretext context", "How many kinds of story material are public: affiliation, role, interest, activity, relationship."},
+	"AL": {"Authority leverage", "Whether a scammer can pose as the person's organization or as someone they know by name."},
+	"SR": {"Scenario readiness", "How complete the best supported scam scenario is."},
 }
 
 var dimensionNames = map[string][2]string{
@@ -166,15 +175,19 @@ func number(v float64, digits int) string {
 	return s
 }
 
-func points(v float64) string {
-	v = math.Round(v*10) / 10
+// points shows a Shapley share with digits decimals: two on the 0-10 PES 1.0
+// scale, where one decimal would round most shares away, one on the
+// experimental 0-100 scale.
+func points(v float64, digits int) string {
+	scale := math.Pow(10, float64(digits))
+	v = math.Round(v*scale) / scale
 	switch {
 	case v > 0:
-		return fmt.Sprintf("+%.1f", v)
+		return fmt.Sprintf("+%.*f", digits, v)
 	case v < 0:
-		return fmt.Sprintf("−%.1f", -v)
+		return fmt.Sprintf("−%.*f", digits, -v)
 	}
-	return "0.0"
+	return fmt.Sprintf("%.*f", digits, 0.0)
 }
 
 func plural(n int, word string) string {
@@ -252,6 +265,12 @@ type dimension struct {
 	Percent                    int
 }
 
+// metric is one PES 1.0 base metric row.
+type metric struct {
+	Code, Label, Hint, Level, Constant string
+	Evidence                           int
+}
+
 type scenario struct {
 	ID            string
 	Name, Hint    string
@@ -270,6 +289,7 @@ type step struct {
 
 type option struct {
 	Title, After, Cost string
+	VectorAfter        string
 	Summary            string
 	Best               bool
 	Steps              []step
@@ -291,6 +311,8 @@ type view struct {
 	FactCount                                         int
 	Facts                                             []factGroup
 	Dimensions                                        []dimension
+	Metrics                                           []metric
+	Vector, Severity                                  string
 	Scenarios                                         []scenario
 	Threshold, OpenCount                              int
 	Before                                            string
@@ -438,6 +460,10 @@ func Render(w io.Writer, in Input) error {
 
 func build(in Input) view {
 	r := in.Report
+	digits := 1
+	if r.Vector != "" {
+		digits = 2
+	}
 	v := view{
 		ID:              in.ID,
 		Subject:         clean(in.Case.Target.Name),
@@ -485,7 +511,7 @@ func build(in Input) view {
 				v.SourceCount++
 			}
 			if p, ok := accountPoints[id]; ok {
-				a.Points, a.score = points(p), p
+				a.Points, a.score = points(p, digits), p
 			}
 			v.Accounts = append(v.Accounts, a)
 		case cards[id].Decision == "REJECT":
@@ -511,6 +537,11 @@ func build(in Input) view {
 	if r.PES != nil {
 		v.PES = number(*r.PES, 2)
 		v.PESNote = "Experimental index from 0 to 100, not a probability that the person will be phished."
+		if r.Vector != "" {
+			v.PES = fmt.Sprintf("%.1f", *r.PES)
+			v.Vector, v.Severity = r.Vector, r.Severity
+			v.PESNote = "Draft index from 0.0 to 10.0 (PES 1.0 draft): its constants imitate CVSS and are not yet calibrated. It measures the material available to a scammer, not the probability that the person will be phished."
+		}
 	} else {
 		switch {
 		case accepted == 0:
@@ -558,7 +589,7 @@ func build(in Input) view {
 					item.Account = account
 				}
 				item.Places++
-				item.Points = points(item.score)
+				item.Points = points(item.score, digits)
 				continue
 			}
 			kind := "observed"
@@ -566,7 +597,7 @@ func build(in Input) view {
 				kind = "read from profile text"
 			}
 			item := fact{Value: value, Account: name(f.CandidateID), Kind: kind, score: f.Shapley, Places: 1}
-			item.Points = points(item.score)
+			item.Points = points(item.score, digits)
 			item.URL = sourceURL(f.EvidenceIDs, evidence)
 			if item.URL == "" {
 				// Search snippets cite the local search engine; the page
@@ -583,6 +614,14 @@ func build(in Input) view {
 		}
 	}
 
+	for _, code := range scoring.Metrics10 {
+		m, ok := r.Metrics[code]
+		if !ok {
+			continue
+		}
+		x := metricNames[code]
+		v.Metrics = append(v.Metrics, metric{Code: code + ":" + m.Code, Label: x[0], Hint: x[1], Level: m.Level, Constant: number(m.Constant, 2), Evidence: len(m.EvidenceIDs) + len(m.CandidateIDs)})
+	}
 	for _, n := range scoring.Names {
 		d, ok := r.Dimensions[n]
 		if !ok {
@@ -628,7 +667,7 @@ func build(in Input) view {
 			for _, c := range o.Categories {
 				labels = append(labels, category(c))
 			}
-			x := option{Title: "Hide " + strings.Join(labels, " + "), After: number(o.PESAfter, 1), Cost: number(o.Cost, 1), Best: i == 0, Places: len(o.Actions)}
+			x := option{Title: "Hide " + strings.Join(labels, " + "), After: number(o.PESAfter, 1), Cost: number(o.Cost, 1), Best: i == 0, Places: len(o.Actions), VectorAfter: o.VectorAfter}
 			// The same value on several pages is one thing to hide.
 			index := map[string]int{}
 			for _, a := range o.Actions {

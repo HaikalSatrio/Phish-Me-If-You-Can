@@ -1,0 +1,119 @@
+{
+  "version": "pes_1.0_draft",
+  "formula": "pes-1.0-draft",
+  "accept_threshold": 0.9,
+  "review_threshold": 0.6,
+  "minimum_coverage": 0.75,
+  "confirmed_link_confidence": 0.9,
+  "coverage_excludes": [
+    "web:page:",
+    "web:remaining-results"
+  ],
+  "contact_types": [
+    "email",
+    "phone",
+    "messaging_account"
+  ],
+  "context_types": [
+    "workplace",
+    "role",
+    "professional_relationship",
+    "personal_relationship",
+    "hobby",
+    "public_event",
+    "education",
+    "location",
+    "identifier"
+  ],
+  "scenarios": {
+    "work_related_request": [
+      "workplace",
+      "professional_relationship",
+      "channel",
+      "public_event"
+    ],
+    "personal_trust_request": [
+      "personal_relationship",
+      "location",
+      "channel"
+    ],
+    "community_event": [
+      "hobby",
+      "public_event",
+      "channel"
+    ],
+    "campus_request": [
+      "education",
+      "public_event",
+      "channel"
+    ],
+    "marketplace_request": [
+      "hobby",
+      "location",
+      "channel"
+    ],
+    "courier_parcel": [
+      "location",
+      "identifier",
+      "channel"
+    ],
+    "job_recruiter": [
+      "workplace",
+      "role",
+      "channel"
+    ],
+    "account_security": [
+      "identifier",
+      "channel",
+      "location"
+    ],
+    "it_helpdesk": [
+      "workplace",
+      "professional_relationship",
+      "channel"
+    ],
+    "reunion_alumni": [
+      "education",
+      "location",
+      "channel"
+    ]
+  },
+  "remediation": {
+    "scenario_threshold": 0.5,
+    "default_cost": 1,
+    "costs": {
+      "username": 3,
+      "email": 2,
+      "phone": 2,
+      "messaging_account": 2
+    }
+  },
+  "derived_clues": {
+    "scopes": [
+      "profile",
+      "near-name"
+    ],
+    "kinds": {
+      "role": "role",
+      "education": "education",
+      "hobby": "hobby",
+      "event_label": "public_event",
+      "workplace": "workplace",
+      "organization_label": "workplace",
+      "professional_relationship": "professional_relationship",
+      "personal_relationship": "personal_relationship",
+      "location": "location",
+      "location_label": "location",
+      "identifier": "identifier",
+      "email": "email",
+      "phone": "phone"
+    },
+    "stale_after_years": {
+      "public_event": 2
+    },
+    "common_knowledge": {
+      "encyclopedia": 1,
+      "press": 3
+    }
+  }
+}

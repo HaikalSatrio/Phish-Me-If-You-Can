@@ -72,7 +72,7 @@ func ReviewFacts(c domain.Case, r domain.Report) []FactRow {
 	for _, e := range c.Evidence {
 		byID[e.ID] = e
 	}
-	for _, id := range r.Dimensions["discoverability"].EvidenceIDs {
+	for _, id := range scoredIDs(r) {
 		if e, ok := byID[id]; ok {
 			add(e.Type, e.Value, "counted", "", e.CandidateID, nil)
 		}

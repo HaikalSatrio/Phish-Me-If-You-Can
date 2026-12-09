@@ -11,10 +11,12 @@ import (
 )
 
 // Shapley attribution of PES (RQ1). The players are the scored facts: every
-// eligible observed fact and every counted derived clue. The value of a set
-// of facts is the PES that set alone would receive under the same policy,
-// with the empty set worth zero, so the attributions sum to the PES.
-// Discoverability and linkability are means, so a weak fact can lower the
+// eligible observed fact and every counted derived clue, plus, under PES 1.0,
+// every confirmed own account. The value of a set of players is the PES that
+// set alone would receive under the same policy, with the empty set worth
+// zero, so the attributions sum to the PES. PES 1.0 never falls when a player
+// joins, so no value is negative; under the experimental formula
+// discoverability and linkability are means, so a weak fact can lower the
 // score and receive a negative value.
 
 // exactLimit bounds exact computation (2^n coalitions); larger games use
@@ -29,13 +31,22 @@ const (
 // category instead of one.
 const channelIndex = -1
 
-// player is one scored fact.
+// player is one scored fact or, under PES 1.0, one confirmed own account.
 type player struct {
 	id, candidate, category, value, source string
 	evidence                               []string
 	observed                               bool
 	disc, link                             float64
+	// generic marks an organization mailbox: a contact channel for
+	// scenarios, but not a direct personal route for PES 1.0 CC.
+	generic bool
+	// account, messaging and domain describe an account player.
+	account, messaging bool
+	domain             string
 }
+
+// direct reports whether the fact is a personal email or phone number.
+func (pl player) direct() bool { return directCategories[pl.category] && !pl.generic }
 
 // game evaluates PES for sets of players.
 type game struct {
@@ -47,10 +58,11 @@ type game struct {
 	scenarioID []string
 	weights    [5]float64
 	weightSum  float64
+	pes10      bool
 }
 
 func newGame(players []player, p domain.Policy) *game {
-	g := &game{players: players, categories: map[string]int{}}
+	g := &game{players: players, categories: map[string]int{}, pes10: p.Formula == domain.FormulaPES10Draft}
 	index := func(t string) int {
 		if i, ok := g.categories[t]; ok {
 			return i
@@ -94,10 +106,14 @@ type coalition struct {
 	members, observed int
 	disc, link        float64
 	count             []int
+	// PES 1.0: personal contacts, messaging accounts and the sites of the
+	// own accounts in the coalition.
+	direct, messaging int
+	domains           map[string]bool
 }
 
 func (g *game) empty() *coalition {
-	return &coalition{g: g, count: make([]int, len(g.categories))}
+	return &coalition{g: g, count: make([]int, len(g.categories)), domains: map[string]bool{}}
 }
 
 func (c *coalition) add(i int) {
@@ -111,12 +127,25 @@ func (c *coalition) add(i int) {
 	if k, ok := c.g.categories[pl.category]; ok {
 		c.count[k]++
 	}
+	if pl.direct() {
+		c.direct++
+	}
+	if pl.account {
+		c.domains[pl.domain] = true
+		if pl.messaging {
+			c.messaging++
+		}
+	}
 }
 
-// value mirrors Calculate's dimensions on 0..100.
+// value mirrors Calculate: the PES 1.0 score on 0..10, or the experimental
+// dimensions on 0..100.
 func (c *coalition) value() float64 {
 	if c.members == 0 {
 		return 0
+	}
+	if c.g.pes10 {
+		return c.vector().score()
 	}
 	var dims [5]float64
 	if c.observed > 0 {

@@ -526,9 +526,12 @@ body.has-case .workspace {
   background: #ffffff05;
 }
 .brief-verdict.level-low,
+.brief-verdict.level-none,
 .brief-verdict.level-moderate,
+.brief-verdict.level-medium,
 .brief-verdict.level-high,
 .brief-verdict.level-very-high,
+.brief-verdict.level-critical,
 .brief-messages > li.possible,
 .brief-outcome,
 .remediation-list > li.best,
@@ -538,17 +541,23 @@ body.has-case .workspace {
 }
 .badge,
 .badge.level-low,
+.badge.level-none,
 .badge.level-moderate,
+.badge.level-medium,
 .badge.level-high,
 .badge.level-very-high,
+.badge.level-critical,
 .badge.impact-minor,
 .badge.impact-moderate,
 .badge.impact-major,
 #pesValue,
 #pesValue.level-low,
+#pesValue.level-none,
 #pesValue.level-moderate,
+#pesValue.level-medium,
 #pesValue.level-high,
-#pesValue.level-very-high {
+#pesValue.level-very-high,
+#pesValue.level-critical {
   color: #d0d0d0;
   background: transparent;
   border-color: #ffffff25;

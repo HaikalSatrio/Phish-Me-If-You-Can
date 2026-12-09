@@ -1,6 +1,13 @@
 # PES 1.0 (draft): a CVSS-style Personal Exposure Score
 
-Status: **draft, not implemented, constants not calibrated.** This document is a scoring guide. The currently running `experimental_v2` score (0–100) is unchanged and stays in use until PES 1.0 is implemented.
+Status: **draft, implemented in the engine, constants not calibrated.** The UI and CLI score with it by default (`configs/pes-1.0-draft.json`, `internal/scoring/pes10.go`); reports write the vector as `PES:1.0-draft/...`. The legacy `experimental_v2` score (0–100) stays available with `-policy configs/experimental-v2.json`.
+
+Implementation notes (December 2026):
+
+- **Implemented:** the Base metrics, formula, Roundup, severity categories and vector string (§3, §5–§7), automatic filling (§9), Shapley per player and remediation as counterfactual scores with the vector after each cut.
+- **Not implemented yet:** Freshness and Target Value (§4; the vector omits them, so they count as X), reviewer corrections of metric values (§9), and calibration (§10).
+- **Answers to §11:** (1) an email or phone without story material scores 0.0; (2) IL counts only the subject's own accounts, not third-party pages; (3) every platform with direct messages counts as CC:P; (4) Partial starts at 50%; (5) only the 0.0–10.0 score is shown; (6) the scenario catalog is the policy's ten scenarios.
+- **Departures from this draft:** AL is R for a named *personal* relationship too (a friend, a sibling), not only a professional one, because the `personal_trust_request` scenario rests on it. Generic organization mailboxes (`info@`, `humas@`) still satisfy a scenario's channel prerequisite but never set CC:D. Each confirmed own account is a Shapley player of its own, so the reach and linkage it adds is attributed to it.
 
 ## 1. Purpose
 

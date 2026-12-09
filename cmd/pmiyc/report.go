@@ -23,7 +23,7 @@ import (
 func runReport(args []string) error {
 	fs := flag.NewFlagSet("report", flag.ContinueOnError)
 	input := fs.String("input", "", "reviewed case JSON")
-	policyPath := fs.String("policy", "configs/experimental-v2.json", "scoring policy")
+	policyPath := fs.String("policy", "configs/pes-1.0-draft.json", "scoring policy")
 	out := fs.String("out", "", "new HTML file (never overwrites)")
 	demo := fs.Bool("demo", false, "mark the report as a synthetic demo")
 	model := fs.String("model", "", "installed local Ollama model for scenario narratives; omit to skip")
