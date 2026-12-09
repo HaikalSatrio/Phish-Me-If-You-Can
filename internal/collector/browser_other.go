@@ -17,7 +17,7 @@ func configureBrowser(cmd *exec.Cmd) {
 func hideWindow(cmd *exec.Cmd) {}
 
 // killBrowserTree terminates the browser process group.
-func killBrowserTreePosix(cmd *exec.Cmd) {
+func killBrowserTree(cmd *exec.Cmd) {
 	if cmd == nil || cmd.Process == nil {
 		return
 	}
