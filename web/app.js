@@ -173,6 +173,8 @@ function renderPES() {
     : 0;
   if (b.scored && unread)
     note = `Score ${scoreText} · ${unread} of ${r.excluded_coverage.total} pages couldn't be read, so it may be low`;
+  if (b.scored && r.coverage < r.minimum_coverage)
+    note = `Score ${scoreText} · only ${percent(r.coverage)} of searches finished, so it may be low`;
   if (changed()) note = "Save your review to update this";
   else if (r.pes == null && !accepted) note = "Confirm your pages first";
   else if (r.pes == null && r.coverage < r.minimum_coverage)
@@ -1565,6 +1567,7 @@ const GRAPH_TYPES = {
   workplace: "Workplace",
   professional_relationship: "Professional relationship",
   messaging_account: "Messaging account",
+  direct_message: "Direct messages",
   community: "Online community",
   identifier: "ID number",
   birth_info: "Birth details",

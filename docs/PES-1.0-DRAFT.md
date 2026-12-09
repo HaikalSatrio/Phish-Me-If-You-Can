@@ -7,7 +7,7 @@ Implementation notes (December 2026):
 - **Implemented:** the Base metrics, formula, Roundup, severity categories and vector string (§3, §5–§7), automatic filling (§9), Shapley per player and remediation as counterfactual scores with the vector after each cut.
 - **Not implemented yet:** Freshness and Target Value (§4; the vector omits them, so they count as X), reviewer corrections of metric values (§9), and calibration (§10).
 - **Answers to §11:** (1) an email or phone without story material scores 0.0; (2) IL counts only the subject's own accounts, not third-party pages; (3) every platform with direct messages counts as CC:P; (4) Partial starts at 50%; (5) only the 0.0–10.0 score is shown; (6) the scenario catalog is the policy's ten scenarios.
-- **Departures from this draft:** AL is R for a named *personal* relationship too (a friend, a sibling), not only a professional one, because the `personal_trust_request` scenario rests on it. Generic organization mailboxes (`info@`, `humas@`) still satisfy a scenario's channel prerequisite but never set CC:D. Each confirmed own account is a Shapley player of its own, so the reach and linkage it adds is attributed to it.
+- **Departures from this draft:** AL is R for a named *personal* relationship too (a friend, a sibling), not only a professional one, because the `personal_trust_request` scenario rests on it. Generic organization mailboxes (`info@`, `humas@`) still satisfy a scenario's channel prerequisite but never set CC:D. Each confirmed own account is a Shapley player of its own, so the reach and linkage it adds is attributed to it. A confirmed own account on a platform with direct messages also meets a scenario's `channel` prerequisite (listed as `direct_message`), the same route that sets CC:P; otherwise a scenario would count as closed, and hiding an email would count as closing it, while a stranger can still send the message. A workplace or role field with two values on one account (a job history) counts toward PC and AL instead of being set aside for review, so an added fact never lowers the score. When fewer sources completed than the coverage gate expects, the score is still reported as a lower bound (see §9).
 
 ## 1. Purpose
 
@@ -147,15 +147,17 @@ Facts: one confirmed Instagram account; the bio mentions a campus (Binus), a hob
 | IL | S (0.77) | One site |
 | PC | H (0.56) | Affiliation, interest and activity: 3 categories |
 | AL | O (0.22) | Campus known, no named relationship |
-| SR | P (0.22) | Campus and event scenarios 67%, email missing |
+| SR | C (0.56) | Campus and event scenarios 100%: the Instagram DM is the channel |
 
 ```
-PSS     = 1 − (0.44 × 0.78 × 0.78) = 0.7323
-Pretext = 6.42 × 0.7323            = 4.701
+PSS     = 1 − (0.44 × 0.78 × 0.44) = 0.8490
+Pretext = 6.42 × 0.8490            = 5.451
 Reach   = 4.60 × 0.62 × 0.77       = 2.196
-Base    = Roundup(6.897)           = 6.9  → Medium
-Vector  = PES:1.0/CC:P/IL:S/PC:H/AL:O/SR:P
+Base    = Roundup(7.647)           = 7.7  → High
+Vector  = PES:1.0/CC:P/IL:S/PC:H/AL:O/SR:C
 ```
+
+An earlier version of this example read SR as P because no email was public, which gave 6.9 Medium; the scenario catalog's `channel` prerequisite is met by any route a message can take, a DM included.
 
 ### 8.2 A student with LinkedIn, a club page and competition posts
 
@@ -167,16 +169,16 @@ Facts: LinkedIn, a campus club profile page and competition posts naming a teamm
 | IL | M (1.00) | Several different sites |
 | PC | H (0.56) | Affiliation, role, interest, activity |
 | AL | R (0.56) | A teammate is named |
-| SR | P (0.22) | Campus and event scenarios 67% |
+| SR | C (0.56) | Campus and event scenarios 100%: LinkedIn messages are the channel |
 
 ```
-PSS     = 1 − (0.44 × 0.44 × 0.78) = 0.8490
-Pretext = 6.42 × 0.8490            = 5.451
+PSS     = 1 − (0.44 × 0.44 × 0.44) = 0.9148
+Pretext = 6.42 × 0.9148            = 5.873
 Reach   = 4.60 × 0.62 × 1.00       = 2.852
-Base    = Roundup(8.303)           = 8.4  → High
+Base    = Roundup(8.725)           = 8.8  → High
 ```
 
-If the organization rates this person as a high-value target (`TV:H`, `F:C`): `min(5.451 × 1.25 + 2.852, 10) × 1.00 = 9.666 → 9.7 Critical`.
+If the organization rates this person as a high-value target (`TV:H`, `F:C`): `min(5.873 × 1.25 + 2.852, 10) × 1.00 = 10.0 Critical`.
 
 ### 8.3 Quick reference table
 
@@ -208,8 +210,8 @@ The engine fills every metric from the evidence of ACCEPTED identities and store
 
 **Relation to other features:**
 - **Shapley** still explains each fact's contribution, plus which metric that fact determines.
-- **Remediation** is expressed as metric changes, for example "hide the event facts → PC stays H (affiliation and interest remain), SR drops from P to N → 6.9 Medium becomes 6.5 Medium" for example §8.1.
-- **The coverage gate** still applies. If coverage is below the minimum, no score is reported.
+- **Remediation** is expressed as metric changes, for example "hide the event facts → PC stays H (affiliation and interest remain), SR drops from C to P → 7.7 High becomes 6.9 Medium" for example §8.1. A DM channel cannot be hidden as a fact; only the account's message settings close it.
+- **The coverage gate** no longer withholds the score. Because the Base score never falls when a fact is added, a search where fewer sources completed than the policy expects reports its score as a lower bound, with the completed share in the report's limitations and notes.
 
 ## 10. Calibrating the constants
 
