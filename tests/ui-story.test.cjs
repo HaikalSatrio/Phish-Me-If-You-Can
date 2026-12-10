@@ -479,6 +479,24 @@ test("an Output snapshot keeps both scenario panels gated until explicit generat
   assert.deepEqual(ui.requests, ["/api/bootstrap", "/api/cases/"+id+"/output", "/api/cases/"+id+"/scenarios"]);
 });
 
+test("generated scenarios point the full report at the local model, and stale ones can be updated", async () => {
+  const ui = setup();
+  const payload = {output:{profiles:[],confidence:{level:"Low",score:0},observed:[],inferred:[],exposures:[]},scenarios:[{title:"Old"}]};
+  ui.responses.set("/api/cases/case-a/output", {...payload, scenarios_generated:true, scenarios_stale:true});
+  ui.responses.set("/api/cases/case-a/scenarios", {...payload, scenarios_generated:true, scenarios_stale:false});
+  ui.read(`state.view = {id:"case-a", cards:[], snapshot:{}, report:{identity_states:{}, scenarios:[]}, briefing:{}};`);
+  await ui.read("showInlineReport(true)");
+  assert.equal(ui.element("generateScenarios").hidden, false);
+  assert.equal(ui.element("generateScenarios").textContent, "Update scenarios");
+  assert.equal(ui.element("fullReportLink").href, "/api/cases/case-a/report?narrate=1");
+  const links = ui.element("generatedScenarios").children.flatMap((c) => c.children || []).filter((c) => c.href);
+  assert.deepEqual(links.map((l) => l.href), ["/api/cases/case-a/report?narrate=1"]);
+  await ui.element("generateScenarios").events.click[0]();
+  assert.equal(ui.element("generateScenarios").hidden, true);
+  ui.read("state.output = null");
+  assert.equal(ui.read("reportURL()"), "/api/cases/case-a/report");
+});
+
 test("failed case navigation keeps every review draft", async () => {
   const ui = setup();
   ui.read(`state.view = {id:"current"}; state.original.set("a","PENDING");
@@ -503,4 +521,41 @@ test("refreshing with a deleted case opens a blank workspace and forgets its dra
   assert.equal(saved.caseId,null);
   assert.deepEqual(saved.draft,[]);
   assert.deepEqual(saved.story,{step:0,values:["","",""]});
+});
+
+test("Output evidence groups every inferred detail and names search sources", () => {
+  const ui = setup();
+  const groups = ui.read(`groupInferred([
+    {category:"routine", type:"hashtag", label:"a"}, {category:"social", type:"post", label:"b"},
+    {category:"routine", type:"hashtag", label:"c"}, {category:"affiliation", type:"education", label:"d"},
+    {type:"other", label:"e"}
+  ]).map(g => [g.type, g.items.length])`);
+  assert.deepEqual(JSON.parse(JSON.stringify(groups)), [["education",1],["other",1],["hashtag",2],["post",1]]);
+  assert.equal(ui.read('sourceLabel("http://127.0.0.1:8888/search?q=x")'), "Local search (SearXNG)");
+  assert.equal(ui.read('sourceLabel("https://html.duckduckgo.com/html/?q=x")'), "DuckDuckGo search");
+  assert.equal(ui.read('sourceLabel("https://www.instagram.com/p/abc/")'), "Instagram post");
+  assert.equal(ui.read('sourceLabel("https://www.example.org/team")'), "example.org");
+  const links = ui.read('sourceLinks(["https://www.instagram.com/p/a/","https://www.instagram.com/p/b/","https://example.org/"]).children.map(a => a.textContent)');
+  assert.deepEqual(JSON.parse(JSON.stringify(links)), ["Instagram post 1","Instagram post 2","example.org"]);
+});
+
+test("Output detail filters keep every detail reachable", () => {
+  const ui = setup();
+  ui.read(`state.view = {facts: [
+    {category:"email", value:"a@example.org", label:"Email", status:"needs_confirmation"},
+    {category:"name", value:"Mira", label:"Name", status:"counted"},
+    {category:"event", value:"Old trip", label:"Event", status:"stale"}
+  ]}; renderFacts();`);
+  assert.equal(ui.element("factAsk").children.length, 1);
+  assert.equal(ui.element("factRest").children.length, 2);
+  ui.read('state.factFilter = "held"; renderFacts();');
+  assert.equal(ui.element("factAsk").children.length, 0);
+  assert.equal(ui.element("factRest").children.length, 1);
+  ui.read('state.factFilter = "all";');
+  ui.element("factQuery").value = "mira";
+  ui.read("renderFacts()");
+  assert.equal(ui.element("factRest").children.length, 1);
+  ui.element("factQuery").value = "nothing";
+  ui.read("renderFacts()");
+  assert.equal(ui.element("factEmpty").hidden, false);
 });

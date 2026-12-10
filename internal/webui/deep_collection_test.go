@@ -3,10 +3,13 @@ package webui
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/assessment"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/storage"
 )
 
 func TestCollectionInputCombinesAllSavedCandidates(t *testing.T) {
@@ -71,6 +74,62 @@ func TestScenariosRequireExplicitPostAndPersist(t *testing.T) {
 	}
 	if read()["scenarios_generated"] != true {
 		t.Fatal("explicit scenarios did not persist")
+	}
+}
+
+// Saved scenarios that an app update made stale are flagged on GET, left
+// alone until asked, and written again by the next explicit request.
+func TestStaleScenariosAreRewrittenOnRequest(t *testing.T) {
+	s := newTestServer(t)
+	c, err := s.read("demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Candidates[0].Decision = "CONFIRM"
+	id := "223456789abcdef012345678"
+	if err := s.save(id, c, Audit{Action: "import"}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(s.options.DataDir, id+".scenarios.json")
+	old := []assessment.Scenario{{Title: "Written by an older version"}}
+	if err := storage.WriteNew(path, old); err != nil {
+		t.Fatal(err)
+	}
+	call := func(method string) map[string]any {
+		url, token := "/api/cases/"+id+"/output", false
+		var body any
+		if method == "POST" {
+			url, token, body = "/api/cases/"+id+"/scenarios", true, struct{}{}
+		}
+		w := request(s, method, url, body, token)
+		if w.Code != 200 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		var result map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	if r := call("GET"); r["scenarios_stale"] != true || r["scenarios_generated"] != true {
+		t.Fatalf("stale scenarios not flagged: %v %v", r["scenarios_stale"], r["scenarios_generated"])
+	}
+	var kept []assessment.Scenario
+	if err := storage.Read(path, &kept); err != nil || len(kept) != 1 || kept[0].Title != old[0].Title {
+		t.Fatalf("GET rewrote scenarios: %+v %v", kept, err)
+	}
+	if r := call("POST"); r["scenarios_stale"] != false {
+		t.Fatal("POST left scenarios stale")
+	}
+	var rewritten []assessment.Scenario
+	if err := storage.Read(path, &rewritten); err != nil {
+		t.Fatal(err)
+	}
+	if sameScenarios(rewritten, old) {
+		t.Fatal("stale scenarios were not rewritten")
+	}
+	if r := call("GET"); r["scenarios_stale"] != false {
+		t.Fatal("rewritten scenarios still stale")
 	}
 }
 

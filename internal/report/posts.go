@@ -167,32 +167,49 @@ func readingStatus(c domain.Case, confirmed map[string]bool) string {
 			pagesRead[id] = true
 		}
 	}
-	var parts []string
+	// The read counts are kept across all profiles, so each kind of reading is
+	// summed into one sentence instead of one sentence per profile.
+	type tally struct{ collected, profiles int }
+	var posts, pages, skippedPosts, skippedPages tally
+	unfinished := false
 	for _, k := range order {
 		r := latest[k]
-		if k.source == "pages" {
-			switch r.Status {
-			case "SKIPPED":
-				parts = append(parts, fmt.Sprintf("%s collected about this person; the pages were not read, because no local model is set up.", plural(r.Posts, "page")))
-			default:
-				s := fmt.Sprintf("%s collected about this person; the local model has read %s.", plural(r.Posts, "page"), plural(len(pagesRead), "page"))
-				if r.Status == "PARTIAL" || r.Status == "FAILED" {
-					s += " Run Deep Search again to read the rest."
-				}
-				parts = append(parts, s)
-			}
-			continue
+		t := &posts
+		switch {
+		case k.source == "pages" && r.Status == "SKIPPED":
+			t = &skippedPages
+		case k.source == "pages":
+			t = &pages
+		case r.Status == "SKIPPED":
+			t = &skippedPosts
 		}
-		switch r.Status {
-		case "SKIPPED":
-			parts = append(parts, fmt.Sprintf("%s collected; only their places and tagged accounts were read, because no local model is set up.", plural(r.Posts, "post")))
-		default:
-			s := fmt.Sprintf("%s collected; the local model has read %s in total.", plural(r.Posts, "post"), plural(len(read), "caption"))
-			if r.Status == "PARTIAL" || r.Status == "FAILED" {
-				s += " Run Deep Search again to read the rest."
-			}
-			parts = append(parts, s)
+		t.collected += r.Posts
+		t.profiles++
+		if r.Status == "PARTIAL" || r.Status == "FAILED" {
+			unfinished = true
 		}
+	}
+	from := func(t tally) string {
+		if t.profiles > 1 {
+			return fmt.Sprintf(" from %d profiles", t.profiles)
+		}
+		return ""
+	}
+	var parts []string
+	if posts.profiles > 0 {
+		parts = append(parts, fmt.Sprintf("%s collected%s; the local model has read %s in total.", plural(posts.collected, "post"), from(posts), plural(len(read), "caption")))
+	}
+	if skippedPosts.profiles > 0 {
+		parts = append(parts, fmt.Sprintf("%s collected%s; only their places and tagged accounts were read, because no local model is set up.", plural(skippedPosts.collected, "post"), from(skippedPosts)))
+	}
+	if pages.profiles > 0 {
+		parts = append(parts, fmt.Sprintf("%s collected about this person%s; the local model has read %s.", plural(pages.collected, "page"), from(pages), plural(len(pagesRead), "page")))
+	}
+	if skippedPages.profiles > 0 {
+		parts = append(parts, fmt.Sprintf("%s collected about this person%s; the pages were not read, because no local model is set up.", plural(skippedPages.collected, "page"), from(skippedPages)))
+	}
+	if unfinished {
+		parts = append(parts, "Run Deep Search again to read the rest.")
 	}
 	return strings.Join(parts, " ")
 }

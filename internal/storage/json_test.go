@@ -58,3 +58,21 @@ func TestWriteNewPreservesExistingFile(t *testing.T) {
 		t.Fatal("original changed")
 	}
 }
+
+func TestReplaceSwapsWholeFile(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "case.scenarios.json")
+	if err := WriteNew(p, map[string]int{"value": 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Replace(p, map[string]int{"value": 2}); err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]int
+	if err := Read(p, &got); err != nil || got["value"] != 2 {
+		t.Fatalf("not replaced: %v %v", got, err)
+	}
+	leftovers, err := filepath.Glob(filepath.Join(filepath.Dir(p), ".pmiyc-*"))
+	if err != nil || len(leftovers) != 0 {
+		t.Fatalf("temporary files left behind: %v %v", leftovers, err)
+	}
+}

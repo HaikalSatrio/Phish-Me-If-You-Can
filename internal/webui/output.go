@@ -1,6 +1,8 @@
 package webui
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,14 +40,20 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 		problem(w, 500, "Could not read saved scenarios.")
 		return
 	}
+	// A case's snapshot never changes, but the assessment built from it can
+	// after an update to the app or its policy. Saved scenarios that no longer
+	// match it are stale, and the next explicit request writes them again.
+	fresh := (assessment.DefensiveScenarios{}).Generate(out)
+	stale := scenarios != nil && !sameScenarios(scenarios, fresh)
 	if r.Method == "POST" {
 		var input struct{}
 		if err := decode(w, r, &input, 1024); err != nil {
 			problem(w, 400, err.Error())
 			return
 		}
-		if scenarios == nil {
-			scenarios = (assessment.DefensiveScenarios{}).Generate(out)
+		switch {
+		case scenarios == nil:
+			scenarios = fresh
 			if err := storage.WriteNew(path, scenarios); err != nil {
 				if !os.IsExist(err) {
 					problem(w, 500, "Could not save scenarios.")
@@ -57,7 +65,22 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 			}
+		case stale:
+			if err := storage.Replace(path, fresh); err != nil {
+				problem(w, 500, "Could not save scenarios.")
+				return
+			}
+			scenarios = fresh
 		}
+		stale = false
 	}
-	reply(w, 200, map[string]any{"output": out, "scenarios": scenarios, "scenarios_generated": scenarios != nil})
+	reply(w, 200, map[string]any{"output": out, "scenarios": scenarios, "scenarios_generated": scenarios != nil, "scenarios_stale": stale})
+}
+
+// sameScenarios compares scenarios as they are stored, so an empty list and
+// a missing one read from disk are not mistaken for a change.
+func sameScenarios(a, b []assessment.Scenario) bool {
+	x, errA := json.Marshal(a)
+	y, errB := json.Marshal(b)
+	return errA == nil && errB == nil && bytes.Equal(x, y)
 }

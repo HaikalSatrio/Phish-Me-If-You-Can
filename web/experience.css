@@ -743,22 +743,4 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 .graph-canvas svg { min-width: 1120px; }
 .graph-edge { opacity: 0.42; }
 .graph-node.dim { opacity: 0.45; }
-.output-heading { margin: 12px 0 28px; }
-.output-heading h2 { font: 400 clamp(1.8rem, 4vw, 2.6rem) Georgia, serif; margin: 8px 0; }
-.output-section { border-top: 1px solid #ffffff15; padding: 24px 0; }
-.output-section h3, .output-scenarios h3 { font-size: 0.85rem; font-weight: 500; color: #c8cfdb; margin: 0 0 14px; }
-.output-section > a { display: block; margin: 10px 0; overflow-wrap: anywhere; }
-.confidence-card { padding: 24px; background: #ffffff05; border: 1px solid #ffffff18; border-radius: 18px; margin-bottom: 26px; }
-.confidence-value { display: block; font-size: 1.4rem; font-weight: 400; margin-bottom: 12px; color: #c2d4f1; }
-.confidence-signal { font-size: 0.83rem; color: #b2b9c5; }
-.output-fact { padding: 16px 0; border-bottom: 1px solid #ffffff0c; overflow-wrap: anywhere; }
-.output-fact > strong { display: block; font-weight: 500; }
-.output-fact h4 { font-size: 0.92rem; margin: 0 0 8px; }
-.output-fact p, .output-section > p { font-size: 0.86rem; }
-.output-category, .output-status { font-size: 0.72rem; color: #97accb; display: block; margin-bottom: 6px; text-transform: capitalize; }
-.output-references { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 10px; font-size: 0.76rem; }
-.output-fact blockquote { margin: 12px 0; padding-left: 14px; border-left: 2px solid #768fac; color: #aeb7c6; font-size: 0.85rem; }
-.output-scenarios { padding: 22px 0; }
-#generatedScenarios { margin-top: 16px; }
-.inline-report { max-width: 960px; margin: auto; }
 #nextQuestion { display: none !important; }

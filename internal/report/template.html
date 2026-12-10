@@ -10,46 +10,120 @@
   --ink: #e7e7e5; --muted: #a0a0a3; --green: #d5d5d5; --green-soft: #ffffff08;
   --line: #ffffff14; --bg: #050505; --white: #141415; --amber: #c5c5c5;
   --amber-soft: #ffffff06; --red: #c4c4c6;
+  --surface: #ffffff05; --surface-line: #ffffff12; --bar-bg: #050505d9;
+  --content: 860px; --toc: 200px;
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 900px; margin: 0 auto; padding: 32px 20px 56px; background: transparent; }
-h1 { font-size: 1.6rem; margin: 4px 0 2px; }
-h2 { font-size: 1.05rem; margin: 0 0 4px; }
-h3 { font-size: 0.9rem; margin: 14px 0 6px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.page { max-width: calc(var(--content) + 40px); margin: 0 auto; }
+main { max-width: var(--content); margin: 0 auto; padding: 28px 20px 56px; background: transparent; min-width: 0; }
+h1 { font-size: 1.6rem; margin: 4px 0 2px; overflow-wrap: anywhere; }
+h2 { font-size: 1.1rem; margin: 0 0 4px; }
+h3 { font-size: 0.8rem; margin: 14px 0 6px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
 p { margin: 0 0 8px; }
-a { color: var(--green); }
-section { padding: 22px 0; border-top: 1px solid var(--line); break-inside: avoid-page; }
+a { color: var(--green); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+section { padding: 26px 0; border-top: 1px solid var(--line); }
+section[id], details[id] { scroll-margin-top: 64px; }
 .eyebrow { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0; }
 .brand-mark { width: 1.7em; height: 1.7em; vertical-align: -.5em; margin-right: .6em; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
 .muted { color: var(--muted); }
 small, .small { font-size: .8rem; }
 .lead { color: var(--muted); margin-bottom: 0; }
+.section-lead { font-size: .85rem; color: var(--muted); margin-bottom: 14px; max-width: 68ch; }
 .demo { background: var(--amber-soft); border: 1px solid var(--amber); color: var(--amber); padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; font-size: .85rem; }
-.meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: .78rem; color: var(--muted); }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
+.count { font-variant-numeric: tabular-nums; }
+
+/* Table of contents: a sticky pill bar on narrow screens, a sticky column on wide ones. */
+.toc { position: sticky; top: 0; z-index: 10; background: var(--bar-bg); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+.toc-title { display: none; }
+.toc ol { list-style: none; margin: 0; padding: 8px 16px; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; white-space: nowrap; }
+.toc a { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; font-size: .8rem; color: var(--ink); text-decoration: none; }
+.toc a:hover { border-color: var(--muted); }
+.toc .count { font-size: .72rem; color: var(--muted); }
+/* The section last jumped to stays marked in the contents (no script needed). */
+body:has(#summary:target) .toc a[href="#summary"], body:has(#findings:target) .toc a[href="#findings"],
+body:has(#posts:target) .toc a[href="#posts"], body:has(#messages:target) .toc a[href="#messages"],
+body:has(#steps:target) .toc a[href="#steps"], body:has(#pages:target) .toc a[href="#pages"],
+body:has(#held:target) .toc a[href="#held"], body:has(#about:target) .toc a[href="#about"],
+body:has(#technical:target) .toc a[href="#technical"] { color: var(--ink); border-color: var(--ink); }
+@media (min-width: 1100px) {
+  .page { max-width: none; display: grid; grid-template-columns: var(--toc) minmax(0, var(--content)); justify-content: center; column-gap: 40px; padding: 0 20px; }
+  main { margin: 0; padding-left: 0; padding-right: 0; }
+  .toc { top: 28px; align-self: start; margin-top: 28px; max-height: calc(100vh - 56px); overflow-y: auto; background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; border-bottom: 0; }
+  .toc-title { display: block; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 6px 0 8px; }
+  .toc ol { flex-direction: column; gap: 2px; padding: 0; white-space: normal; overflow: visible; border-left: 1px solid var(--line); }
+  .toc a { display: flex; justify-content: space-between; gap: 10px; border: 0; border-left: 2px solid transparent; margin-left: -1px; border-radius: 0; padding: 5px 0 5px 12px; color: var(--muted); line-height: 1.35; }
+  .toc a:hover { color: var(--ink); border-left-color: var(--muted); }
+  section[id], details[id] { scroll-margin-top: 24px; }
+}
+
+/* Header summary and shared pieces */
 .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 14px; }
 .tile { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .tile span { display: block; font-size: .75rem; color: var(--muted); }
 .tile strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .tile.score { border-color: var(--green); background: var(--green-soft); }
-.callout { margin-top: 12px; padding: 10px 12px; border-left: 3px solid var(--green); background: var(--green-soft); font-size: .9rem; }
-.callout.warn { border-left-color: #b7791f; background: #fdf6e7; }
-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
-th, td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-size: .72rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 0; }
-td.neg { color: var(--red); }
-.url { word-break: break-all; }
-.bar { height: 6px; background: var(--green-soft); border-radius: 3px; overflow: hidden; min-width: 80px; }
-.bar i { display: block; height: 100%; background: var(--green); }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-.card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; break-inside: avoid; }
+.callout { margin-top: 12px; padding: 10px 14px; border-left: 3px solid var(--green); background: var(--green-soft); border-radius: 0 8px 8px 0; font-size: .9rem; }
+.callout.warn { border-left-color: var(--amber); background: var(--amber-soft); }
+.status-note { margin: 0 0 16px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: .8rem; color: var(--muted); background: var(--surface); overflow-wrap: anywhere; }
+.badge { display: inline-block; font-size: .72rem; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); white-space: nowrap; }
+.badge.level-high, .badge.level-very-high, .badge.level-critical, .badge.impact-major { color: var(--red); border-color: var(--red); }
+.badge.level-moderate, .badge.level-medium, .badge.impact-moderate { color: var(--amber); border-color: var(--amber); }
+.badge.level-low, .badge.level-none, .badge.impact-minor { color: var(--green); border-color: var(--green); }
+.chip { display: inline-block; font-size: .72rem; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+
+/* Verdict */
+.verdict { border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; margin-top: 18px; }
+.verdict.level-high, .verdict.level-very-high, .verdict.level-critical { border-color: var(--red); background: #ffffff06; }
+.verdict.level-moderate, .verdict.level-medium { border-color: var(--amber); background: var(--amber-soft); }
+.verdict.level-low, .verdict.level-none { border-color: var(--green); background: var(--green-soft); }
+.verdict-level { margin-bottom: 6px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.verdict-level .muted { font-variant-numeric: tabular-nums; }
+.verdict-headline { font-size: 1.15rem; font-weight: 600; line-height: 1.4; margin-bottom: 8px; }
+section.plain { background: var(--green-soft); border: 1px solid var(--green); border-radius: 8px; padding: 16px 18px; margin: 16px 0 0; }
+section.plain h2 { color: var(--green); }
+
+/* Two-column card grids */
+.grid-2 { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.finding { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; break-inside: avoid; }
+.finding p:last-child { margin-bottom: 0; }
+.finding-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.finding-values { font-weight: 500; margin: 6px 0; overflow-wrap: anywhere; }
+.finding-why { font-size: .9rem; }
+.finding-where { font-size: .78rem; color: var(--muted); overflow-wrap: anywhere; }
+
+/* Posts */
+.post-groups { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; }
+.post-group { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px 6px; break-inside: avoid; }
+.post-group h3 { margin: 0 0 4px; display: flex; justify-content: space-between; gap: 8px; }
+.post-group h3 .count { font-weight: 400; }
+.post-items { list-style: none; margin: 0; padding: 0; }
+.post-items > li { padding: 9px 0; border-top: 1px solid var(--line); }
+.post-items > li:first-child { border-top: 0; }
+.post-line { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.post-main { min-width: 0; display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: baseline; }
+.post-value { overflow-wrap: anywhere; }
+.post-count { flex: none; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.post-use { font-size: .85rem; margin: 3px 0 0; }
+.post-quote { font-size: .78rem; color: var(--muted); margin: 3px 0 0; overflow-wrap: anywhere; }
+
+/* Scam message and scenario cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; break-inside: avoid; min-width: 0; }
 .card.open { border-color: var(--amber); background: var(--amber-soft); }
 .card.best { border-color: var(--green); }
-.card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.card-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .card-head strong { font-size: .92rem; }
+.card-stack { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 8px; }
+.card-title { font-size: .98rem; line-height: 1.35; overflow-wrap: break-word; hyphens: manual; }
+.card-desc { font-size: .8rem; color: var(--muted); }
 .state { font-size: .75rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.card-stack .state { display: inline-block; padding: 1px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
 .card.open .state { color: var(--amber); font-weight: 600; }
+.card.open .card-stack .state { border-color: var(--amber); }
 .chips { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .chips li { font-size: .72rem; padding: 2px 7px; border-radius: 999px; border: 1px dashed var(--line); color: var(--muted); }
 .chips li.met { border: 1px solid var(--green); background: var(--green-soft); color: var(--ink); }
@@ -58,61 +132,94 @@ ol.steps, ul.plain { margin: 6px 0; padding-left: 18px; font-size: .85rem; }
 .narrative { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: .82rem; }
 .narrative p { margin: 0 0 4px; }
 .narrative ul.plain { margin: 2px 0 8px; }
-.narrative-label { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 6px; }
+.narrative-label { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 8px; }
 .narrative-facts { font-size: .72rem; color: var(--muted); }
-.ai-note { margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--amber); background: var(--amber-soft); }
-section.plain { background: var(--green-soft); border: 1px solid var(--green); border-radius: 8px; padding: 16px 18px; margin: 16px 0 0; }
-section.plain h2 { color: var(--green); }
+.ai-note { margin-top: 14px; padding: 8px 12px; border-left: 3px solid var(--amber); background: var(--amber-soft); border-radius: 0 8px 8px 0; }
+.scenario-facts { display: flex; flex-wrap: wrap; gap: 5px 8px; align-items: baseline; margin: 6px 0 0; }
+.fact-chip { display: inline-block; font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); overflow-wrap: anywhere; }
 .plain-lead { font-size: 1rem; margin: 4px 0 8px; }
 .plain-points { margin: 0 0 10px; padding-left: 18px; font-size: .9rem; }
 .plain-points li { margin-bottom: 4px; }
-.scenario-facts { display: flex; flex-wrap: wrap; gap: 5px 8px; align-items: baseline; margin: 6px 0 0; }
-.fact-chip { display: inline-block; font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); }
-.verdict { border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin-top: 16px; }
-.verdict.level-high, .verdict.level-very-high, .verdict.level-critical { border-color: var(--red); background: #ffffff06; }
-.verdict.level-moderate, .verdict.level-medium { border-color: var(--amber); background: var(--amber-soft); }
-.verdict.level-low, .verdict.level-none { border-color: var(--green); background: var(--green-soft); }
-.verdict-level { margin-bottom: 6px; }
-.verdict-headline { font-size: 1.15rem; font-weight: 600; line-height: 1.4; margin-bottom: 8px; }
-.badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--white); border: 1px solid var(--line); white-space: nowrap; }
-.badge.level-high, .badge.level-very-high, .badge.level-critical, .badge.impact-major { color: var(--red); border-color: var(--red); }
-.badge.level-moderate, .badge.level-medium, .badge.impact-moderate { color: var(--amber); border-color: var(--amber); }
-.badge.level-low, .badge.level-none, .badge.impact-minor { color: var(--green); border-color: var(--green); }
-ul.findings { list-style: none; margin: 8px 0 0; padding: 0; }
-ul.findings > li { padding: 12px 0; border-bottom: 1px solid var(--line); }
-.finding-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
-.finding-values { font-weight: 500; margin: 2px 0 4px; word-break: break-word; }
-ol.todo { padding-left: 20px; margin: 8px 0; }
-ol.todo > li { margin-bottom: 12px; }
-ul.places { margin: 4px 0 0; padding-left: 16px; font-size: .85rem; }
-details.technical { border-top: 1px solid var(--line); padding: 18px 0 0; margin-top: 8px; }
+
+/* Steps */
+ol.todo { list-style: none; counter-reset: step; padding: 0; margin: 4px 0 0; }
+ol.todo > li { counter-increment: step; display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); break-inside: avoid; }
+ol.todo > li:first-child { border-top: 0; padding-top: 4px; }
+ol.todo > li::before { content: counter(step); font: 400 2rem/1 Georgia, "Times New Roman", serif; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; padding-top: 2px; }
+.todo-body p { margin: 0; }
+.todo-body strong { font-weight: 600; }
+ul.places { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+ul.places li { font-size: .78rem; padding: 2px 10px; border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+ul.places .kind { color: var(--muted); }
+.outcome { margin-top: 16px; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th:last-child, td:last-child { padding-right: 0; }
+th { font-size: .7rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; padding-top: 0; }
+td { overflow-wrap: anywhere; }
+td small { display: inline-block; margin-top: 1px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 0; overflow-wrap: normal; }
+td.neg { color: var(--red); }
+.url { overflow-wrap: anywhere; word-break: break-word; font-size: .8rem; }
+table.kv th { width: 9.5rem; padding-top: 8px; text-transform: none; letter-spacing: 0; font-size: .8rem; }
+table.list td:first-child { min-width: 9rem; }
+.bar { height: 6px; background: var(--green-soft); border-radius: 3px; overflow: hidden; min-width: 80px; }
+.bar i { display: block; height: 100%; background: var(--green); }
+
+details.technical { border-top: 1px solid var(--line); padding: 20px 0 0; margin-top: 8px; }
 details.technical > summary { cursor: pointer; font-weight: 600; font-size: 1rem; }
-details.technical h3 { margin-top: 22px; }
+details.technical h3 { margin-top: 24px; }
 h4 { font-size: .85rem; margin: 12px 0 4px; }
-footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
+footer { margin-top: 28px; font-size: .75rem; color: var(--muted); }
 @media print {
   body { background: #fff; font-size: 11pt; }
+  .page { display: block; max-width: none; padding: 0; }
+  .toc { display: none; }
   main { padding: 0; max-width: none; }
   a { color: inherit; text-decoration: none; }
   section { padding: 14px 0; }
+  .post-groups, .grid-2 { grid-template-columns: 1fr 1fr; }
+  .table-wrap { overflow: visible; }
 }
 @media (max-width: 560px) {
   main { padding: 20px 16px 40px; }
   .hide-narrow { display: none; }
+  .verdict { padding: 16px; }
+  ol.todo > li { grid-template-columns: 1.8rem minmax(0, 1fr); gap: 10px; }
+  ol.todo > li::before { font-size: 1.6rem; }
 }
 @media screen {
   .embedded-report { background: transparent; }
+  .embedded-report .toc { --bar-bg: transparent; }
   h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 2rem; letter-spacing: -.035em; }
-  .verdict, section.plain, .card, .tile { background: #ffffff05; border-color: #ffffff12; border-radius: 16px; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+  .verdict, section.plain, .card, .tile, .finding, .post-group { background: var(--surface); border-color: var(--surface-line); border-radius: 16px; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
   .verdict.level-low, .verdict.level-moderate, .verdict.level-high, .verdict.level-very-high, .verdict.level-none, .verdict.level-medium, .verdict.level-critical, .card.open, .card.best, section.plain, .tile.score { background: #ffffff06; border-color: #ffffff20; }
 }
 @media print {
-  :root { --ink: #222; --muted: #555; --green: #333; --green-soft: #eee; --line: #ddd; --bg: #fff; --white: #fff; --amber: #555; --amber-soft: #f5f5f5; --red: #555; }
+  :root { --ink: #222; --muted: #555; --green: #333; --green-soft: #eee; --line: #ddd; --bg: #fff; --white: #fff; --amber: #555; --amber-soft: #f5f5f5; --red: #555; --surface: #fff; --surface-line: #ddd; }
   body { color: #222; background: #fff; }
 }
 </style>
 </head>
 <body class="{{if .Embedded}}embedded-report{{end}}">
+<div class="page">
+<nav class="toc" aria-label="Report sections">
+  <p class="toc-title">On this page</p>
+  <ol>
+    <li><a href="#summary">Summary</a></li>
+    {{if .Brief.Findings}}<li><a href="#findings">What gives you away <span class="count">{{len .Brief.Findings}}</span></a></li>{{end}}
+    {{with .Posts}}{{if .Groups}}<li><a href="#posts">What your posts reveal <span class="count" title="{{len .Groups}} kinds of detail">{{len .Groups}}</span></a></li>{{end}}{{end}}
+    {{if .Brief.Messages}}<li><a href="#messages">Scam messages <span class="count">{{len .Brief.Messages}}</span></a></li>{{end}}
+    {{if or .Brief.Steps .Brief.Outcome}}<li><a href="#steps">What to do first{{if .Brief.Steps}} <span class="count">{{len .Brief.Steps}}</span>{{end}}</a></li>{{end}}
+    <li><a href="#pages">Your pages <span class="count">{{len .Accounts}}</span></a></li>
+    {{if .Held}}<li><a href="#held">Not counted <span class="count">{{len .Held}}</span></a></li>{{end}}
+    <li><a href="#about">About this check</a></li>
+    <li><a href="#technical">Technical details</a></li>
+  </ol>
+</nav>
 <main>
 {{if .Demo}}<div class="demo">Synthetic demo case. It describes an invented person and no real account was accessed.</div>{{end}}
 <header>
@@ -123,7 +230,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 </header>
 
 {{with .Brief}}
-<section class="verdict{{if .Scored}} level-{{.LevelKey}}{{end}}">
+<section id="summary" class="verdict{{if .Scored}} level-{{.LevelKey}}{{end}}">
   {{if .Scored}}<p class="verdict-level"><span class="badge level-{{.LevelKey}}">{{.Level}} exposure</span> <span class="muted small">score {{.ScoreText}}</span></p>{{end}}
   {{if $.ScoreHistory}}<p class="small muted">{{$.ScoreHistory}}</p>{{end}}
   <p class="verdict-headline">{{.Headline}}</p>
@@ -131,48 +238,53 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   {{if .Next}}<p class="callout"><strong>What to do next:</strong> {{.Next}}</p>{{end}}
   {{if .Confirm}}<p class="callout warn"><strong>Please check:</strong> {{.Confirm}} Answer in the local app under “Check these details”.</p>{{end}}
   {{if .Public}}<p class="callout"><strong>In the public eye:</strong> {{.Public}}</p>{{end}}
-  <p class="small muted">{{.Caveat}}</p>
+  <p class="small muted" style="margin:12px 0 0">{{.Caveat}}</p>
 </section>
 
 {{if .Findings}}
-<section>
+<section id="findings">
   <h2>What gives you away</h2>
-  <p class="small muted">The kinds of information that make you easiest to target, most important first.</p>
-  <ul class="findings">
-    {{range .Findings}}<li>
+  <p class="section-lead">The kinds of information that make you easiest to target, most important first.</p>
+  <ul class="grid-2">
+    {{range .Findings}}<li class="finding">
       <div class="finding-head"><strong>{{.Title}}</strong>{{if .Impact}}<span class="badge impact-{{.ImpactKey}}">{{.Impact}} effect</span>{{end}}</div>
       <p class="finding-values">{{.Values}}</p>
-      <p>{{.Why}}</p>
-      <p class="small muted">{{.Where}}</p>
+      <p class="finding-why">{{.Why}}</p>
+      <p class="finding-where">{{.Where}}</p>
     </li>{{end}}
   </ul>
 </section>
 {{end}}
 
 {{with $.Posts}}{{if .Groups}}
-<section>
+<section id="posts">
   <h2>What your posts reveal</h2>
-  <p class="small muted">{{.Status}} Each detail below was copied from your own posts; a scammer who reads them could mention it to sound like someone who knows you.</p>
-  {{range .Groups}}<h3>{{.Title}}</h3>
-  <ul class="findings">
-    {{range .Items}}<li>
-      <div class="finding-head"><strong>{{.Value}}</strong>{{if .Relation}} <span class="small muted">{{.Relation}}</span>{{end}}<span class="small muted">{{if gt .Posts 1}}{{.Posts}} posts{{else}}1 post{{end}}</span></div>
-      {{if .Use}}<p>{{.Use}}</p>{{end}}
-      {{if .Quote}}<p class="small muted">“{{.Quote}}” · <a href="{{.URL}}">post{{if .Date}} of {{.Date}}{{end}}</a></p>{{end}}
-    </li>{{end}}
-  </ul>{{end}}
-  {{if .Unused}}<p class="small muted">{{.Unused}} other details from the posts were judged too vague to help a scammer; they are kept in the snapshot.</p>{{end}}
+  <p class="section-lead">Each detail below was copied from your own posts; a scammer who reads them could mention it to sound like someone who knows you.</p>
+  {{if .Status}}<p class="status-note">{{.Status}}</p>{{end}}
+  <div class="post-groups">
+    {{range .Groups}}<div class="post-group">
+      <h3>{{.Title}} <span class="count">{{len .Items}}</span></h3>
+      <ul class="post-items">
+        {{range .Items}}<li>
+          <div class="post-line"><span class="post-main"><strong class="post-value">{{.Value}}</strong>{{if .Relation}}<span class="chip">{{.Relation}}</span>{{end}}</span><span class="post-count">{{if gt .Posts 1}}{{.Posts}} posts{{else}}1 post{{end}}</span></div>
+          {{if .Use}}<p class="post-use">{{.Use}}</p>{{end}}
+          {{if .Quote}}<p class="post-quote">“{{.Quote}}” · <a href="{{.URL}}">post{{if .Date}} of {{.Date}}{{end}}</a></p>{{else if .URL}}<p class="post-quote"><a href="{{.URL}}">post{{if .Date}} of {{.Date}}{{end}}</a></p>{{end}}
+        </li>{{end}}
+      </ul>
+    </div>{{end}}
+  </div>
+  {{if .Unused}}<p class="small muted" style="margin:12px 0 0">{{.Unused}} other details from the posts were judged too vague to help a scammer; they are kept in the snapshot.</p>{{end}}
 </section>
 {{end}}{{end}}
 
 {{if .Messages}}
-<section>
+<section id="messages">
   <h2>Scam messages someone could write about you</h2>
-  <p class="small muted">Common kinds of personal scam message, and whether your public details are enough to make one convincing.</p>
+  <p class="section-lead">Common kinds of personal scam message, and whether your public details are enough to make one convincing.</p>
   <div class="cards">
     {{range .Messages}}<div class="card{{if .Possible}} open{{end}}">
-      <div class="card-head"><strong>{{.Title}}</strong><span class="state">{{.Status}}</span></div>
-      <p class="small muted">{{.Description}}</p>
+      <div class="card-stack"><span class="state">{{.Status}}</span><strong class="card-title">{{.Title}}</strong></div>
+      <p class="card-desc">{{.Description}}</p>
       <p>{{.Why}}</p>
       {{with .Narrative}}
       <div class="narrative">
@@ -190,49 +302,53 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 {{end}}
 
 {{if or .Steps .Outcome}}
-<section>
+<section id="steps">
   <h2>What to do first</h2>
   {{if .Steps}}<ol class="todo">
-    {{range .Steps}}<li>
+    {{range .Steps}}<li><div class="todo-body">
       <p><strong>{{.Text}}</strong>{{if .Reason}} {{.Reason}}{{end}}</p>
-      {{if .Places}}<ul class="places">{{range .Places}}<li>{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.Name}}</a>{{else}}{{.Name}}{{end}} <span class="muted small">· {{.Kind}}</span></li>{{end}}</ul>{{end}}
-    </li>{{end}}
+      {{if .Places}}<ul class="places">{{range .Places}}<li>{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.Name}}</a>{{else}}{{.Name}}{{end}} <span class="kind">· {{.Kind}}</span></li>{{end}}</ul>{{end}}
+    </div></li>{{end}}
   </ol>{{end}}
-  {{if .Outcome}}<p class="callout">{{.Outcome}}</p>{{end}}
+  {{if .Outcome}}<p class="callout outcome">{{.Outcome}}</p>{{end}}
 </section>
 {{end}}
 {{end}}
 
-<section>
+<section id="pages">
   <h2>Pages you confirmed as yours</h2>
-  <p class="small muted">A profile is an account that represents you. A post, photo, or document is a public page that mentions you; it isn't another account and doesn't prove you posted it.{{if .LeftOut}} Not counted: {{.LeftOut}}.{{end}}</p>
+  <p class="section-lead">A profile is an account that represents you. A post, photo, or document is a public page that mentions you; it isn't another account and doesn't prove you posted it.{{if .LeftOut}} Not counted: {{.LeftOut}}.{{end}}</p>
   {{if .Accounts}}
-  <table>
-    <tr><th>Page</th><th>Type</th><th class="hide-narrow">Address</th></tr>
+  <div class="table-wrap"><table class="list">
+    <thead><tr><th>Page</th><th>Type</th><th class="hide-narrow">Address</th></tr></thead>
+    <tbody>
     {{range .Accounts}}<tr><td>{{.Name}}{{if .Host}}<br><small class="muted">{{.Host}}</small>{{end}}</td><td>{{.Kind}}</td><td class="url hide-narrow">{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.URL}}</a>{{end}}</td></tr>
     {{end}}
-  </table>
+    </tbody>
+  </table></div>
   {{else}}
   <p>No page has been confirmed yet.</p>
   {{end}}
 </section>
 
 {{if .Held}}
-<section>
+<section id="held">
   <h2>Details we didn't count</h2>
-  <p class="small muted">These were found but left out of the score and the steps above.</p>
-  <table>
-    <tr><th>Detail</th><th>Why it isn't counted</th><th class="hide-narrow">Found on</th></tr>
+  <p class="section-lead">These were found but left out of the score and the steps above.</p>
+  <div class="table-wrap"><table class="list">
+    <thead><tr><th>Detail</th><th>Why it isn't counted</th><th class="hide-narrow">Found on</th></tr></thead>
+    <tbody>
     {{range .Held}}<tr><td>{{.Value}}<br><small class="muted">{{.Label}}</small></td><td>{{.Note}}</td><td class="hide-narrow">{{range $i, $p := .Places}}{{if $i}}; {{end}}{{$p.Name}}{{end}}</td></tr>
     {{end}}
-  </table>
+    </tbody>
+  </table></div>
 </section>
 {{end}}
 
-<section>
+<section id="about">
   <h2>About this check</h2>
   {{with .Authorization}}
-  <table>
+  <table class="kv">
     {{if .Basis}}<tr><th>Permission</th><td>{{.Basis}}</td></tr>{{end}}
     {{if .Scope}}<tr><th>Searched for</th><td>{{.Scope}}</td></tr>{{end}}
     {{if .Rules}}<tr><th>Search limits</th><td>{{.Rules}}</td></tr>{{end}}
@@ -243,12 +359,12 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   {{else}}
   <p class="muted small">No permission record is stored with this check. Only check your own accounts, or someone else's with their written permission.</p>
   {{end}}{{end}}
-  <p class="small muted" style="margin-top:8px">Only public pages were read. Nothing here was confirmed with the person, and every detail links to where it was seen.</p>
+  <p class="small muted" style="margin-top:10px">Only public pages were read. Nothing here was confirmed with the person, and every detail links to where it was seen.</p>
 </section>
 
-<details class="technical">
+<details class="technical" id="technical">
 <summary>Technical details for researchers</summary>
-<p class="small muted">How the experimental score was calculated. Open this section before printing if you want it in the PDF.</p>
+<p class="small muted" style="margin-top:8px">How the experimental score was calculated. Open this section before printing if you want it in the PDF.</p>
 <div class="meta">
   {{if .ID}}<span>Snapshot {{.ID}}</span>{{end}}
   {{if .Started}}<span>Search started {{.Started}}</span>{{end}}
@@ -264,7 +380,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   {{if .Scenarios}}<div class="tile"><span>Open phishing themes</span><strong>{{.OpenCount}}<small class="muted"> / {{len .Scenarios}}</small></strong></div>{{end}}
   <div class="tile"><span>Source coverage</span><strong>{{.Coverage}}</strong></div>
 </div>
-<p class="small muted" style="margin-top:8px">{{if .Vector}}<code>{{.Vector}}</code> · {{.Severity}} · {{end}}{{.PESNote}}</p>
+<p class="small muted" style="margin-top:8px;overflow-wrap:anywhere">{{if .Vector}}<code>{{.Vector}}</code> · {{.Severity}} · {{end}}{{.PESNote}}</p>
 
 {{if .Accounts}}
 <h3>Score contribution per page</h3>
@@ -290,19 +406,19 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 {{if and .PES .Metrics}}
 <h3>How the score is built</h3>
 <p class="small muted">Five base metrics, each set to a level by the evidence, combined like a CVSS score: story material (pretext, authority, scenario) plus reach (contact channel × linkage). Without story material the score is 0.0.</p>
-<table>
+<div class="table-wrap"><table>
   <tr><th>Metric</th><th>Level</th><th class="num">Constant</th><th class="num">Evidence</th></tr>
   {{range .Metrics}}<tr><td>{{.Label}} <small class="muted">· {{.Code}}</small><br><small class="muted">{{.Hint}}</small></td><td>{{.Level}}</td><td class="num">{{.Constant}}</td><td class="num">{{.Evidence}}</td></tr>
   {{end}}
-</table>
+</table></div>
 {{else if .PES}}
 <h3>How the score is built</h3>
 <p class="small muted">PES is the weighted mean of five measures between 0 and 1, scaled to 100.</p>
-<table>
+<div class="table-wrap"><table>
   <tr><th>Measure</th><th class="num">Value</th><th class="hide-narrow"></th><th class="num">Weight</th></tr>
   {{range .Dimensions}}<tr><td>{{.Label}}<br><small class="muted">{{.Hint}}</small></td><td class="num">{{.Value}}</td><td class="hide-narrow"><div class="bar"><i style="width:{{.Percent}}%"></i></div></td><td class="num">{{.Weight}}</td></tr>
   {{end}}
-</table>
+</table></div>
 {{end}}
 
 {{if .Scenarios}}
@@ -342,5 +458,6 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   The exposure level is an experimental reading aid. It estimates how much public information could support a personal scam message; it is not the chance that you will be scammed and has not been checked against expert judgement.
 </footer>
 </main>
+</div>
 </body>
 </html>

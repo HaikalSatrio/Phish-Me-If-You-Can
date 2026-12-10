@@ -39,3 +39,34 @@ func TestPostsKeepsTheOwnersOwnNameOutOfPeopleCloseToYou(t *testing.T) {
 		t.Fatalf("the owner's name should lead the reading: %+v", p.Groups)
 	}
 }
+
+// The read counts are kept across all profiles, so the status sums each kind
+// of reading into one sentence and asks for another Deep Search only once.
+func TestReadingStatusSumsReadsAcrossProfiles(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{
+		{ID: "ig", Decision: "CONFIRM"}, {ID: "web1", Decision: "CONFIRM"},
+		{ID: "web2", Decision: "CONFIRM"}, {ID: "old", Decision: "CONFIRM"},
+		{ID: "other", Decision: "REJECT"},
+	}}
+	c.CaptionReads = []domain.CaptionRead{
+		{CandidateID: "ig", Status: "PARTIAL", Posts: 181, ReadPosts: []string{"p1", "p2"}},
+		{CandidateID: "web1", Source: "pages", Status: "PARTIAL", Posts: 1, ReadEvidence: []string{"e1", "e2", "e3"}},
+		{CandidateID: "web2", Source: "pages", Status: "DONE", Posts: 3, ReadEvidence: []string{"e4"}},
+		{CandidateID: "old", Source: "pages", Status: "SKIPPED", Posts: 2},
+		{CandidateID: "other", Source: "pages", Status: "DONE", Posts: 50},
+	}
+	confirmed := map[string]bool{"ig": true, "web1": true, "web2": true, "old": true}
+	got := readingStatus(c, confirmed)
+	want := "181 posts collected; the local model has read 2 captions in total. " +
+		"4 pages collected about this person from 2 profiles; the local model has read 4 pages. " +
+		"2 pages collected about this person; the pages were not read, because no local model is set up. " +
+		"Run Deep Search again to read the rest."
+	if got != want {
+		t.Fatalf("status:\n got %q\nwant %q", got, want)
+	}
+
+	done := domain.Case{CaptionReads: []domain.CaptionRead{{CandidateID: "ig", Status: "DONE", Posts: 1, ReadPosts: []string{"p1"}}}}
+	if got := readingStatus(done, map[string]bool{"ig": true}); got != "1 post collected; the local model has read 1 caption in total." {
+		t.Fatalf("finished reading: %q", got)
+	}
+}

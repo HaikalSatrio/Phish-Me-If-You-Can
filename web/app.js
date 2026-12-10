@@ -12,6 +12,8 @@ const state = {
   claimDraft: new Map(),
   // Unsaved answers about details: "category|value" -> {category, value, decision}.
   factDraft: new Map(),
+  // Output list filter for "Check these details": all, needs, counted or held.
+  factFilter: "all",
   job: null,
   timer: null,
   pending: null,
@@ -104,6 +106,12 @@ function platform(value) {
   }
   return "web";
 }
+// The full report of the open case. Once scenarios were requested it asks
+// the local model to write their messages, which takes a minute or two.
+function reportURL() {
+  const url = `/api/cases/${encodeURIComponent(state.view.id)}/report`;
+  return state.output?.scenarios_generated ? url + "?narrate=1" : url;
+}
 function safeLink(value, label) {
   const a = node("a", "", label || value);
   try {
@@ -180,24 +188,29 @@ function renderPES() {
   else if (r.pes == null && r.coverage < r.minimum_coverage)
     note = `Only ${percent(r.coverage)} of searches finished (needs ${percent(r.minimum_coverage)}); search again later`;
   else if (r.pes == null) note = "No personal details found yet";
-  $("pesNote").textContent = [note, state.view.score_history].filter(Boolean).join(" ? ");
+  $("pesNote").textContent = [note, state.view.score_history].filter(Boolean).join(" · ");
   $("pesNote").title = b.scored && b.vector ? b.vector : "";
   // The full HTML report reads the saved snapshot, like these panels.
-  $("fullReportLink").href = `/api/cases/${encodeURIComponent(state.view.id)}/report`;
+  $("fullReportLink").href = reportURL();
   renderBriefing();
   renderPESBreakdown();
   renderScenarios();
   renderRemediation();
+  renderOutputChrome();
 }
 // The briefing is written by the server from the saved snapshot in plain
 // words; the technical panels below it keep the score's internals.
 function renderBriefing() {
   const b = state.view?.briefing;
   const hide = !b?.headline || changed() > 0;
-  $("briefing").hidden = hide;
+  $("outSummary").hidden = hide;
   $("technicalDetails").hidden =
     !state.view?.report?.attributions || changed() > 0;
-  if (hide) return;
+  if (hide) {
+    for (const id of ["briefFindingsBlock", "postsBlock", "briefMessagesBlock", "briefStepsBlock"])
+      $(id).hidden = true;
+    return;
+  }
   $("briefVerdict").className =
     `brief-verdict${b.scored ? ` level-${b.level_key}` : ""}`;
   const level = clear($("briefLevel"));
@@ -249,10 +262,12 @@ function renderBriefing() {
   const messages = clear($("briefMessages"));
   for (const m of (state.output?.scenarios_generated ? b.messages : []) || []) {
     const li = node("li", m.possible ? "possible" : "");
-    const head = node("div", "brief-row-head");
+    // The status sits above the title so a narrow card never squeezes the
+    // title into one word per line.
+    const head = node("div", "brief-card-head");
     head.append(
-      node("strong", "", m.title),
       node("span", "brief-status", m.status),
+      node("strong", "", m.title),
     );
     li.append(
       head,
@@ -270,7 +285,7 @@ function renderBriefing() {
     text.append(node("strong", "", s.text), s.reason ? ` ${s.reason}` : "");
     li.append(text);
     if (s.places?.length) {
-      const places = node("ul", "brief-places");
+      const places = node("ul", "brief-places chip-links");
       for (const p of s.places) {
         const item = node("li");
         item.append(
@@ -359,24 +374,30 @@ function renderPosts() {
   const groups = clear($("postsGroups"));
   $("postsBlock").hidden = !posts?.groups?.length;
   if (!posts?.groups?.length) return;
-  $("postsStatus").textContent =
-    `${posts.status} Each detail was copied from your own posts; a scammer who reads them could mention it to sound like someone who knows you.`;
+  $("postsStatus").textContent = posts.status || "";
+  $("postsStatus").hidden = !posts.status;
   for (const g of posts.groups) {
-    groups.append(node("h4", "posts-title", g.title));
+    const group = node("details", "posts-group");
+    group.open = true;
+    const summary = node("summary");
+    summary.append(
+      node("span", "", g.title),
+      node("span", "count-pill", String(g.items.length)),
+    );
     const list = node("ul", "posts-list");
     for (const item of g.items) {
       const row = node("li", "posts-row");
-      const head = node("div", "brief-row-head");
+      const head = node("div", "posts-row-head");
       head.append(node("strong", "", item.value));
-      if (item.relation) head.append(node("span", "muted", item.relation));
+      if (item.relation) head.append(node("span", "tag", item.relation));
       head.append(
-        node("span", "muted", item.posts > 1 ? `${item.posts} posts` : "1 post"),
+        node("span", "posts-n", item.posts > 1 ? `${item.posts} posts` : "1 post"),
       );
       row.append(head);
       if (item.use) row.append(node("p", "", item.use));
       if (item.quote) {
         const source = node("p", "fact-quote");
-        source.append(document.createTextNode(`“${item.quote}” · `));
+        source.append(node("span", "", `“${item.quote}” · `));
         const link = node("a", "", item.date ? `post of ${item.date}` : "post");
         link.href = item.url;
         link.target = "_blank";
@@ -386,7 +407,8 @@ function renderPosts() {
       }
       list.append(row);
     }
-    groups.append(list);
+    group.append(summary, list);
+    groups.append(group);
   }
   $("postsUnused").hidden = !posts.unused;
   $("postsUnused").textContent = posts.unused
@@ -394,26 +416,96 @@ function renderPosts() {
     : "";
 }
 
+// Detail filters group the statuses from report/facts.go the way a reader
+// asks about them: what needs an answer, what counts, what is left out.
+const FACT_FILTERS = [
+  ["all", "All"],
+  ["needs", "Needs your answer"],
+  ["counted", "Counted"],
+  ["held", "Not counted"],
+];
+const FACT_GROUP_OPEN = 4;
+function factFilterKey(f) {
+  if (f.status === "needs_confirmation") return "needs";
+  return f.status === "counted" || f.status === "mine" ? "counted" : "held";
+}
+function factMatches(f, query) {
+  if (!query) return true;
+  return [f.value, f.label, f.note, f.quote, ...(f.places || []).map((p) => p.name)]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+    .includes(query);
+}
 function renderFacts() {
   const facts = state.view?.facts || [];
+  const query = ($("factQuery").value || "").trim().toLowerCase();
+  const filter = state.factFilter;
+  const chips = clear($("factFilters"));
+  for (const [key, label] of FACT_FILTERS) {
+    const n = key === "all" ? facts.length : facts.filter((f) => factFilterKey(f) === key).length;
+    if (key !== "all" && !n) continue;
+    const chip = node("button", `filter-chip${filter === key ? " chosen" : ""}`);
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", String(filter === key));
+    chip.append(node("span", "", label), node("span", "count-pill", String(n)));
+    chip.addEventListener("click", () => {
+      state.factFilter = key;
+      renderFacts();
+    });
+    chips.append(chip);
+  }
+  const shown = facts.filter(
+    (f) => (filter === "all" || factFilterKey(f) === filter) && factMatches(f, query),
+  );
   const ask = clear($("factAsk"));
   const rest = clear($("factRest"));
-  for (const f of facts)
-    (f.status === "needs_confirmation" ? ask : rest).append(factRow(f));
-  const others = rest.children.length;
+  // The other details are grouped by kind, in the order the server ranks
+  // them, so a long list reads as a few short ones.
+  const groups = new Map();
+  for (const f of shown) {
+    if (f.status === "needs_confirmation") {
+      ask.append(factRow(f));
+      continue;
+    }
+    const kind = f.label || "Other";
+    if (!groups.has(kind)) groups.set(kind, []);
+    groups.get(kind).push(f);
+  }
+  let others = 0;
+  for (const [kind, items] of groups) {
+    others += items.length;
+    // Short groups stay open; long ones fold under their count, and open for
+    // a filter or an unsaved answer inside them.
+    const group = node("details", "fact-group");
+    group.open =
+      items.length <= FACT_GROUP_OPEN ||
+      !!query ||
+      filter !== "all" ||
+      items.some((f) => state.factDraft.has(factKey(f)));
+    const title = node("summary", "fact-group-title");
+    title.append(node("span", "", kind), node("span", "count-pill", String(items.length)));
+    const list = node("ul", "fact-list");
+    for (const f of items) list.append(factRow(f));
+    group.append(title, list);
+    rest.append(group);
+  }
   $("factMoreTitle").textContent = ask.children.length
     ? `All other details (${others})`
     : `All details (${others})`;
   $("factMore").hidden = !others;
   // With nothing to ask, a closed fold under the heading looks like an empty
-  // section; show the list itself.
+  // section; show the list itself. A filter shows what it found.
   if (
     !ask.children.length ||
+    query ||
+    filter !== "all" ||
     [...state.factDraft.keys()].some((k) =>
       facts.some((f) => factKey(f) === k && f.status !== "needs_confirmation"),
     )
   )
     $("factMore").open = true;
+  $("factEmpty").hidden = !facts.length || shown.length > 0;
   $("factsBlock").hidden = !facts.length;
   const n = state.factDraft.size;
   $("factDraftBar").hidden = !n;
@@ -770,6 +862,9 @@ async function openCase(id) {
   state.output = null;
   clear($("generatedScenarios")).hidden = true;
   $("generateScenarios").hidden = true;
+  state.factFilter = "all";
+  $("factQuery").value = "";
+  $("evidenceQuery").value = "";
   state.freshFacts = new Set();
   state.graphSelected = null;
   // With no confirmed account the confirmed-only map is empty, so start
@@ -2729,64 +2824,450 @@ async function restoreWorkspace() {
   persistWorkspace();
   return true;
 }
+// Evidence in Output: every saved profile and every detail read from it.
+// Long kinds (hashtags, mentions, posts) are grouped and folded, never cut:
+// "Show all" draws the rest, and the evidence filter searches every item.
+const EVIDENCE_PREVIEW = 12;
+const CHIP_PREVIEW = 48;
+const CHIP_TYPES = new Set(["hashtag", "mention"]);
+const BULK_TYPES = new Set(["hashtag", "mention", "post"]);
+function categoryName(c) {
+  const known = GRAPH_CATEGORIES.find(([key]) => key === c);
+  if (known) return known[1];
+  return c ? c[0].toUpperCase() + c.slice(1).replaceAll("_", " ") : "Other";
+}
+const typeName = (t) => GRAPH_TYPES[t] || (t ? t.replaceAll("_", " ") : "Detail");
+// A readable name for a source link: the local search engine's address is
+// 127.0.0.1, which says nothing to the reader.
+function sourceLabel(value) {
+  let u;
+  try {
+    u = new URL(value);
+  } catch {
+    return host(value);
+  }
+  const h = u.hostname.replace(/^www\./, "");
+  const local = ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname);
+  if (local && u.pathname.startsWith("/search")) return "Local search (SearXNG)";
+  if (h === "duckduckgo.com" || h.endsWith(".duckduckgo.com")) return "DuckDuckGo search";
+  if ((h === "bing.com" || h.endsWith(".bing.com")) && u.pathname.startsWith("/search"))
+    return "Bing search";
+  if (h === "instagram.com" && /^\/(p|reel)\//.test(u.pathname)) return "Instagram post";
+  return h;
+}
+// Source links, numbered when several share a name ("Instagram post 1, 2").
+function sourceLinks(urls) {
+  const refs = node("div", "ev-sources");
+  const labels = (urls || []).map(sourceLabel);
+  const seen = new Map();
+  (urls || []).forEach((url, i) => {
+    const repeated = labels.filter((l) => l === labels[i]).length > 1;
+    const n = (seen.get(labels[i]) || 0) + 1;
+    seen.set(labels[i], n);
+    refs.append(safeLink(url, repeated ? `${labels[i]} ${n}` : labels[i]));
+  });
+  return refs;
+}
+function groupInferred(items) {
+  const groups = new Map();
+  for (const f of items) {
+    const category = f.category || "other";
+    const type = f.type || "other";
+    const key = `${category}|${type}`;
+    if (!groups.has(key)) groups.set(key, { category, type, items: [] });
+    groups.get(key).items.push(f);
+  }
+  const rank = (c) => {
+    const i = GRAPH_CATEGORIES.findIndex(([key]) => key === c);
+    return i < 0 ? GRAPH_CATEGORIES.length : i;
+  };
+  // Specific details (a school, a place) lead; bulk kinds follow.
+  return [...groups.values()].sort(
+    (a, b) =>
+      BULK_TYPES.has(a.type) - BULK_TYPES.has(b.type) ||
+      rank(a.category) - rank(b.category) ||
+      b.items.length - a.items.length ||
+      a.type.localeCompare(b.type),
+  );
+}
+function evidenceMatches(f, query) {
+  if (!query) return true;
+  return [f.label, f.quote, f.category, categoryName(f.category), f.type, typeName(f.type), ...(f.sources || [])]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+    .includes(query);
+}
+function evidenceRow(f, showType = true) {
+  const row = node("li", "ev-row");
+  const head = node("div", "ev-row-head");
+  head.append(node("i", `cat-dot cat-${f.category || "other"}`), node("strong", "", f.label));
+  if (showType)
+    head.append(node("span", "tag", `${categoryName(f.category)} · ${typeName(f.type)}`));
+  row.append(head);
+  const notes = [];
+  if ((f.accounts || []).length > 1) notes.push(`Shared across ${f.accounts.length} saved profiles`);
+  if (f.status === "ACCEPTED") notes.push("Claim accepted in review");
+  if (notes.length) row.append(node("p", "ev-status", notes.join(" · ")));
+  if (f.quote) row.append(node("blockquote", "ev-quote", f.quote));
+  if ((f.sources || []).length) row.append(sourceLinks(f.sources));
+  return row;
+}
+// Hashtags and mentions read best as a cloud; selecting one shows its full
+// row (quote and every source) under the cloud.
+function chipCloud(group, items, limit) {
+  const wrap = node("div", "ev-chips-wrap");
+  const cloud = node("ul", "ev-chips");
+  const detail = node("ul", "ev-list ev-chip-detail");
+  detail.hidden = true;
+  const prefix = group.type === "hashtag" ? "#" : group.type === "mention" ? "@" : "";
+  let chosen = null;
+  for (const f of items.slice(0, limit)) {
+    const item = node("li");
+    const chip = node("button", "ev-chip");
+    chip.type = "button";
+    chip.setAttribute("aria-expanded", "false");
+    const label = String(f.label || "");
+    chip.append(node("span", "", label.startsWith(prefix) ? label : prefix + label));
+    const count = (f.sources || []).length;
+    if (count > 1) {
+      chip.append(node("span", "chip-count", `×${count}`));
+      chip.title = `Appears in ${count} posts`;
+    }
+    chip.addEventListener("click", () => {
+      const again = chosen === chip;
+      if (chosen) {
+        chosen.setAttribute("aria-expanded", "false");
+        chosen.classList.remove("chosen");
+      }
+      chosen = again ? null : chip;
+      detail.hidden = again;
+      if (again) return;
+      chip.setAttribute("aria-expanded", "true");
+      chip.classList.add("chosen");
+      clear(detail).append(evidenceRow(f, false));
+    });
+    item.append(chip);
+    cloud.append(item);
+  }
+  wrap.append(cloud, detail);
+  return wrap;
+}
+function evidenceGroup(group, items, query) {
+  const box = node("details", `ev-group type-${group.type}`);
+  box.open = !!query || !BULK_TYPES.has(group.type);
+  const summary = node("summary");
+  summary.append(
+    node("i", `cat-dot cat-${group.category}`),
+    node("span", "ev-group-title", typeName(group.type)),
+    node("span", "ev-group-cat", categoryName(group.category)),
+    node("span", "count-pill", query ? `${items.length} of ${group.items.length}` : String(items.length)),
+  );
+  const body = node("div", "ev-group-body");
+  const chips = CHIP_TYPES.has(group.type);
+  const draw = (limit) => {
+    clear(body);
+    if (chips) body.append(chipCloud(group, items, limit));
+    else {
+      const list = node("ul", `ev-list${group.type === "post" ? " ev-list-compact" : ""}`);
+      for (const f of items.slice(0, limit)) list.append(evidenceRow(f, false));
+      body.append(list);
+    }
+    if (items.length > limit) {
+      const more = node("button", "button quiet show-all", `Show all ${items.length}`);
+      more.type = "button";
+      more.addEventListener("click", () => draw(Infinity));
+      body.append(more);
+    }
+  };
+  draw(query ? Infinity : chips ? CHIP_PREVIEW : EVIDENCE_PREVIEW);
+  box.append(summary, body);
+  return box;
+}
+function evidenceBlock(title, count, hint) {
+  const block = node("section", "ev-block");
+  const head = node("h4", "ev-block-title");
+  head.append(node("span", "", title));
+  if (count !== undefined) head.append(node("span", "count-pill", String(count)));
+  block.append(head);
+  if (hint) block.append(node("p", "muted ev-hint", hint));
+  return block;
+}
+function renderEvidence(out) {
+  if (!out) return;
+  const container = clear($("consolidatedOutput"));
+  const query = ($("evidenceQuery").value || "").trim().toLowerCase();
+
+  const overview = node("div", "evidence-overview");
+  const confidence = node("section", "ev-card confidence-card");
+  const score = Math.max(0, Math.min(100, Number(out.confidence.score) || 0));
+  const meter = node("div", "meter");
+  meter.style?.setProperty("--share", `${score}%`);
+  meter.setAttribute("role", "img");
+  meter.setAttribute("aria-label", `Identity confidence ${out.confidence.score} out of 100`);
+  confidence.append(
+    node("h4", "", "Identity confidence"),
+    node("strong", "confidence-value", `${out.confidence.level} · ${out.confidence.score}/100`),
+    meter,
+  );
+  if (out.confidence.limitation) confidence.append(node("p", "muted small", out.confidence.limitation));
+  const signals = node("ul", "confidence-signals");
+  for (const s of out.confidence.basis || []) {
+    const item = node("li");
+    item.append(
+      node("span", `signal-points${s.points < 0 ? " negative" : ""}`, `${s.points > 0 ? "+" : ""}${s.points}`),
+      node("span", "", s.name),
+    );
+    signals.append(item);
+  }
+  if (signals.children.length) confidence.append(signals);
+
+  const profiles = node("section", "ev-card");
+  const profileHead = node("h4");
+  profileHead.append(node("span", "", "Confirmed profiles"), node("span", "count-pill", String(out.profiles.length)));
+  profiles.append(profileHead);
+  const list = node("ul", "profile-list");
+  for (const p of out.profiles) {
+    const item = node("li");
+    const link = safeLink(p.profile_url, p.display_name || p.label || host(p.profile_url));
+    if (p.label && p.display_name) link.title = p.label;
+    const kind = platforms[platform(p.profile_url)] || "Public website";
+    const meta = [kind, p.role, host(p.profile_url)].filter((v, i, all) => v && all.indexOf(v) === i);
+    item.append(link, node("small", "muted", meta.join(" · ")));
+    list.append(item);
+  }
+  profiles.append(list);
+  overview.append(confidence, profiles);
+  container.append(overview);
+
+  const total = out.observed.length + out.inferred.length;
+  let matches = 0;
+  const observed = out.observed.filter((f) => evidenceMatches(f, query));
+  matches += observed.length;
+  if (observed.length) {
+    const block = evidenceBlock("Observed information", observed.length, "Source statements on confirmed profiles.");
+    const rows = node("ul", "ev-list");
+    for (const f of observed) rows.append(evidenceRow(f));
+    block.append(rows);
+    container.append(block);
+  }
+  const groups = groupInferred(out.inferred);
+  const shown = groups
+    .map((g) => ({ g, items: g.items.filter((f) => evidenceMatches(f, query)) }))
+    .filter((x) => x.items.length);
+  const inferredCount = shown.reduce((n, x) => n + x.items.length, 0);
+  matches += inferredCount;
+  if (shown.length) {
+    const block = evidenceBlock(
+      "Inferred information",
+      inferredCount,
+      `Unverified leads derived from source text, in ${groups.length} groups. Open a group to see every item.`,
+    );
+    for (const { g, items } of shown) block.append(evidenceGroup(g, items, query));
+    container.append(block);
+  }
+
+  const exposures = out.exposures.filter((e) =>
+    !query || [e.kind, e.detail, e.remediation].join(" ").toLowerCase().includes(query),
+  );
+  const block = evidenceBlock("Privacy & security exposure", exposures.length);
+  if (!out.exposures.length)
+    block.append(node("p", "muted", "No specific exposure identified in the collected evidence."));
+  const cards = node("div", "exposure-cards");
+  for (const e of exposures) {
+    const card = node("article", "ev-card exposure-card");
+    card.append(node("h5", "", e.kind), node("p", "", e.detail));
+    if (e.remediation) {
+      const fix = node("p", "exposure-fix");
+      fix.append(node("strong", "", "Fix: "), node("span", "", e.remediation));
+      card.append(fix);
+    }
+    const urls = [];
+    for (const id of e.evidence_ids || []) {
+      const evidence = state.view.snapshot.evidence?.find((x) => x.id === id);
+      for (const s of evidence?.sources || []) if (!urls.includes(s.url)) urls.push(s.url);
+    }
+    if (urls.length) card.append(sourceLinks(urls));
+    cards.append(card);
+  }
+  if (cards.children.length) block.append(cards);
+  if (!query || exposures.length) container.append(block);
+
+  $("evidenceMatches").textContent = query
+    ? `${matches} of ${total} details match`
+    : `${total} details`;
+}
+// The Output's summary numbers, all read from data the page already holds.
+function renderKpis() {
+  const box = clear($("outputKpis"));
+  const b = state.view?.briefing || {};
+  const facts = state.view?.facts || [];
+  const out = state.output?.output;
+  const add = (label, value, note, extra, className = "") => {
+    const item = node("div", `kpi ${className}`.trim());
+    item.append(node("dt", "", label), node("dd", "kpi-value", String(value)));
+    if (extra) item.append(extra);
+    if (note) item.append(node("dd", "kpi-note", note));
+    box.append(item);
+  };
+  if (b.scored) {
+    const max = b.vector ? 10 : 100;
+    const share = Math.max(0, Math.min(1, Number(b.score) / max)) || 0;
+    const meter = node("dd", "meter");
+    meter.style?.setProperty("--share", `${(share * 100).toFixed(1)}%`);
+    meter.setAttribute("role", "img");
+    meter.setAttribute("aria-label", `Score ${b.score_text || b.score}`);
+    add("Exposure", b.level, `Score ${b.score_text || `${b.score} out of 100`}`, meter, `level-${b.level_key}`);
+  }
+  const profiles = out ? out.profiles.length : (state.view?.cards || []).filter((c) => c.decision === "CONFIRM").length;
+  add("Pages confirmed", profiles, "Saved as yours");
+  if (facts.length) {
+    const counted = facts.filter((f) => factFilterKey(f) === "counted").length;
+    const needs = facts.filter((f) => factFilterKey(f) === "needs").length;
+    add("Details counted", counted, `${facts.length - counted - needs} not counted`);
+    add("Need your answer", needs, needs ? "Under Check these details" : "Nothing to answer", null, needs ? "attention" : "");
+  }
+  if (state.output?.scenarios_generated) {
+    const messages = b.messages || [];
+    add("Scam messages", messages.filter((m) => m.possible).length, `of ${messages.length} could be written now`);
+  } else add("Scam messages", "—", "Not generated yet");
+  if (out) add("Evidence", out.observed.length + out.inferred.length, `${out.observed.length} observed · ${out.inferred.length} inferred`);
+  box.hidden = !box.children.length;
+}
+// Output sections in page order, for the table of contents.
+const OUTPUT_SECTIONS = [
+  ["outSummary", "Summary"],
+  ["briefFindingsBlock", "What gives you away"],
+  ["factsBlock", "Check these details"],
+  ["postsBlock", "What your posts reveal"],
+  ["outMessages", "Scam messages"],
+  ["briefStepsBlock", "What to do first"],
+  ["outEvidence", "Evidence"],
+  ["technicalDetails", "Technical details"],
+];
+function outputCounts() {
+  const b = state.view?.briefing || {};
+  const out = state.output?.output;
+  return {
+    briefFindingsBlock: (b.findings || []).length,
+    factsBlock: (state.view?.facts || []).length,
+    postsBlock: (state.view?.posts?.groups || []).reduce((n, g) => n + g.items.length, 0),
+    outMessages: state.output?.scenarios_generated ? (b.messages || []).length : "",
+    briefStepsBlock: (b.steps || []).length,
+    outEvidence: out ? out.observed.length + out.inferred.length : "",
+  };
+}
+function setActiveSection(id) {
+  for (const a of $("outputNav").querySelectorAll?.("a") || []) {
+    if (a.dataset.section === id) a.setAttribute("aria-current", "true");
+    else a.removeAttribute("aria-current");
+  }
+}
+function jumpToSection(id) {
+  const target = $(id);
+  if (!target) return;
+  if (target.tagName === "DETAILS") target.open = true;
+  target.classList.remove("collapsed");
+  const toggle = target.querySelector?.(".out-toggle");
+  if (toggle) {
+    toggle.setAttribute("aria-expanded", "true");
+    toggle.textContent = "Hide";
+  }
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  target.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  setActiveSection(id);
+}
+let outputObserver = null;
+const outputVisible = new Map();
+function watchOutputSections() {
+  if (typeof IntersectionObserver !== "function") return;
+  outputObserver?.disconnect();
+  outputVisible.clear();
+  outputObserver = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) outputVisible.set(e.target.id, e.isIntersecting);
+      const first = OUTPUT_SECTIONS.find(([id]) => outputVisible.get(id));
+      if (first) setActiveSection(first[0]);
+    },
+    { rootMargin: "-90px 0px -55% 0px" },
+  );
+  for (const [id] of OUTPUT_SECTIONS) if (!$(id).hidden) outputObserver.observe($(id));
+}
+function renderOutputNav() {
+  const counts = outputCounts();
+  const nav = clear($("outputNav"));
+  const list = node("ol", "output-nav-list");
+  for (const [id, label] of OUTPUT_SECTIONS) {
+    const count = counts[id];
+    const badge = id in counts ? $(`${id}Count`) : null;
+    if (badge) badge.textContent = count === "" ? "" : String(count);
+    if ($(id).hidden) continue;
+    const item = node("li");
+    const link = node("a", "", label);
+    link.href = `#${id}`;
+    link.dataset.section = id;
+    if (count !== "" && count !== undefined) link.append(node("span", "count-pill", String(count)));
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      jumpToSection(id);
+    });
+    item.append(link);
+    list.append(item);
+  }
+  nav.append(list);
+  watchOutputSections();
+}
+function renderOutputChrome() {
+  renderKpis();
+  renderOutputNav();
+}
 function renderOutput(result) {
   renderPES();
-  const out = result.output;
-  const container = clear($("consolidatedOutput"));
-  const heading = node("div", "output-heading");
-  heading.append(node("p", "eyebrow", "CONSOLIDATED OUTPUT"), node("h2", "", $("caseTitle").textContent), node("p", "muted", `${out.profiles.length} saved profiles`));
-  container.append(heading);
-  const confidence = node("section", "output-section confidence-card");
-  confidence.append(node("h3", "", "Identity confidence"), node("strong", "confidence-value", `${out.confidence.level} · ${out.confidence.score}/100`), node("p", "muted", out.confidence.limitation));
-  for (const signal of out.confidence.basis || []) confidence.append(node("p", "confidence-signal", `${signal.points > 0 ? "+" : ""}${signal.points} · ${signal.name}`));
-  container.append(confidence);
-  const sources = node("section", "output-section");
-  sources.append(node("h3", "", "Confirmed profiles"));
-  for (const profile of out.profiles) sources.append(safeLink(profile.profile_url, profile.display_name || profile.label || host(profile.profile_url)));
-  container.append(sources);
-  for (const [title, items, hint] of [["Observed information",out.observed,"Source statements on confirmed profiles."],["Inferred information",out.inferred,"Unverified leads derived from source text."]]) {
-    if (!items.length) continue;
-    const section = node("section", "output-section");
-    section.append(node("h3", "", title), node("p", "muted", hint));
-    for (const fact of items) {
-      const row = node("article", "output-fact");
-      row.append(node("span", "output-category", fact.category), node("strong", "", fact.label));
-      if ((fact.accounts || []).length > 1) row.append(node("span", "output-status", `Shared across ${fact.accounts.length} saved profiles`));
-      if (fact.status === "ACCEPTED") row.append(node("span", "output-status", "Claim accepted in review"));
-      if (fact.quote) row.append(node("blockquote", "", fact.quote));
-      const references = node("div", "output-references");
-      for (const url of fact.sources || []) references.append(safeLink(url,host(url)));
-      row.append(references);
-      section.append(row);
-    }
-    container.append(section);
-  }
-  const exposures = node("section", "output-section");
-  exposures.append(node("h3", "", "Privacy & security exposure"));
-  if (!out.exposures.length) exposures.append(node("p", "muted", "No specific exposure identified in the collected evidence."));
-  for (const exposure of out.exposures) {
-    const row = node("article", "output-fact");
-    row.append(node("h4", "", exposure.kind), node("p", "", exposure.detail), node("p", "muted", exposure.remediation));
-    for (const id of exposure.evidence_ids || []) {
-      const evidence = state.view.snapshot.evidence?.find((e) => e.id === id);
-      for (const source of evidence?.sources || []) row.append(safeLink(source.url,host(source.url)));
-    }
-    exposures.append(row);
-  }
-  container.append(exposures);
+  renderEvidence(result.output);
   renderFacts();
   const scenarios = clear($("generatedScenarios"));
   scenarios.hidden = !result.scenarios_generated;
-  $("generateScenarios").textContent = result.scenarios_generated ? "Scenario generated" : "Generate Scenario";
-  $("generateScenarios").hidden = result.scenarios_generated;
+  // Saved scenarios go stale when an update to the app changes what they are
+  // built from; the button then writes them again.
+  const stale = !!result.scenarios_stale;
+  $("generateScenarios").textContent = stale ? "Update scenarios" : "Generate Scenario";
+  $("generateScenarios").hidden = result.scenarios_generated && !stale;
+  $("fullReportLink").href = reportURL();
   if (result.scenarios_generated) {
-    scenarios.append(node("h3", "", "Privacy & security assessment"));
+    scenarios.append(node("h4", "", "Privacy & security assessment"));
+    if (stale) scenarios.append(node("p", "muted", "These were written by an earlier version of the app. Update them to match this snapshot."));
+    const written = node("p", "muted", "The local model writes an example message for each open scenario in the full report. ");
+    const link = node("a", "", "Open them (takes a minute or two)");
+    link.href = reportURL();
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    written.append(link);
+    scenarios.append(written);
     if (!result.scenarios?.length) scenarios.append(node("p", "muted", "Insufficient evidence for a specific assessment."));
+    const cards = node("div", "assessment-cards");
     for (const scenario of result.scenarios || []) {
-      const row = node("article", "output-fact");
-      row.append(node("h4", "", scenario.title), node("p", "", scenario.assessment), node("p", "muted", scenario.mitigation));
-      scenarios.append(row);
+      const card = node("article", "ev-card");
+      card.append(node("h5", "", scenario.title), node("p", "", scenario.assessment));
+      if (scenario.mitigation) {
+        const fix = node("p", "exposure-fix");
+        fix.append(node("strong", "", "Fix: "), node("span", "", scenario.mitigation));
+        card.append(fix);
+      }
+      cards.append(card);
     }
+    if (cards.children.length) scenarios.append(cards);
   }
+  renderOutputChrome();
 }
+$("factQuery").addEventListener("input", renderFacts);
+$("evidenceQuery").addEventListener("input", () => renderEvidence(state.output?.output));
+// Each Output section can fold away; the table of contents opens it again.
+$("inlineReport").addEventListener("click", (event) => {
+  const button = event.target.closest?.(".out-toggle");
+  if (!button) return;
+  const section = button.closest(".out-section");
+  const collapsed = section.classList.toggle("collapsed");
+  button.setAttribute("aria-expanded", String(!collapsed));
+  button.textContent = collapsed ? "Show" : "Hide";
+});
 init();

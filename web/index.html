@@ -13,6 +13,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="stylesheet" href="/app.css" />
     <link rel="stylesheet" href="/experience.css" />
+    <link rel="stylesheet" href="/output.css" />
     <script src="/app.js" defer></script>
     <script src="/ambient.js" defer></script>
   </head>
@@ -201,130 +202,186 @@
           <a id="openReport" class="button primary" href="#">Output</a>
         </div>
         <section id="inlineReport" class="inline-report" hidden>
-          <!-- PES summary of the saved snapshot, built by report.Brief. -->
-          <section
-            id="briefing"
-            class="briefing"
-            aria-labelledby="briefHeadline"
-            hidden
-          >
-            <div id="briefVerdict" class="brief-verdict">
-              <p id="briefLevel" class="brief-level"></p>
-              <h3 id="briefHeadline" class="brief-headline"></h3>
-              <p id="briefContext"></p>
-              <p id="briefNext" class="brief-next" hidden></p>
-              <p id="briefConfirm" hidden></p><p id="briefPublic" hidden></p>
-              <small id="briefCaveat" class="muted"></small>
-              <p class="brief-report-link">
-                <a
-                  id="fullReportLink"
-                  class="button quiet"
-                  href="#"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  >Open full report</a
+          <div class="output-layout">
+            <nav id="outputNav" class="output-nav" aria-label="Output sections"></nav>
+            <div class="output-main">
+              <!-- PES summary of the saved snapshot, built by report.Brief. -->
+              <section id="outSummary" class="out-section out-summary" aria-labelledby="briefHeadline" hidden>
+                <div id="briefVerdict" class="brief-verdict">
+                  <p id="briefLevel" class="brief-level"></p>
+                  <h3 id="briefHeadline" class="brief-headline"></h3>
+                  <p id="briefContext"></p>
+                  <p id="briefNext" class="brief-next" hidden></p>
+                  <p id="briefConfirm" class="brief-confirm" hidden></p>
+                  <p id="briefPublic" class="brief-public" hidden></p>
+                  <small id="briefCaveat" class="muted"></small>
+                  <p class="brief-report-link">
+                    <a
+                      id="fullReportLink"
+                      class="button quiet"
+                      href="#"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      >Open full report</a
+                    >
+                  </p>
+                </div>
+                <dl id="outputKpis" class="output-kpis"></dl>
+              </section>
+
+              <section id="briefFindingsBlock" class="out-section" aria-labelledby="briefFindingsTitle" hidden>
+                <header class="out-head">
+                  <div class="out-title"><h3 id="briefFindingsTitle">What gives you away</h3><span class="out-count" id="briefFindingsBlockCount"></span></div>
+                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="briefFindingsBody">Hide</button>
+                  <p class="out-hint">The kinds of information that make you easiest to target, most important first.</p>
+                </header>
+                <div class="out-body" id="briefFindingsBody">
+                  <ul id="briefFindings" class="brief-findings"></ul>
+                </div>
+              </section>
+
+              <section id="factsBlock" class="out-section" aria-labelledby="factsTitle" hidden>
+                <header class="out-head">
+                  <div class="out-title"><h3 id="factsTitle">Check these details</h3><span class="out-count" id="factsBlockCount"></span></div>
+                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="factsBody">Hide</button>
+                  <p class="out-hint">
+                    Every detail the score uses, and the ones it leaves out. Mark
+                    anything that isn't yours; your answer applies on every page
+                    where the detail appears.
+                  </p>
+                </header>
+                <div class="out-body" id="factsBody">
+                  <div class="list-tools">
+                    <div id="factFilters" class="filter-chips" role="group" aria-label="Filter details by status"></div>
+                    <input id="factQuery" class="list-filter" type="search" placeholder="Filter details…" aria-label="Filter details" autocomplete="off" />
+                  </div>
+                  <ul id="factAsk" class="fact-list"></ul>
+                  <details id="factMore" class="fact-more">
+                    <summary id="factMoreTitle"></summary>
+                    <div id="factRest" class="fact-groups"></div>
+                  </details>
+                  <p id="factEmpty" class="muted list-empty" hidden>No detail matches this filter.</p>
+                  <div id="factDraftBar" class="claim-draft-bar" hidden>
+                    <span id="factDraftCount"></span
+                    ><button id="saveFacts" class="button primary" type="button">
+                      Save answers
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <section id="postsBlock" class="out-section" aria-labelledby="postsTitle" hidden>
+                <header class="out-head">
+                  <div class="out-title"><h3 id="postsTitle">What your posts reveal</h3><span class="out-count" id="postsBlockCount"></span></div>
+                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="postsBody">Hide</button>
+                  <p class="out-hint">Each detail was copied from your own posts; a scammer who reads them could mention it to sound like someone who knows you.</p>
+                </header>
+                <div class="out-body" id="postsBody">
+                  <p id="postsStatus" class="out-note"></p>
+                  <div id="postsGroups" class="posts-groups"></div>
+                  <p id="postsUnused" class="muted" hidden></p>
+                </div>
+              </section>
+
+              <section id="outMessages" class="out-section" aria-labelledby="messagesTitle">
+                <header class="out-head">
+                  <div class="out-title"><h3 id="messagesTitle">Scam messages someone could write about you</h3><span class="out-count" id="outMessagesCount"></span></div>
+                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="messagesBody">Hide</button>
+                  <p class="out-hint">Common kinds of personal scam message, and whether your public details are enough to make one convincing.</p>
+                </header>
+                <div class="out-body" id="messagesBody">
+                  <div id="briefMessagesBlock" hidden>
+                    <ul id="briefMessages" class="brief-messages"></ul>
+                  </div>
+                  <div class="output-scenarios">
+                    <button id="generateScenarios" class="button quiet" type="button">Generate Scenario</button>
+                    <div id="generatedScenarios" hidden></div>
+                  </div>
+                </div>
+              </section>
+
+              <section id="briefStepsBlock" class="out-section" aria-labelledby="stepsTitle" hidden>
+                <header class="out-head">
+                  <div class="out-title"><h3 id="stepsTitle">What to do first</h3><span class="out-count" id="briefStepsBlockCount"></span></div>
+                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="stepsBody">Hide</button>
+                  <p class="out-hint">Start at the top: each step names the pages where the detail appears.</p>
+                </header>
+                <div class="out-body" id="stepsBody">
+                  <ol id="briefSteps" class="brief-steps"></ol>
+                  <p id="briefOutcome" class="brief-outcome"></p>
+                </div>
+              </section>
+
+              <section id="outEvidence" class="out-section" aria-labelledby="evidenceTitleOut">
+                <header class="out-head">
+                  <div class="out-title"><h3 id="evidenceTitleOut">Evidence</h3><span class="out-count" id="outEvidenceCount"></span></div>
+                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="evidenceBody">Hide</button>
+                  <p class="out-hint">The saved profiles and every detail read from them, with the page each one came from.</p>
+                </header>
+                <div class="out-body" id="evidenceBody">
+                  <div class="list-tools">
+                    <input id="evidenceQuery" class="list-filter" type="search" placeholder="Filter evidence: a value, hashtag, account or site…" aria-label="Filter evidence" autocomplete="off" />
+                    <span id="evidenceMatches" class="muted" role="status" aria-live="polite"></span>
+                  </div>
+                  <div id="consolidatedOutput"></div>
+                </div>
+              </section>
+
+              <details id="technicalDetails" class="out-section technical-details" hidden>
+                <summary>Technical details for researchers</summary>
+                <section
+                  id="pesBreakdown"
+                  class="pes-breakdown"
+                  aria-labelledby="pesBreakdownTitle"
+                  hidden
                 >
-              </p>
-            </div>
-            <div id="briefFindingsBlock" class="brief-block">
-              <h3>What gives you away</h3>
-              <ul id="briefFindings" class="brief-findings"></ul>
-            </div>
-            <div id="postsBlock" class="brief-block" hidden>
-              <h3>What your posts reveal</h3>
-              <p id="postsStatus" class="muted"></p>
-              <div id="postsGroups"></div>
-              <p id="postsUnused" class="muted" hidden></p>
-            </div>
-            <div id="briefMessagesBlock" class="brief-block">
-              <h3>Scam messages someone could write about you</h3>
-              <ul id="briefMessages" class="brief-messages"></ul>
-            </div>
-            <div id="briefStepsBlock" class="brief-block">
-              <h3>What to do first</h3>
-              <ol id="briefSteps" class="brief-steps"></ol>
-              <p id="briefOutcome" class="brief-outcome"></p>
-            </div>
-          </section>
-          <details id="technicalDetails" class="technical-details" hidden>
-            <summary>Technical details for researchers</summary>
-            <section
-              id="pesBreakdown"
-              class="pes-breakdown"
-              aria-labelledby="pesBreakdownTitle"
-              hidden
-            >
-              <div class="pes-breakdown-head">
-                <h3 id="pesBreakdownTitle">
-                  What raises or lowers the exposure score
-                </h3>
-                <small id="pesMethod" class="muted"></small>
-              </div>
-              <div class="pes-columns">
-                <div>
-                  <p class="eyebrow">Facts and contribution</p>
-                  <ol id="pesFacts" class="pes-list"></ol>
-                </div>
-                <div>
-                  <p class="eyebrow">Accounts and contribution</p>
-                  <ol id="pesAccounts" class="pes-list"></ol>
-                </div>
-              </div>
-            </section>
-            <section
-              id="scenarios"
-              class="pes-breakdown"
-              aria-labelledby="scenariosTitle"
-              hidden
-            >
-              <div class="pes-breakdown-head">
-                <h3 id="scenariosTitle">
-                  What kinds of phishing messages your public facts support
-                </h3>
-                <small id="scenariosNote" class="muted"></small>
-              </div>
-              <ol id="scenarioList" class="scenario-list"></ol>
-            </section>
-            <section
-              id="remediation"
-              class="pes-breakdown remediation"
-              aria-labelledby="remediationTitle"
-              hidden
-            >
-              <div class="pes-breakdown-head">
-                <h3 id="remediationTitle">What to hide first</h3>
-                <small id="remediationMethod" class="muted"></small>
-              </div>
-              <p id="remediationOpen" class="remediation-open"></p>
-              <ol id="remediationOptions" class="remediation-list"></ol>
-            </section>
-          </details>
-          <div id="consolidatedOutput"></div>
-          <div id="factsBlock" class="brief-block" hidden>
-            <h3>Check these details</h3>
-            <p class="muted">
-              Every detail the score uses, and the ones it leaves out. Mark
-              anything that isn't yours; your answer applies on every page
-              where the detail appears.
-            </p>
-            <ul id="factAsk" class="fact-list"></ul>
-            <details id="factMore" class="fact-more">
-              <summary id="factMoreTitle"></summary>
-              <ul id="factRest" class="fact-list"></ul>
-            </details>
-            <div id="factDraftBar" class="claim-draft-bar" hidden>
-              <span id="factDraftCount"></span
-              ><button id="saveFacts" class="button primary" type="button">
-                Save answers
-              </button>
+                  <div class="pes-breakdown-head">
+                    <h3 id="pesBreakdownTitle">
+                      What raises or lowers the exposure score
+                    </h3>
+                    <small id="pesMethod" class="muted"></small>
+                  </div>
+                  <div class="pes-columns">
+                    <div>
+                      <p class="eyebrow">Facts and contribution</p>
+                      <ol id="pesFacts" class="pes-list"></ol>
+                    </div>
+                    <div>
+                      <p class="eyebrow">Accounts and contribution</p>
+                      <ol id="pesAccounts" class="pes-list"></ol>
+                    </div>
+                  </div>
+                </section>
+                <section
+                  id="scenarios"
+                  class="pes-breakdown"
+                  aria-labelledby="scenariosTitle"
+                  hidden
+                >
+                  <div class="pes-breakdown-head">
+                    <h3 id="scenariosTitle">
+                      What kinds of phishing messages your public facts support
+                    </h3>
+                    <small id="scenariosNote" class="muted"></small>
+                  </div>
+                  <ol id="scenarioList" class="scenario-list"></ol>
+                </section>
+                <section
+                  id="remediation"
+                  class="pes-breakdown remediation"
+                  aria-labelledby="remediationTitle"
+                  hidden
+                >
+                  <div class="pes-breakdown-head">
+                    <h3 id="remediationTitle">What to hide first</h3>
+                    <small id="remediationMethod" class="muted"></small>
+                  </div>
+                  <p id="remediationOpen" class="remediation-open"></p>
+                  <ol id="remediationOptions" class="remediation-list"></ol>
+                </section>
+              </details>
             </div>
           </div>
-
-          <div class="output-scenarios">
-            <button id="generateScenarios" class="button quiet" type="button">Generate Scenario</button>
-            <div id="generatedScenarios" hidden></div>
-          </div>
-
         </section>
         <div id="caseWorkbench">
           <div class="metrics">
