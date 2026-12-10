@@ -1,4 +1,4 @@
-# Personal Exposure Score (PES) — overview
+# Personal Exposure Score (PES): overview
 
 A one-page overview. For the full CVSS-style specification see [PES-1.0-DRAFT.md](PES-1.0-DRAFT.md); for the legacy `experimental_v1` / `experimental_v2` formula (0–100) see [PES_SPEC.md](PES_SPEC.md).
 
@@ -6,7 +6,7 @@ A one-page overview. For the full CVSS-style specification see [PES-1.0-DRAFT.md
 
 PES measures **how much public material is available to craft a personalized social-engineering attack against one person**. It is modeled on CVSS for vulnerabilities: consistent between raters, auditable, comparable, and easy to read (a `0.0`–`10.0` score with the same severity bands as CVSS).
 
-> PES is **not the chance that someone gets tricked** — it measures the *availability of material*, not victim behavior.
+> PES is **not the chance that someone gets tricked**. It measures the *availability of material*, not victim behavior.
 
 Status: **draft, implemented in the engine, constants not calibrated.** The UI and CLI score with it by default (`configs/pes-1.0-draft.json`, `internal/scoring/pes10.go`); reports write the vector as `PES:1.0-draft/...`.
 
@@ -14,7 +14,7 @@ Status: **draft, implemented in the engine, constants not calibrated.** The UI a
 
 - Not a probability that someone will be phished.
 - Not a calibrated scientific scale (yet).
-- Not comparable across PES versions — `experimental_v2` 0–100 scores cannot be converted into PES 1.0 scores.
+- Not comparable across PES versions: `experimental_v2` 0–100 scores cannot be converted into PES 1.0 scores.
 
 ## The five base metrics
 
@@ -136,8 +136,8 @@ Base    = Roundup(8.725)            = 8.8  → High
 
 ## Beyond the score
 
-- **Shapley attribution** — every OBSERVED fact that counts and every confirmed own account is a player; the value of a set of facts is the PES that set alone would receive under the same policy. The report shows the largest contributors, and the values sum to PES. Up to 16 players are computed exactly; above that, 5,000 random orderings are used (seed derived from input + policy hashes, so results stay reproducible).
-- **Min-cut remediation** — a scenario is *open* while its support is ≥ the threshold (0.5). The engine looks for the **cheapest set of categories** that brings every open scenario below the threshold (a minimum-cost hitting set), and reports up to three minimal cuts with the facts to hide (`actions`), the cost, scenario support afterwards, and `pes_after` + `vector_after`. Accounts are never hidden.
+- **Shapley attribution**: every OBSERVED fact that counts and every confirmed own account is a player; the value of a set of facts is the PES that set alone would receive under the same policy. The report shows the largest contributors, and the values sum to PES. Up to 16 players are computed exactly; above that, 5,000 random orderings are used (seed derived from input + policy hashes, so results stay reproducible).
+- **Min-cut remediation**: a scenario is *open* while its support is ≥ the threshold (0.5). The engine looks for the **cheapest set of categories** that brings every open scenario below the threshold (a minimum-cost hitting set), and reports up to three minimal cuts with the facts to hide (`actions`), the cost, scenario support afterwards, and `pes_after` + `vector_after`. Accounts are never hidden.
 
 ## How PES is validated
 
@@ -145,11 +145,11 @@ The *mechanics* are implemented and covered by tests; the **constants are not ye
 
 1. **3–5 independent human raters** who understand social engineering (lecturers, SOC/red-team practitioners, experienced CTF players). The PES designer may be one rater but not the only one. **AI models are not used as raters.**
 2. A **15–20 profile reference set** as one-page cards *without scores or metric values*. Profiles are synthetic, the researcher's own, or used with written permission.
-3. **Round A** — holistic None→Critical rating per profile (the main reference). **Round B** — per-metric rating to check definition clarity and engine auto-filling accuracy.
+3. **Round A**: holistic None→Critical rating per profile (the main reference). **Round B**: per-metric rating to check definition clarity and engine auto-filling accuracy.
 4. **Inter-rater agreement** via Krippendorff's alpha for ordinal data. Alpha ≥ 0.667 is acceptable, ≥ 0.8 good; below 0.667 the *definitions* are revised and rating repeated before constants are touched.
 5. Constants are adjusted until the formula's category matches the raters' reference as often as possible (constraints preserve value order, and a higher metric value must never lower the score), then **frozen as PES 1.0**.
 
-The operational extraction pipeline is evaluated **separately** on a 200-name public matrix — see [MATRIX-EVALUATION.md](MATRIX-EVALUATION.md) and [VALIDATION.md](VALIDATION.md).
+The operational extraction pipeline is evaluated **separately** on a 200-name public matrix; see [MATRIX-EVALUATION.md](MATRIX-EVALUATION.md) and [VALIDATION.md](VALIDATION.md).
 
 ## Implementation status (December 2026)
 
