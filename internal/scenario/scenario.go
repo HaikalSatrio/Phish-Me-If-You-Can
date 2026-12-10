@@ -223,9 +223,11 @@ Fields:
 Shape the story as an attacker action, never as a delivered message. The reader is being warned, not shown a message that already arrived.
 
 Use this sentence shape for personalized_example, filling the brackets with exact supplied values:
-"An attacker posing as [a routine role with an affiliation] could approach [subject] about [exact hook value], naming [exact second value] to sound familiar. Both public listings make the request look routine."
+"An attacker posing as [a routine role with an affiliation] could approach [subject] about [exact hook value], naming [exact second value] to sound familiar. [One short sentence saying why this request would feel routine to this person.]"
 
-Good: "An attacker posing as a teaching assistant at Binus University could approach Haikal about the Red Campus Futurist Informatics Competition, naming TECHCOMFEST 2026 to sound familiar. Both public listings make the request look routine."
+That last sentence must be specific to this scenario and these values, and must be worded differently in every scenario. Never reuse "Both public listings make the request look routine", "would not raise a question", or any other stock closing line, and do not copy the wording of the example below.
+
+Good: "An attacker posing as a teaching assistant at Binus University could approach Haikal about the Red Campus Futurist Informatics Competition, naming TECHCOMFEST 2026 to sound familiar. Both events sit on the same faculty calendar, so the question reads as ordinary coordination."
 
 Bad: "Haikal might receive a message from a teaching assistant about the competition, referencing his participation in TECHCOMFEST 2026." This is wrong twice: it narrates a message arriving, and it claims the person took part in something.
 

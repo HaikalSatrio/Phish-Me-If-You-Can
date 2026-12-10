@@ -335,3 +335,15 @@ func TestReportOnThePES10Scale(t *testing.T) {
 		}
 	}
 }
+
+func TestWithoutHashtagsKeepsPlainWords(t *testing.T) {
+	for in, want := range map[string]string{
+		"#jogjakarta #yogyakarta #ratuboko": "",
+		"Wat Pho #bangkok":                  "Wat Pho",
+		"Jakarta Marathon":                  "Jakarta Marathon",
+	} {
+		if got := withoutHashtags(in); got != want {
+			t.Errorf("withoutHashtags(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

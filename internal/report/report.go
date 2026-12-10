@@ -411,7 +411,9 @@ func NarrationSeeds(in Input) (subject string, scenarios []ScenarioSeed, facts [
 		// interests do not crowd out the rest of the evidence.
 		index := map[string]int{}
 		for _, f := range exposedFacts(in.Case, r) {
-			value := clean(f.Value)
+			// Hashtags copied from a caption are tags, not details a scammer
+			// would speak of, so they never reach the narrator.
+			value := withoutHashtags(clean(f.Value))
 			if value == "" {
 				continue
 			}
@@ -436,6 +438,19 @@ func NarrationSeeds(in Input) (subject string, scenarios []ScenarioSeed, facts [
 		}
 	}
 	return subject, scenarios, facts
+}
+
+// withoutHashtags drops the #tags from a value and keeps the words around
+// them; a value made only of tags becomes empty.
+func withoutHashtags(value string) string {
+	words := strings.Fields(value)
+	kept := words[:0]
+	for _, w := range words {
+		if !strings.HasPrefix(w, "#") {
+			kept = append(kept, w)
+		}
+	}
+	return strings.Join(kept, " ")
 }
 
 func cardMap(c domain.Case) map[string]identity.ReviewCard {
