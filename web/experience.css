@@ -61,31 +61,17 @@ body:not(.has-case) #intro {
   color: inherit;
   text-decoration: none;
 }
-/* Wordmark: the P and the i are broken hooks (see docs/brand/BRAND.md). */
-.wm-word {
-  white-space: nowrap;
-}
-.wm svg {
-  display: inline-block;
+/* Brand mark above the title (see docs/brand/BRAND.md). */
+.intro-mark {
+  display: block;
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 20px;
   fill: none;
-  stroke: currentColor;
+  stroke: #efefed;
+  stroke-width: 2.25;
   stroke-linecap: round;
   stroke-linejoin: round;
-  overflow: visible;
-}
-.wm-p {
-  width: 0.711em;
-  height: 1.219em;
-  vertical-align: -0.406em;
-  margin-right: -0.02em;
-  stroke-width: 1.6;
-}
-.wm-i {
-  width: 0.54em;
-  height: 1.083em;
-  vertical-align: -0.29em;
-  margin: 0 -0.02em 0 -0.03em;
-  stroke-width: 1.9;
 }
 #restartSearch:focus-visible {
   outline: 2px solid currentColor;

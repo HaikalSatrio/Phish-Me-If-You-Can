@@ -223,7 +223,7 @@ footer { margin-top: 28px; font-size: .75rem; color: var(--muted); }
 <main>
 {{if .Demo}}<div class="demo">Synthetic demo case. It describes an invented person and no real account was accessed.</div>{{end}}
 <header>
-  <p class="eyebrow">{{if not .Embedded}}<svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.75h4.25a3.75 3.75 0 0 0 0-7.5H7.5v13a4.5 4.5 0 0 0 1.92 3.69"/><path d="M14.58 19.94A4.5 4.5 0 0 0 16.5 16.25v-3.5l-2.4 2.1"/></svg>{{end}}Phish-Me-If-You-Can · Exposure report</p>
+  <p class="eyebrow">{{if not .Embedded}}<svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="15.5" cy="5" r="1.75"/><path d="M15.5 6.75V16a4.5 4.5 0 0 1-1.92 3.69"/><path d="M8.42 19.69A4.5 4.5 0 0 1 6.5 16v-4.5l2.4 2.1"/></svg>{{end}}Phish-Me-If-You-Can · Exposure report</p>
   <h1>{{.Subject}}</h1>
   <p class="lead">What a scammer could learn about you from public pages, and what to do about it.</p>
   <p class="small muted" style="margin-top:6px">Checked {{if .Updated}}{{.Updated}}{{else}}{{.Generated}}{{end}} · report generated {{.Generated}}</p>
