@@ -155,25 +155,55 @@ For the complete story, read [`docs/PES.md`](docs/PES.md) (overview), [`docs/PES
 
 ---
 
-## Quick start
+## Setup and quick start
 
-Requires **Go 1.26 or later**. Run from the repository root.
+> Full step-by-step (Go, Docker Desktop, SearXNG, Ollama, model choice, troubleshooting): see [`docs/SETUP.md`](docs/SETUP.md).
+
+Three components make up a complete setup. Only Go is required; Docker + SearXNG and Ollama + a model are optional but enable local web search and the LLM steps (caption reading, curation, scenario narratives).
+
+| # | Component | What it gives you | Command |
+|---|---|---|---|
+| 1 | **Go 1.26+** | builds the engine and CLI | `winget install GoLang.Go` |
+| 2 | **Docker Desktop + SearXNG** | local web-search engine on `127.0.0.1:8888` | `winget install Docker.DockerDesktop`, then `scripts/start-local-search.ps1` |
+| 3 | **Ollama + `qwen3:8b`** | local LLM for captions, curation, and narratives | `winget install Ollama.Ollama`, then `ollama pull qwen3:8b` |
+
+### Step 1: Go
 
 ```sh
-# Build and test
 go build -o bin/pmiyc ./cmd/pmiyc
 go test ./...
 ```
 
-### Local UI (Windows, one command)
+### Step 2: Docker Desktop and local SearXNG
+
+SearXNG is the metasearch the `web` collector tries first. Docker Desktop needs admin rights and WSL 2 on first install.
+
+```powershell
+winget install Docker.DockerDesktop      # once; then start it and select Linux containers
+powershell -ExecutionPolicy Bypass -File scripts/start-local-search.ps1
+Invoke-WebRequest http://127.0.0.1:8888/healthz   # must return OK
+```
+
+### Step 3: Ollama and the model
+
+```powershell
+winget install Ollama.Ollama
+ollama serve
+ollama pull qwen3:8b        # ~5 GB; measured default: 2/2 narratives, 0 ungrounded
+ollama list                  # qwen3:8b must appear
+```
+
+`qwen3:8b` is the recommended model. `qwen2.5:7b` is kept for A/B only: it writes delivered-message prose and false participation claims, so the safety gates reject it. See [NARRATOR-QUALITY.md](docs/NARRATOR-QUALITY.md) for the measured comparison.
+
+### Start the UI (Windows, one command)
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/start-local-ui.ps1
 ```
 
-The script installs Go and Ollama with `winget` when they are missing, pulls the local model, starts Docker Desktop and local SearXNG, builds and starts the UI. Then open <http://127.0.0.1:8787>.
+The script is idempotent: it installs Go and Ollama when missing, pulls the model, starts Docker Desktop and SearXNG, builds the executable, and starts the UI on <http://127.0.0.1:8787>. Flags: `-Model`, `-Port`, `-SkipSearch`, `-NoInstall`, `-SearchTimeout`.
 
-> Cross-platform alternative: `go run ./cmd/pmiyc serve -addr 127.0.0.1:8787 -root .`. See the [local UI guide](docs/LOCAL-UI.md).
+> Cross-platform alternative (needs only Go): `go run ./cmd/pmiyc serve -addr 127.0.0.1:8787 -root .`. See the [local UI guide](docs/LOCAL-UI.md).
 
 ### CLI with synthetic data (offline)
 
@@ -192,7 +222,7 @@ go run ./cmd/pmiyc review -input data/kevin.json -candidate kevin-profile-other 
 .\bin\pmiyc.exe report -input data/results-reviewed.json -out data/report.html
 ```
 
-Every output file must use a name that does not exist yet. Web search uses a local SearXNG when available (`scripts/start-local-search.ps1`, requires Docker Desktop); without it, public engines are used and may limit access.
+Every output file must use a name that does not exist yet. Web search uses local SearXNG when available; without it, public engines are used and may limit access. CAPTCHA and login walls are reported as access barriers and never bypassed.
 
 ---
 
@@ -249,6 +279,7 @@ These evaluations are offline and synthetic; they do not measure accuracy on the
 
 **Core**
 
+- [Setup guide](docs/SETUP.md): Go, Docker Desktop + SearXNG, Ollama + model, verification, troubleshooting
 - [Personal Exposure Score (PES) overview](docs/PES.md)
 - [PES 1.0 draft: full CVSS-style specification](docs/PES-1.0-DRAFT.md)
 - [PES legacy v1/v2](docs/PES_SPEC.md) *(legacy; retained to reproduce old reports)*
