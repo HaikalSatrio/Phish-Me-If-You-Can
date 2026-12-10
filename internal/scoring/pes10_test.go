@@ -93,7 +93,9 @@ func TestOneInstagramAccountWithARichBio(t *testing.T) {
 		fact("hobby", "ig", "hobby", "CTF"),
 		fact("event", "ig", "public_event", "Cyber Jawara 2026"),
 	), p)
-	if r.Vector != "PES:1.0-draft/CC:P/IL:S/PC:H/AL:O/SR:P" || *r.PES != 6.9 || r.Severity != "Medium" {
+	// The Instagram DM is the channel, so the campus and event scenarios are
+	// complete without an email.
+	if r.Vector != "PES:1.0-draft/CC:P/IL:S/PC:H/AL:O/SR:C" || *r.PES != 7.7 || r.Severity != "High" {
 		t.Fatalf("got %s %.1f %s", r.Vector, *r.PES, r.Severity)
 	}
 	if got := r.Metrics["CC"].CandidateIDs; len(got) != 1 || got[0] != "ig" {
@@ -114,7 +116,7 @@ func TestStudentOnTwoSitesWithANamedTeammate(t *testing.T) {
 		fact("event", "li", "public_event", "Cyber Jawara 2026"),
 		fact("mate", "li", "professional_relationship", "Teammate Rina"),
 	), p)
-	if r.Vector != "PES:1.0-draft/CC:P/IL:M/PC:H/AL:R/SR:P" || *r.PES != 8.4 || r.Severity != "High" {
+	if r.Vector != "PES:1.0-draft/CC:P/IL:M/PC:H/AL:R/SR:C" || *r.PES != 8.8 || r.Severity != "High" {
 		t.Fatalf("got %s %.1f %s", r.Vector, *r.PES, r.Severity)
 	}
 }
@@ -166,6 +168,128 @@ func TestLinkageIgnoresThirdPartyPages(t *testing.T) {
 	}, fact("hobby", "ig", "hobby", "CTF")), p)
 	if r.Metrics["IL"].Code != "M" {
 		t.Fatalf("two own accounts on two sites: %s", r.Vector)
+	}
+}
+
+// A job history or a second role on one profile still shows that a workplace
+// and a role are public; it must not set both aside and lower the score.
+func TestSecondWorkplaceOrRoleNeverLowersPES10(t *testing.T) {
+	p := policy10(t)
+	li := account("li", "https://www.linkedin.com/in/kevin-example")
+	base := []domain.Evidence{fact("work", "li", "workplace", "Orbit University"), fact("role", "li", "role", "Lab assistant"), fact("mail", "li", "email", "kevin@example.org")}
+	before := *score(t, case10([]domain.Candidate{li}, base...), p).PES
+	for _, extra := range []domain.Evidence{fact("work-old", "li", "workplace", "Example Corp"), fact("role-2", "li", "role", "Club treasurer")} {
+		r := score(t, case10([]domain.Candidate{li}, append(append([]domain.Evidence(nil), base...), extra)...), p)
+		if *r.PES < before {
+			t.Errorf("adding %s %q lowered PES %.1f -> %.1f (%s)", extra.Type, extra.Value, before, *r.PES, r.Vector)
+		}
+		if !strings.Contains(strings.Join(r.Limitations, " "), "more than one value on one account") {
+			t.Errorf("divergent %s not flagged for review: %v", extra.Type, r.Limitations)
+		}
+	}
+	// Only the conflicting values: still scored, not withheld.
+	r := score(t, case10([]domain.Candidate{li}, fact("w1", "li", "workplace", "Orbit University"), fact("w2", "li", "workplace", "Example Corp")), p)
+	if r.Metrics["AL"].Code != "O" {
+		t.Errorf("two workplaces gave %s", r.Vector)
+	}
+}
+
+// A source that did not complete can only have hidden facts, so the score is
+// kept as a lower bound instead of being withdrawn.
+func TestFailedSourceKeepsALowerBoundScore(t *testing.T) {
+	p := policy10(t)
+	c := case10([]domain.Candidate{account("ig", "https://www.instagram.com/kevin.example/")}, fact("hobby", "ig", "hobby", "CTF"), fact("mail", "ig", "email", "kevin@example.org"))
+	before := *score(t, c, p).PES
+	c.Coverage = append(c.Coverage, domain.Coverage{Source: "github", Status: "FAILED"})
+	r := score(t, c, p)
+	if *r.PES != before || r.Coverage >= p.MinimumCoverage {
+		t.Fatalf("PES %.1f -> %.1f at coverage %.2f", before, *r.PES, r.Coverage)
+	}
+	if !strings.Contains(strings.Join(r.Limitations, " "), "lower bound") {
+		t.Errorf("partial score not called a lower bound: %v", r.Limitations)
+	}
+}
+
+// The DM that sets CC:P also carries a scenario's message; a site without
+// direct messages does not.
+func TestDirectMessagesMeetTheScenarioChannel(t *testing.T) {
+	p := policy10(t)
+	support := func(r domain.Report, id string) domain.Scenario {
+		for _, s := range r.Scenarios {
+			if s.ID == id {
+				return s
+			}
+		}
+		t.Fatalf("no scenario %s", id)
+		return domain.Scenario{}
+	}
+	ig := score(t, case10([]domain.Candidate{account("ig", "https://www.instagram.com/kevin.example/")},
+		fact("hobby", "ig", "hobby", "CTF"), fact("event", "ig", "public_event", "Orbit CTF 2026")), p)
+	if s := support(ig, "community_event"); s.Support != 1 || !strings.Contains(strings.Join(s.Met, ","), DirectMessageCategory) {
+		t.Fatalf("DM did not meet the channel: %+v", s)
+	}
+	if ig.Metrics["SR"].Code != "C" {
+		t.Errorf("report scenarios and SR disagree: %s", ig.Vector)
+	}
+	gh := score(t, case10([]domain.Candidate{account("gh", "https://github.com/kevinexample")},
+		fact("hobby", "gh", "hobby", "CTF"), fact("event", "gh", "public_event", "Orbit CTF 2026")), p)
+	if s := support(gh, "community_event"); s.Support == 1 || strings.Contains(strings.Join(s.Met, ","), DirectMessageCategory) {
+		t.Fatalf("a site without messages met the channel: %+v", s)
+	}
+	// Hiding the email cannot close a scenario the DM still carries.
+	withMail := score(t, case10([]domain.Candidate{account("ig", "https://www.instagram.com/kevin.example/")},
+		fact("hobby", "ig", "hobby", "CTF"), fact("event", "ig", "public_event", "Orbit CTF 2026"), fact("mail", "ig", "email", "kevin@example.org")), p)
+	// With the channel always met, community_event closes only when both the
+	// hobby and the event are hidden.
+	if len(withMail.Remediation.Options) == 0 {
+		t.Fatal("no remediation option")
+	}
+	for _, o := range withMail.Remediation.Options {
+		cats := "," + strings.Join(o.Categories, ",") + ","
+		if !strings.Contains(cats, ",hobby,") || !strings.Contains(cats, ",public_event,") {
+			t.Errorf("option %v claims to close community_event while the DM stays open", o.Categories)
+		}
+	}
+}
+
+// Adding any one fact to any account never lowers PES 1.0 or withdraws it.
+func TestAddingAFactNeverLowersPES10(t *testing.T) {
+	p := policy10(t)
+	pool := []domain.Evidence{
+		fact("x", "", "email", "kevin@example.org"), fact("x", "", "email", "info@example.org"), fact("x", "", "phone", "+62 811 0000 0001"),
+		fact("x", "", "workplace", "Orbit University"), fact("x", "", "workplace", "Example Corp"), fact("x", "", "role", "Lab assistant"),
+		fact("x", "", "role", "Club treasurer"), fact("x", "", "education", "Orbit University"), fact("x", "", "hobby", "CTF"),
+		fact("x", "", "public_event", "Orbit CTF 2026"), fact("x", "", "location", "Orbit City"), fact("x", "", "identifier", "NIM 0000000001"),
+		fact("x", "", "professional_relationship", "Supervisor Rina"), fact("x", "", "personal_relationship", "Sister Rina"),
+	}
+	accounts := []domain.Candidate{account("ig", "https://www.instagram.com/kevin.example/"), account("gh", "https://github.com/kevinexample")}
+	on := func(e domain.Evidence, id, candidate string) domain.Evidence {
+		e.ID, e.CandidateID = id, candidate
+		e.Sources = []domain.Source{{URL: "https://example.org/" + id, ObservedAt: "2026-11-01T00:00:00Z", Collector: "fixture"}}
+		return e
+	}
+	for i := range pool {
+		for j := range pool {
+			base := []domain.Evidence{on(pool[i], "a", "ig"), on(pool[j], "b", "gh")}
+			before, err := Calculate(case10(accounts, base...), p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if before.PES == nil {
+				continue
+			}
+			for k := range pool {
+				for _, cand := range []string{"ig", "gh"} {
+					after, err := Calculate(case10(accounts, append(append([]domain.Evidence(nil), base...), on(pool[k], "c", cand))...), p)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if after.PES == nil || *after.PES < *before.PES {
+						t.Fatalf("%s=%q + %s=%q, adding %s=%q on %s: %.1f -> %v (%s)", pool[i].Type, pool[i].Value, pool[j].Type, pool[j].Value, pool[k].Type, pool[k].Value, cand, *before.PES, after.PES, after.Vector)
+					}
+				}
+			}
+		}
 	}
 }
 

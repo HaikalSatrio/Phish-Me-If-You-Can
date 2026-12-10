@@ -124,6 +124,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
 {{with .Brief}}
 <section class="verdict{{if .Scored}} level-{{.LevelKey}}{{end}}">
   {{if .Scored}}<p class="verdict-level"><span class="badge level-{{.LevelKey}}">{{.Level}} exposure</span> <span class="muted small">score {{.ScoreText}}</span></p>{{end}}
+  {{if $.ScoreHistory}}<p class="small muted">{{$.ScoreHistory}}</p>{{end}}
   <p class="verdict-headline">{{.Headline}}</p>
   <p>{{.Context}}</p>
   {{if .Next}}<p class="callout"><strong>What to do next:</strong> {{.Next}}</p>{{end}}
@@ -259,7 +260,7 @@ footer { margin-top: 24px; font-size: .75rem; color: var(--muted); }
   <div class="tile"><span>Confirmed profiles</span><strong>{{.ProfileCount}}</strong></div>
   {{if .SourceCount}}<div class="tile"><span>Other public sources</span><strong>{{.SourceCount}}</strong></div>{{end}}
   <div class="tile"><span>Distinct facts scored</span><strong>{{.FactCount}}</strong></div>
-  <div class="tile"><span>Open phishing themes</span><strong>{{.OpenCount}}{{if .Scenarios}}<small class="muted"> / {{len .Scenarios}}</small>{{end}}</strong></div>
+  {{if .Scenarios}}<div class="tile"><span>Open phishing themes</span><strong>{{.OpenCount}}<small class="muted"> / {{len .Scenarios}}</small></strong></div>{{end}}
   <div class="tile"><span>Source coverage</span><strong>{{.Coverage}}</strong></div>
 </div>
 <p class="small muted" style="margin-top:8px">{{if .Vector}}<code>{{.Vector}}</code> · {{.Severity}} · {{end}}{{.PESNote}}</p>

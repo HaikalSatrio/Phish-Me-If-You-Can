@@ -48,7 +48,9 @@ func remediate(r *domain.Report, p domain.Policy, players []player) {
 		for _, k := range g.scenarios[i] {
 			if k == channelIndex {
 				// Closing a channel prerequisite hides every present contact
-				// category, so all of them are cuttable, not one.
+				// category, so all of them are cuttable, not one. An own
+				// account with direct messages keeps the channel open
+				// whatever is hidden, which the enumeration below sees.
 				for _, contact := range g.contact {
 					if all.count[contact] > 0 {
 						candidates[contact] = true

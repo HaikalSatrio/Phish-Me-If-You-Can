@@ -36,6 +36,8 @@ type Authorization struct {
 }
 
 type Input struct {
+	ScoreHistory  string
+	OmitScenarios bool
 	Embedded      bool
 	ID            string
 	Demo          bool
@@ -79,7 +81,8 @@ var categories = map[string]string{
 	"personal_relationship": "Personal relationship",
 	"messaging_account":     "Messaging account", "community": "Online community",
 	"identifier": "ID number", "birth_info": "Birth details",
-	"channel": "A way to reach you",
+	"channel":        "A way to reach you",
+	"direct_message": "Direct messages on a confirmed account",
 }
 
 var scenarioNames = map[string][2]string{
@@ -298,6 +301,7 @@ type option struct {
 }
 
 type view struct {
+	ScoreHistory                                      string
 	Embedded                                          bool
 	ID, Subject, Generated, Policy, Engine, InputHash string
 	Demo                                              bool
@@ -465,6 +469,7 @@ func build(in Input) view {
 		digits = 2
 	}
 	v := view{
+		ScoreHistory:    in.ScoreHistory,
 		ID:              in.ID,
 		Subject:         clean(in.Case.Target.Name),
 		Embedded:        in.Embedded,
@@ -541,6 +546,9 @@ func build(in Input) view {
 			v.PES = fmt.Sprintf("%.1f", *r.PES)
 			v.Vector, v.Severity = r.Vector, r.Severity
 			v.PESNote = "Draft index from 0.0 to 10.0 (PES 1.0 draft): its constants imitate CVSS and are not yet calibrated. It measures the material available to a scammer, not the probability that the person will be phished."
+			if r.Coverage < r.MinimumCoverage {
+				v.PESNote += fmt.Sprintf(" Only %s of the sources completed (the policy expects %s), so this is a lower bound.", v.Coverage, v.MinimumCoverage)
+			}
 		}
 	} else {
 		switch {
@@ -637,7 +645,7 @@ func build(in Input) view {
 	threshold := scenarioThreshold(in)
 	v.Threshold = percent(threshold)
 	v.NarrativeModel = in.NarrativeModel
-	if accepted > 0 {
+	if accepted > 0 && !in.OmitScenarios {
 		for _, s := range r.Scenarios {
 			title, hint := scenarioName(s.ID)
 			x := scenario{ID: s.ID, Name: title, Hint: hint, Open: s.Support >= threshold, Support: percent(s.Support), EvidenceCount: len(s.EvidenceIDs), KeyFacts: keyFacts(s, r.Attributions)}
@@ -682,8 +690,10 @@ func build(in Input) view {
 			}
 			x.Summary = plural(len(x.Steps), "fact") + " in " + plural(x.Places, "place")
 			ids := []string{}
-			for id := range o.Support {
-				ids = append(ids, id)
+			if !in.OmitScenarios {
+				for id := range o.Support {
+					ids = append(ids, id)
+				}
 			}
 			sort.Strings(ids)
 			for _, id := range ids {
@@ -694,6 +704,12 @@ func build(in Input) view {
 		}
 	}
 	v.Brief = Brief(in.Case, r, scenarioThreshold(in))
+	if in.OmitScenarios {
+		v.Brief.Messages = nil
+		if v.Brief.ScoreOutcome != "" {
+			v.Brief.Outcome = v.Brief.ScoreOutcome
+		}
+	}
 	v.Posts = Posts(in.Case)
 	for _, f := range ReviewFacts(in.Case, r) {
 		if f.Status != "counted" && f.Status != "mine" {

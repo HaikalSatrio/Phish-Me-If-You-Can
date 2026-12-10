@@ -173,12 +173,14 @@ function renderPES() {
     : 0;
   if (b.scored && unread)
     note = `Score ${scoreText} · ${unread} of ${r.excluded_coverage.total} pages couldn't be read, so it may be low`;
+  if (b.scored && r.coverage < r.minimum_coverage)
+    note = `Score ${scoreText} · only ${percent(r.coverage)} of searches finished, so it may be low`;
   if (changed()) note = "Save your review to update this";
   else if (r.pes == null && !accepted) note = "Confirm your pages first";
   else if (r.pes == null && r.coverage < r.minimum_coverage)
     note = `Only ${percent(r.coverage)} of searches finished (needs ${percent(r.minimum_coverage)}); search again later`;
   else if (r.pes == null) note = "No personal details found yet";
-  $("pesNote").textContent = note;
+  $("pesNote").textContent = [note, state.view.score_history].filter(Boolean).join(" ? ");
   $("pesNote").title = b.scored && b.vector ? b.vector : "";
   // The full HTML report reads the saved snapshot, like these panels.
   $("fullReportLink").href = `/api/cases/${encodeURIComponent(state.view.id)}/report`;
@@ -245,7 +247,7 @@ function renderBriefing() {
   $("briefFindingsBlock").hidden = !findings.children.length;
 
   const messages = clear($("briefMessages"));
-  for (const m of b.messages || []) {
+  for (const m of (state.output?.scenarios_generated ? b.messages : []) || []) {
     const li = node("li", m.possible ? "possible" : "");
     const head = node("div", "brief-row-head");
     head.append(
@@ -281,9 +283,9 @@ function renderBriefing() {
     }
     steps.append(li);
   }
-  $("briefOutcome").textContent = b.outcome || "";
-  $("briefOutcome").hidden = !b.outcome;
-  $("briefStepsBlock").hidden = !steps.children.length && !b.outcome;
+  $("briefOutcome").textContent = (state.output?.scenarios_generated ? b.outcome : b.score_outcome || b.outcome) || "";
+  $("briefOutcome").hidden = !$("briefOutcome").textContent;
+  $("briefStepsBlock").hidden = !steps.children.length && $("briefOutcome").hidden;
   renderFacts();
   renderPosts();
 }
@@ -517,7 +519,7 @@ function renderScenarios() {
   const r = state.view?.report;
   const list = r?.scenarios || [];
   const accepted = Object.values(r?.identity_states || {}).includes("ACCEPTED");
-  $("scenarios").hidden = !list.length || !accepted || changed() > 0;
+  $("scenarios").hidden = !state.output?.scenarios_generated || !list.length || !accepted || changed() > 0;
   if ($("scenarios").hidden) return;
   const threshold = r.remediation?.scenario_threshold ?? 0.5;
   const ordered = [...list].sort(
@@ -613,6 +615,7 @@ function renderRemediation() {
     m.method === "exact"
       ? "Cheapest combinations found"
       : "Too many categories to calculate exactly";
+  $("remediationOpen").hidden = !state.output?.scenarios_generated;
   $("remediationOpen").textContent = m.open_scenarios.length
     ? `Open at ${threshold} or more of their prerequisites: ${m.open_scenarios.map(scenario).join(", ")}.`
     : `No scenario reaches ${threshold} of its prerequisites; nothing needs hiding under this policy.`;
@@ -760,10 +763,13 @@ async function openCase(id) {
     !window.confirm("You have unsaved decisions. Discard this draft?")
   )
     return;
+  const view = await api(`/api/cases/${encodeURIComponent(id)}`);
   state.claimDraft = new Map();
   state.factDraft = new Map();
-  const view = await api(`/api/cases/${encodeURIComponent(id)}`);
   state.view = view;
+  state.output = null;
+  clear($("generatedScenarios")).hidden = true;
+  $("generateScenarios").hidden = true;
   state.freshFacts = new Set();
   state.graphSelected = null;
   // With no confirmed account the confirmed-only map is empty, so start
@@ -826,10 +832,10 @@ async function openCase(id) {
   renderDiagnostics();
   updateDraftBar();
   renderQuestion();
-  state.output = null;
   showInlineReport(false);
   await refreshHistoryCount();
   persistWorkspace();
+  return true;
 }
 function matchesResult(card, query, view) {
   const terms = query.normalize("NFKC").toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -1565,6 +1571,7 @@ const GRAPH_TYPES = {
   workplace: "Workplace",
   professional_relationship: "Professional relationship",
   messaging_account: "Messaging account",
+  direct_message: "Direct messages",
   community: "Online community",
   identifier: "ID number",
   birth_info: "Birth details",
@@ -2137,6 +2144,7 @@ function watchJob(job) {
   if (state.job?.id === job.id && state.timer) return;
   clearInterval(state.timer);
   state.job = job;
+  state.jobStage = job.stage || "";
   $("query").readOnly = true;
   $("clearQuery").disabled = true;
   $("query").value = state.story.values[0];
@@ -2174,22 +2182,35 @@ async function startSearch() {
   $("permissionDialog").close();
   watchJob(job);
 }
+function releaseJob() {
+  clearInterval(state.timer);
+  state.timer = null;
+  state.job = null;
+  state.jobStage = "";
+  $("query").readOnly = false;
+  $("storyActions").hidden = false;
+  $("storyNote").hidden = false;
+  $("jobPanel").hidden = true;
+  showStoryStep(false);
+  if (state.view) {
+    $("ambientScene").setAttribute("data-step", "3");
+    emitScene("pmiyc:journey", { step: 3 });
+    renderCandidates();
+    renderDetail();
+  }
+  updateDraftBar();
+}
 async function pollJob(id) {
+  if (state.job?.id !== id) return;
   let job;
   try {
     job = await api(`/api/jobs/${encodeURIComponent(id)}`);
   } catch (e) {
+    if (state.job?.id !== id) return;
     if (e.status === 404) {
-      clearInterval(state.timer);
-      state.job = null;
-      $("query").readOnly = false;
-      $("storyActions").hidden = false;
-      $("storyNote").hidden = false;
-      $("jobPanel").hidden = true;
-      $("searchSubmit").disabled = false;
-      showStoryStep(false);
+      releaseJob();
       toast(
-        "The server session changed. Reload the page and check saved cases.",
+        "This search is no longer available. You can start a new round.",
         true,
       );
       return;
@@ -2198,23 +2219,16 @@ async function pollJob(id) {
     setTimeout(() => pollJob(id), 3000);
     return;
   }
+  if (state.job?.id !== id) return;
   state.jobStage = job.stage || "";
   if (job.status === "running") {
     setTimeout(() => pollJob(id), 1000);
     return;
   }
-  clearInterval(state.timer);
-  state.job = null;
-  $("query").readOnly = false;
-  $("storyActions").hidden = false;
-  $("storyNote").hidden = false;
-  showStoryStep(false);
-  $("jobPanel").hidden = true;
-  $("searchSubmit").disabled = false;
   try {
     if (job.case_id) {
-      await openCase(job.case_id);
-      if (job.merge && job.merge.new_candidates) {
+      if (!(await openCase(job.case_id))) return;
+      if (job.merge?.new_candidates) {
         $("candidateFilter").value = "PENDING";
         renderCandidates();
       }
@@ -2231,6 +2245,8 @@ async function pollJob(id) {
       toast(job.error || "Search failed. Check your clues and sources.", true);
   } catch (e) {
     toast(e.message, true);
+  } finally {
+    if (state.job?.id === id) releaseJob();
   }
 }
 
@@ -2433,14 +2449,17 @@ $("deeperForm").addEventListener("submit", async (event) => {
 });
 $("cancelJob").addEventListener("click", async () => {
   if (!state.job) return;
+  const id = state.job.id;
   $("cancelJob").disabled = true;
   try {
-    await api(`/api/jobs/${state.job.id}/cancel`, {
+    await api(`/api/jobs/${id}/cancel`, {
       method: "POST",
       body: "{}",
     });
-    $("jobElapsed").textContent = "Stopping active requests…";
+    if (state.job?.id === id) $("jobElapsed").textContent = "Stopping active requests…";
   } catch (e) {
+    if (state.job?.id !== id) return;
+    $("cancelJob").disabled = false;
     toast(e.message, true);
   }
 });
@@ -2501,7 +2520,9 @@ $("generateScenarios").addEventListener("click", async () => {
   const button = $("generateScenarios");
   button.disabled = true;
   try {
-    const result = await api(`/api/cases/${encodeURIComponent(state.view.id)}/scenarios`, {method:"POST", body:"{}"});
+    const id = state.view.id;
+    const result = await api(`/api/cases/${encodeURIComponent(id)}/scenarios`, {method:"POST", body:"{}"});
+    if (state.view?.id !== id) return;
     state.output = result;
     renderOutput(result);
     persistWorkspace();
@@ -2670,8 +2691,11 @@ async function restoreWorkspace() {
   if (!saved) return false;
   state.restoring = true;
   try {
-    if (saved.caseId) {
-      await openCase(saved.caseId);
+    const restoreCase = async (id) => {
+      try { return await openCase(id); }
+      catch (e) { if (e.status !== 404) throw e; return false; }
+    };
+    if (saved.caseId && await restoreCase(saved.caseId)) {
       const ids = new Set(state.view.cards.map((c) => c.candidate_id));
       for (const [id, decision] of saved.draft || []) if (ids.has(id) && Object.hasOwn(decisions, decision)) state.draft.set(id, decision);
       const relations = new Set((state.view.snapshot.relations || []).map((r) => r.id));
@@ -2687,19 +2711,26 @@ async function restoreWorkspace() {
       $("includeDerived").checked = saved.derived ?? true;
       renderCandidates(); renderDetail(); renderGraph(); updateDraftBar(); showTab(!!saved.graph);
       if (saved.output && !changed()) await showInlineReport(true);
-    } else if (saved.story?.values?.length === 3) {
+    } else if (!saved.caseId && saved.story?.values?.length === 3) {
       state.story = saved.story;
       showStoryStep();
     }
     if (saved.jobId) {
-      const job = await api(`/api/jobs/${encodeURIComponent(saved.jobId)}`);
-      if (job.status === "running") watchJob(job);
-      else if (job.case_id && job.case_id !== state.view?.id) await openCase(job.case_id);
+      let job;
+      try {
+        job = await api(`/api/jobs/${encodeURIComponent(saved.jobId)}`);
+      } catch (e) {
+        if (e.status !== 404) throw e;
+      }
+      if (job?.status === "running") watchJob(job);
+      else if (job?.case_id && job.case_id !== state.view?.id) await restoreCase(job.case_id);
     }
   } finally { state.restoring = false; }
+  persistWorkspace();
   return true;
 }
 function renderOutput(result) {
+  renderPES();
   const out = result.output;
   const container = clear($("consolidatedOutput"));
   const heading = node("div", "output-heading");

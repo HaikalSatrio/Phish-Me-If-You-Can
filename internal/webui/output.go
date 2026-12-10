@@ -10,6 +10,15 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/storage"
 )
 
+func (s *Server) savedScenarios(id string) ([]assessment.Scenario, error) {
+	var scenarios []assessment.Scenario
+	err := storage.Read(filepath.Join(s.options.DataDir, id+".scenarios.json"), &scenarios)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	return scenarios, err
+}
+
 func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	c, err := s.read(id)
@@ -24,20 +33,31 @@ func (s *Server) output(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := filepath.Join(s.options.DataDir, id+".scenarios.json")
-	var scenarios []assessment.Scenario
+	scenarios, err := s.savedScenarios(id)
+	if err != nil {
+		problem(w, 500, "Could not read saved scenarios.")
+		return
+	}
 	if r.Method == "POST" {
 		var input struct{}
 		if err := decode(w, r, &input, 1024); err != nil {
 			problem(w, 400, err.Error())
 			return
 		}
-		scenarios = (assessment.DefensiveScenarios{}).Generate(out)
-		if err := storage.WriteNew(path, scenarios); err != nil && !os.IsExist(err) {
-			problem(w, 500, "Could not save scenarios.")
-			return
+		if scenarios == nil {
+			scenarios = (assessment.DefensiveScenarios{}).Generate(out)
+			if err := storage.WriteNew(path, scenarios); err != nil {
+				if !os.IsExist(err) {
+					problem(w, 500, "Could not save scenarios.")
+					return
+				}
+				scenarios, err = s.savedScenarios(id)
+				if err != nil {
+					problem(w, 500, "Could not read saved scenarios.")
+					return
+				}
+			}
 		}
-	} else {
-		_ = storage.Read(path, &scenarios)
 	}
 	reply(w, 200, map[string]any{"output": out, "scenarios": scenarios, "scenarios_generated": scenarios != nil})
 }

@@ -15,6 +15,12 @@ import (
 // treated as unreachable just because no email is public.
 const ChannelToken = "channel"
 
+// DirectMessageCategory is listed among a scenario's met prerequisites when
+// the channel is a confirmed own account that strangers can message. It names
+// no fact category, so remediation cannot hide it; only the account's message
+// settings close it.
+const DirectMessageCategory = "direct_message"
+
 // outletPage is the text of one encyclopedia or news page that names the
 // subject, folded the way clue values are.
 type outletPage struct {

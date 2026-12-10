@@ -107,26 +107,37 @@ func mergeDeeper(parent, found domain.Case, parentID string, now time.Time) (dom
 		}
 	}
 
-	receipts := map[string]bool{}
-	for _, r := range out.Receipts {
-		receipts[r.URL] = true
+	receipts := map[string]int{}
+	for i, r := range out.Receipts {
+		receipts[r.URL] = i
 	}
 	for _, r := range found.Receipts {
-		if receipts[r.URL] || r.Status == "SUCCESS" && !observedBy(out.Evidence, r) {
+		if r.Status == "SUCCESS" && !observedBy(out.Evidence, r) {
 			continue
 		}
-		receipts[r.URL] = true
+		if i, exists := receipts[r.URL]; exists {
+			if out.Receipts[i].Status != "SUCCESS" && r.Status == "SUCCESS" {
+				out.Receipts[i] = r
+			}
+			continue
+		}
+		receipts[r.URL] = len(out.Receipts)
 		out.Receipts = append(out.Receipts, r)
 	}
-	coverage := map[string]bool{}
-	for _, c := range out.Coverage {
-		coverage[c.Source] = true
+	coverage := map[string]int{}
+	for i, c := range out.Coverage {
+		coverage[c.Source] = i
 	}
 	for _, c := range found.Coverage {
-		if !coverage[c.Source] {
-			coverage[c.Source] = true
-			out.Coverage = append(out.Coverage, c)
+		if i, ok := coverage[c.Source]; ok {
+			previous := out.Coverage[i].Status
+			if c.Status == "SUCCESS" || (previous != "SUCCESS" && previous != "EMPTY" && c.Status != "NOT_CHECKED") {
+				out.Coverage[i] = c
+			}
+			continue
 		}
+		coverage[c.Source] = len(out.Coverage)
+		out.Coverage = append(out.Coverage, c)
 	}
 
 	session := *parent.Search

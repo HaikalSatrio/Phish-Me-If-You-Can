@@ -186,7 +186,12 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	if x := r.ExcludedCoverage; x != nil && x.Completed < x.Total {
 		r.Limitations = append(r.Limitations, fmt.Sprintf("%d of %d result-page reads did not complete (blocked, failed or not checked); they are outside the coverage gate, and facts on those pages are missing, so PES may understate exposure.", x.Total-x.Completed, x.Total))
 	}
-	// Divergent values for single-valued fields require review before scoring.
+	// Divergent values for single-valued fields require review before scoring
+	// under the experimental formula. PES 1.0 counts which categories are
+	// public, and two employers on one profile (a job history, a second role)
+	// still show that a workplace is public, so it keeps both: dropping them
+	// would let an added fact lower the score.
+	pes10 := p.Formula == domain.FormulaPES10Draft
 	conflicts := map[string]map[string]bool{}
 	for _, e := range c.Evidence {
 		if e.Status == "OBSERVED" && r.IdentityStates[e.CandidateID] == "ACCEPTED" && (e.Type == "workplace" || e.Type == "role") {
@@ -212,7 +217,7 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		if notMine && !metadataOnly && e.Status == "OBSERVED" && r.IdentityStates[e.CandidateID] == "ACCEPTED" {
 			r.HeldFacts = append(r.HeldFacts, domain.HeldFact{CandidateID: e.CandidateID, Category: e.Type, Value: e.Value, EvidenceIDs: []string{e.ID}, Reason: "not_mine"})
 		}
-		if notMine || metadataOnly || e.Type == "person_jsonld" || e.SupersededBy != "" || !evidence.Informative(e.Value) || e.Status != "OBSERVED" || e.Confidence == 0 || r.IdentityStates[e.CandidateID] != "ACCEPTED" || len(conflicts[e.CandidateID+":"+e.Type]) > 1 {
+		if notMine || metadataOnly || e.Type == "person_jsonld" || e.SupersededBy != "" || !evidence.Informative(e.Value) || e.Status != "OBSERVED" || e.Confidence == 0 || r.IdentityStates[e.CandidateID] != "ACCEPTED" || !pes10 && len(conflicts[e.CandidateID+":"+e.Type]) > 1 {
 			r.ExcludedIDs = append(r.ExcludedIDs, e.ID)
 			continue
 		}
@@ -225,6 +230,17 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	if len(all) > 0 {
 		d /= float64(len(all))
 		l /= float64(len(all))
+	}
+	if pes10 {
+		divergent := 0
+		for _, values := range conflicts {
+			if len(values) > 1 {
+				divergent++
+			}
+		}
+		if divergent > 0 {
+			r.Limitations = append(r.Limitations, fmt.Sprintf("%d workplace or role field(s) carry more than one value on one account, such as a job history; PES 1.0 counts each, because any of them can carry a pretext. Review which one is current.", divergent))
+		}
 	}
 	r.Dimensions[Names[0]] = domain.Dimension{Value: d, EvidenceIDs: all, Explanation: "Mean discoverability annotation multiplied by evidence confidence across eligible distinct facts."}
 	r.Dimensions[Names[1]] = domain.Dimension{Value: l, EvidenceIDs: all, Explanation: "Experimental linkage proxy: mean candidate confidence multiplied by evidence confidence. Not calibrated cross-platform linkage probability."}
@@ -258,6 +274,18 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 		scenarioIDs = append(scenarioIDs, id)
 	}
 	sort.Strings(scenarioIDs)
+	// Under PES 1.0 a confirmed own account on a platform with direct
+	// messages is a way to reach the subject: it sets CC:P, so it also meets
+	// the channel prerequisite, or a scenario would count as closed while a
+	// stranger can still send the message.
+	var accounts []player
+	dm := false
+	if pes10 {
+		accounts = accountPlayers(c, r.IdentityStates)
+		for _, a := range accounts {
+			dm = dm || a.messaging
+		}
+	}
 	best := domain.Dimension{EvidenceIDs: []string{}, Explanation: "Maximum fraction of satisfied prerequisites among configured scenario classes; partial support does not establish feasibility."}
 	for _, id := range scenarioIDs {
 		s := domain.Scenario{ID: id, Met: []string{}, Missing: []string{}, EvidenceIDs: []string{}}
@@ -272,6 +300,10 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 						s.Met = append(s.Met, contact)
 						s.EvidenceIDs = append(s.EvidenceIDs, byType[contact]...)
 					}
+				}
+				if dm {
+					met = true
+					s.Met = append(s.Met, DirectMessageCategory)
 				}
 				if !met {
 					s.Missing = append(s.Missing, t)
@@ -296,15 +328,22 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 	r.ScoredIDs = all
 	// An accepted profile whose only facts are clues read from its own text
 	// is still exposed; its discoverability and linkability stay zero.
-	if (len(all) > 0 || len(r.DerivedFacts) > 0) && r.Coverage >= p.MinimumCoverage && p.Formula == domain.FormulaPES10Draft {
+	scorable := len(all) > 0 || len(r.DerivedFacts) > 0
+	if scorable && pes10 {
+		// PES 1.0 never falls when a fact is added, so a search where some
+		// sources failed yields a lower bound rather than no score: a source
+		// that did not answer can only have hidden more facts.
+		if r.Coverage < p.MinimumCoverage {
+			r.Limitations = append(r.Limitations, fmt.Sprintf("Only %.0f%% of the declared sources completed (the policy expects %.0f%%), so this score is a lower bound: the sources that did not complete may hold more facts.", r.Coverage*100, p.MinimumCoverage*100))
+		}
 		r.EngineVersion = "0.4.0"
-		players = append(players, accountPlayers(c, r.IdentityStates)...)
+		players = append(players, accounts...)
 		score10(&r, p, players, best.EvidenceIDs)
 		attribute(&r, c, p, players)
 		if p.Remediation != nil {
 			remediate(&r, p, players)
 		}
-	} else if (len(all) > 0 || len(r.DerivedFacts) > 0) && r.Coverage >= p.MinimumCoverage {
+	} else if scorable && !pes10 && r.Coverage >= p.MinimumCoverage {
 		total, weight := 0.0, 0.0
 		for _, n := range Names {
 			total += r.Dimensions[n].Value * p.Weights[n]

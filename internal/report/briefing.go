@@ -52,7 +52,8 @@ type Briefing struct {
 	Public string `json:"public,omitempty"`
 	Steps  []Step `json:"steps,omitempty"`
 	// Outcome says what the steps change, in words.
-	Outcome string `json:"outcome,omitempty"`
+	Outcome      string `json:"outcome,omitempty"`
+	ScoreOutcome string `json:"score_outcome,omitempty"`
 }
 
 // Finding is one kind of exposed information, such as a phone number or the
@@ -375,7 +376,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			var open []string
 			b.Messages, open = messages(r, facts, threshold)
 			if len(open) > 0 {
-				b.Next += " The scam messages below are based only on the pages read so far."
+				b.Next += " This assessment is based only on the pages read so far."
 			}
 			// Surface what was already found even though no score can be
 			// claimed: the details are real, only their effect is unknown.
@@ -464,6 +465,9 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 	default:
 		b.Headline = "Not much about you is public enough to build a convincing personal scam."
 	}
+	if r.Coverage < r.MinimumCoverage {
+		b.Next = fmt.Sprintf("Only %d%% of the searches finished, so this is a minimum: the rest may hold more about you. Run the search again later for the full picture.", percent(r.Coverage))
+	}
 
 	name := accountNamer(cards)
 	places := func(ids []string) []Place {
@@ -529,6 +533,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 		}
 		b.Outcome = "Hiding these details " + change
 		if len(closes) > 0 {
+			b.ScoreOutcome = b.Outcome + "."
 			b.Outcome += ", and makes " + joinHuman(closes) + " hard to write"
 		}
 		b.Outcome += "."

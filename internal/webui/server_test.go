@@ -271,7 +271,7 @@ func TestDeeperResultsMergeIntoParentAndKeepDecisions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := domain.Source{URL: "https://mira.example/talks", ObservedAt: "2026-12-01T10:00:00Z", Collector: "web/test"}
+	source := domain.Source{Rule: "fixture-v1", ResponseSHA256: strings.Repeat("a", 64), URL: "https://mira.example/talks", ObservedAt: "2026-12-01T10:00:00Z", Collector: "web/test"}
 	found := domain.Case{SchemaVersion: "1", Target: parent.Target, Search: &domain.SearchSession{ID: "search-deeper", Provider: "web", RequestsUsed: 5, Attempts: 1, Status: "REVIEW_REQUIRED", UpdatedAt: "2026-12-01T10:00:00Z", Events: []domain.SearchEvent{{Operation: "web:anchor", Status: "SUCCESS"}}},
 		Candidates: []domain.Candidate{
 			{ID: "demo-instagram", RequiresReview: true, ProfileURL: parent.Candidates[1].ProfileURL, Decision: "PENDING", Matches: []string{}, Contradictions: []string{}, Missing: []string{}},
@@ -283,9 +283,24 @@ func TestDeeperResultsMergeIntoParentAndKeepDecisions(t *testing.T) {
 		},
 		Coverage: []domain.Coverage{{Source: "web:anchor", Status: "SUCCESS"}},
 	}
+	original := domain.CollectionReceipt{URL: source.URL, Rule: source.Rule, ObservedAt: source.ObservedAt, Platform: "web", Status: "FAILED", Reason: "Unavailable"}
+	parent.Receipts = []domain.CollectionReceipt{original}
+	retry := original
+	retry.Status, retry.ResponseSHA256, retry.Reason = "SUCCESS", source.ResponseSHA256, "Read page"
+	unsupported := retry
+	unsupported.URL += "/unobserved"
+	found.Receipts = []domain.CollectionReceipt{retry, unsupported}
+	parent.Coverage = []domain.Coverage{{Source: "web:anchor", Status: "FAILED"}, {Source: "previous", Status: "SUCCESS"}, {Source: "empty", Status: "EMPTY"}}
+	found.Coverage = append(found.Coverage, domain.Coverage{Source: "previous", Status: "BLOCKED"}, domain.Coverage{Source: "empty", Status: "FAILED"}, domain.Coverage{Source: "new", Status: "EMPTY"})
 	merged, summary, err := mergeDeeper(parent, found, "0123456789abcdef01234567", time.Now())
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(merged.Receipts) != 1 || merged.Receipts[0] != retry || parent.Receipts[0] != original {
+		t.Fatalf("incorrect receipt recovery: %+v", merged.Receipts)
+	}
+	if len(merged.Coverage) != 4 || merged.Coverage[0].Status != "SUCCESS" || merged.Coverage[1].Status != "SUCCESS" || merged.Coverage[2].Status != "EMPTY" || merged.Coverage[3].Source != "new" || parent.Coverage[0].Status != "FAILED" {
+		t.Fatalf("incorrect cumulative coverage: %+v, parent: %+v", merged.Coverage, parent.Coverage)
 	}
 	if summary.NewCandidates != 1 || summary.NewEvidence != 2 || len(merged.Candidates) != len(parent.Candidates)+1 {
 		t.Fatalf("summary %+v, %d candidates", summary, len(merged.Candidates))

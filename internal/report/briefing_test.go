@@ -122,6 +122,21 @@ func TestBriefingExplainsMissingScore(t *testing.T) {
 	}
 }
 
+// A score from a search where some sources failed is a minimum, and the
+// briefing says so instead of presenting it as complete.
+func TestBriefingCallsAPartialScoreAMinimum(t *testing.T) {
+	c, r := briefingCase()
+	r.Coverage, r.MinimumCoverage = 0.5, 0.75
+	b := Brief(c, r, 0)
+	if !b.Scored || !strings.Contains(b.Next, "Only 50% of the searches finished, so this is a minimum") {
+		t.Fatalf("partial score: scored %v next %q", b.Scored, b.Next)
+	}
+	r.Coverage = 1
+	if b := Brief(c, r, 0); b.Next != "" {
+		t.Errorf("complete search still called partial: %q", b.Next)
+	}
+}
+
 func TestUnscoredFindingsRanksContactFirstWithoutImpact(t *testing.T) {
 	cards := map[string]identity.ReviewCard{
 		"ig":  {CandidateID: "ig", Title: "@mira", URL: "https://www.instagram.com/mira/"},

@@ -79,6 +79,7 @@ type Job struct {
 }
 
 type View struct {
+	ScoreHistory   string                `json:"score_history,omitempty"`
 	ID             string                `json:"id"`
 	Demo           bool                  `json:"demo"`
 	Title          string                `json:"title"`
@@ -304,7 +305,7 @@ func (s *Server) view(id string, c domain.Case) (View, error) {
 	if s.policy.Remediation != nil {
 		threshold = s.policy.Remediation.ScenarioThreshold
 	}
-	return View{ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Facts: report.ReviewFacts(c, r), Posts: report.Posts(c), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c), DeeperClues: deeperClues(c)}, nil
+	return View{ScoreHistory: s.scoreHistory(id, r), ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Facts: report.ReviewFacts(c, r), Posts: report.Posts(c), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c), DeeperClues: deeperClues(c)}, nil
 }
 
 func isDemo(id string, c domain.Case) bool {
@@ -312,9 +313,18 @@ func isDemo(id string, c domain.Case) bool {
 }
 
 func (s *Server) get(w http.ResponseWriter, r *http.Request) {
-	c, err := s.read(r.PathValue("id"))
+	id := r.PathValue("id")
+	if id != "demo" && !caseID.MatchString(id) {
+		problem(w, 404, "Snapshot not found.")
+		return
+	}
+	c, err := s.read(id)
+	if os.IsNotExist(err) {
+		problem(w, 404, "Snapshot not found.")
+		return
+	}
 	if err != nil {
-		problem(w, 404, "Snapshot not found or invalid.")
+		problem(w, 422, "Could not load the saved snapshot.")
 		return
 	}
 	v, err := s.view(r.PathValue("id"), c)
@@ -332,7 +342,7 @@ func (s *Server) save(id string, c domain.Case, audit Audit) error {
 	if err := storage.WriteNew(filepath.Join(s.options.DataDir, id+".audit.json"), audit); err != nil {
 		return err
 	}
-	return storage.WriteNew(filepath.Join(s.options.DataDir, id+".json"), c)
+	return s.writeScoredSnapshot(id, c, audit.Parent)
 }
 
 func (s *Server) list(w http.ResponseWriter, r *http.Request) {
@@ -387,11 +397,16 @@ func (s *Server) exportReport(w http.ResponseWriter, r *http.Request) {
 		problem(w, 422, err.Error())
 		return
 	}
-	in := report.Input{ID: id, Demo: isDemo(id, c), Case: c, Report: scored, Policy: s.policy, GeneratedAt: time.Now(), Embedded: r.URL.Query().Get("embedded") == "1" && r.URL.Query().Get("download") != "1"}
+	saved, err := s.savedScenarios(id)
+	if err != nil {
+		problem(w, 500, "Could not read saved scenarios.")
+		return
+	}
+	in := report.Input{ScoreHistory: s.scoreHistory(id, scored), OmitScenarios: saved == nil, ID: id, Demo: isDemo(id, c), Case: c, Report: scored, Policy: s.policy, GeneratedAt: time.Now(), Embedded: r.URL.Query().Get("embedded") == "1" && r.URL.Query().Get("download") != "1"}
 	if !in.Demo {
 		in.Authorization = s.authorization(id)
 	}
-	if s.options.Narrator.Enabled() && r.URL.Query().Get("narrate") != "0" {
+	if !in.OmitScenarios && s.options.Narrator.Enabled() && r.URL.Query().Get("narrate") == "1" {
 		narratives, trace := scenario.Narrate(r.Context(), s.options.Narrator, in)
 		in.Narratives, in.NarrativeModel = narratives, s.options.Narrator.Model
 		// One line per report in the server's terminal, so a model that is
@@ -996,7 +1011,7 @@ func (s *Server) launch(w http.ResponseWriter, in search.Input, audit Audit, par
 			s.curatePages(ctx, job, &c, audit.Seeds)
 		}
 		if err == nil {
-			err = storage.WriteNew(filepath.Join(s.options.DataDir, id+".json"), c)
+			err = s.writeScoredSnapshot(id, c, audit.Parent)
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
