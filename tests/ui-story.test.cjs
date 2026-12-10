@@ -417,3 +417,90 @@ test("going back preserves answers and editing a clue updates the review", () =>
   assert.equal(ui.read("state.pending.company"), "Orbit Studio");
   assert.equal(ui.read("state.pending.location"), "Jakarta");
 });
+
+function savedPageReview() {
+  return {
+    id: "aaaaaaaaaaaaaaaaaaaaaaaa", title: "Example", demo: false,
+    cards: [{ candidate_id: "seed", name: "Example", url: "https://portfolio.example/", decision: "CONFIRM" }],
+    snapshot: { search: {}, candidates: [], evidence: [] }, questions: [],
+    graph: { nodes: [], edges: [] }, confirmed_graph: { nodes: [], edges: [] },
+  };
+}
+
+test("a failed or cancelled round releases the case for another review", async () => {
+  for (const status of ["error", "cancelled"]) {
+    const ui = setup();
+    const view = savedPageReview();
+    ui.responses.set("/api/jobs/round", {status});
+    ui.read(`state.view = ${JSON.stringify(view)}; state.detail = "claims";
+      state.draft.set("seed","CONFIRM"); state.original = new Map(state.draft);
+      state.job = {id:"round"}; updateDraftBar();`);
+    assert.equal(ui.element("deepSearch").disabled, true);
+    await ui.read('pollJob("round")');
+    assert.equal(ui.element("deepSearch").disabled, false);
+    assert.equal(ui.read("state.view.id"), view.id);
+    assert.equal(JSON.parse(ui.storage.get("pmiyc.workspace.v1")).jobId, null);
+  }
+});
+
+test("restoring a missing job retains the case and clears its saved job ID", async () => {
+  const view = savedPageReview();
+  const ui = setup(new Map([["pmiyc.workspace.v1", JSON.stringify({caseId:view.id, jobId:"expired"})]]));
+  ui.responses.set("/api/cases/" + view.id, view);
+  ui.responses.set("/api/cases", {cases:[]});
+  ui.read(`state.detail = "claims"; const normalFetch = fetch;
+    fetch = (url, options) => url === "/api/jobs/expired"
+      ? Promise.resolve({ok:false, status:404, json:async () => ({error:"Job not found"})})
+      : normalFetch(url, options);`);
+  assert.equal(await ui.read("restoreWorkspace()"), true);
+  assert.equal(ui.read("state.view.id"), view.id);
+  assert.equal(ui.element("deepSearch").disabled, false);
+  assert.equal(JSON.parse(ui.storage.get("pmiyc.workspace.v1")).jobId, null);
+});
+
+
+test("an Output snapshot keeps both scenario panels gated until explicit generation", async () => {
+  const ui = setup();
+  const id = "case-a";
+  const payload = {output:{profiles:[],confidence:{level:"Low",score:0},observed:[],inferred:[],exposures:[]},scenarios_generated:false};
+  ui.responses.set("/api/cases/case-a/output", payload);
+  ui.responses.set("/api/cases/case-a/scenarios", {...payload, scenarios_generated:true, scenarios:[]});
+  ui.read(`state.view = {id:"case-a", cards:[], snapshot:{}, report:{
+    identity_states:{a:"ACCEPTED"}, scenarios:[{id:"test",support:0,met:[],missing:[],evidence_ids:[]}]
+  }, briefing:{headline:"Overview",messages:[{title:"Private example"}]}};`);
+  await ui.read("showInlineReport(true)");
+  assert.equal(ui.element("briefMessagesBlock").hidden, true);
+  assert.equal(ui.element("scenarios").hidden, true);
+  assert.equal(ui.element("generatedScenarios").hidden, true);
+  await ui.element("generateScenarios").events.click[0]();
+  assert.equal(ui.element("briefMessagesBlock").hidden, false);
+  assert.equal(ui.element("scenarios").hidden, false);
+  assert.equal(ui.element("generatedScenarios").hidden, false);
+  assert.deepEqual(ui.requests, ["/api/bootstrap", "/api/cases/"+id+"/output", "/api/cases/"+id+"/scenarios"]);
+});
+
+test("failed case navigation keeps every review draft", async () => {
+  const ui = setup();
+  ui.read(`state.view = {id:"current"}; state.original.set("a","PENDING");
+    state.draft.set("a","CONFIRM"); state.claimDraft.set("claim","ACCEPT");
+    state.factDraft.set("email|example",{decision:"NOT_MINE"});
+    fetch = async () => ({ok:false,status:503,json:async () => ({error:"Try again"})});`);
+  await assert.rejects(ui.read('openCase("another")'), /Try again/);
+  assert.equal(ui.read('state.view.id'), "current");
+  assert.equal(ui.read('state.draft.get("a")'), "CONFIRM");
+  assert.equal(ui.read('state.claimDraft.get("claim")'), "ACCEPT");
+  assert.equal(ui.read('state.factDraft.get("email|example").decision'), "NOT_MINE");
+});
+
+test("refreshing with a deleted case opens a blank workspace and forgets its drafts", async () => {
+  const storage = new Map([["pmiyc.workspace.v1", JSON.stringify({
+    caseId:"missing", draft:[["a","CONFIRM"]], story:{step:2,values:["Previous person","",""]}
+  })]]);
+  const ui = setup(storage);
+  ui.read('fetch = async () => ({ok:false,status:404,json:async () => ({error:"Snapshot not found"})})');
+  assert.equal(await ui.read("restoreWorkspace()"), true);
+  const saved = JSON.parse(storage.get("pmiyc.workspace.v1"));
+  assert.equal(saved.caseId,null);
+  assert.deepEqual(saved.draft,[]);
+  assert.deepEqual(saved.story,{step:0,values:["","",""]});
+});

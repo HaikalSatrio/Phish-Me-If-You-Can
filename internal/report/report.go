@@ -36,6 +36,8 @@ type Authorization struct {
 }
 
 type Input struct {
+	ScoreHistory  string
+	OmitScenarios bool
 	Embedded      bool
 	ID            string
 	Demo          bool
@@ -299,6 +301,7 @@ type option struct {
 }
 
 type view struct {
+	ScoreHistory                                      string
 	Embedded                                          bool
 	ID, Subject, Generated, Policy, Engine, InputHash string
 	Demo                                              bool
@@ -466,6 +469,7 @@ func build(in Input) view {
 		digits = 2
 	}
 	v := view{
+		ScoreHistory:    in.ScoreHistory,
 		ID:              in.ID,
 		Subject:         clean(in.Case.Target.Name),
 		Embedded:        in.Embedded,
@@ -641,7 +645,7 @@ func build(in Input) view {
 	threshold := scenarioThreshold(in)
 	v.Threshold = percent(threshold)
 	v.NarrativeModel = in.NarrativeModel
-	if accepted > 0 {
+	if accepted > 0 && !in.OmitScenarios {
 		for _, s := range r.Scenarios {
 			title, hint := scenarioName(s.ID)
 			x := scenario{ID: s.ID, Name: title, Hint: hint, Open: s.Support >= threshold, Support: percent(s.Support), EvidenceCount: len(s.EvidenceIDs), KeyFacts: keyFacts(s, r.Attributions)}
@@ -686,8 +690,10 @@ func build(in Input) view {
 			}
 			x.Summary = plural(len(x.Steps), "fact") + " in " + plural(x.Places, "place")
 			ids := []string{}
-			for id := range o.Support {
-				ids = append(ids, id)
+			if !in.OmitScenarios {
+				for id := range o.Support {
+					ids = append(ids, id)
+				}
 			}
 			sort.Strings(ids)
 			for _, id := range ids {
@@ -698,6 +704,12 @@ func build(in Input) view {
 		}
 	}
 	v.Brief = Brief(in.Case, r, scenarioThreshold(in))
+	if in.OmitScenarios {
+		v.Brief.Messages = nil
+		if v.Brief.ScoreOutcome != "" {
+			v.Brief.Outcome = v.Brief.ScoreOutcome
+		}
+	}
 	v.Posts = Posts(in.Case)
 	for _, f := range ReviewFacts(in.Case, r) {
 		if f.Status != "counted" && f.Status != "mine" {
