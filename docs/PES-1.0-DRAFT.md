@@ -2,6 +2,8 @@
 
 Status: **draft, implemented in the engine, constants not calibrated.** The UI and CLI score with it by default (`configs/pes-1.0-draft.json`, `internal/scoring/pes10.go`); reports write the vector as `PES:1.0-draft/...`. The legacy `experimental_v2` score (0–100) stays available with `-policy configs/experimental-v2.json`.
 
+> For a one-page overview with worked examples and the calibration checklist, see [PES.md](PES.md).
+
 Implementation notes (December 2026):
 
 - **Implemented:** the Base metrics, formula, Roundup, severity categories and vector string (§3, §5–§7), automatic filling (§9), Shapley per player and remediation as counterfactual scores with the vector after each cut.

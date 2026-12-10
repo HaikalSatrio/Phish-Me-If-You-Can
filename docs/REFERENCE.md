@@ -132,8 +132,9 @@ For GitHub use `search -source github -username octocat`. For Bluesky use `searc
 - [Access reliability, cooldown, DNS and Bing TLS on WSL](ACCESS-RELIABILITY.md): enable with `-config configs/collector-reliable-v4.json`.
 - [Iterative research, identity evidence and education](ITERATIVE-RESEARCH.md)
 - [Architecture](ARCHITECTURE.md)
-- [PES specification](PES_SPEC.md)
-- [CVSS-style PES 1.0 guide (draft, not implemented)](PES-1.0-DRAFT.md)
+- [Personal Exposure Score (PES) overview](PES.md): what PES is, the five metrics, formula, severity bands, worked examples, and calibration protocol.
+- [CVSS-style PES 1.0 draft specification](PES-1.0-DRAFT.md): implemented in the engine, constants not calibrated.
+- [Legacy PES v1 and v2](PES_SPEC.md): retained to reproduce old reports; not comparable with PES 1.0.
 - [Research scope and roadmap](RESEARCH_SCOPE.md)
 
 Project data and reports can contain personal information. The `data/` directory is not included in Git. Storage in this early version is not encrypted.
