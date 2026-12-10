@@ -106,11 +106,29 @@ function platform(value) {
   }
   return "web";
 }
-// The full report of the open case. Once scenarios were requested it asks
-// the local model to write their messages, which takes a minute or two.
+// The full report of the open case. It reads the saved snapshot and any
+// examples already written, so it opens at once.
 function reportURL() {
-  const url = `/api/cases/${encodeURIComponent(state.view.id)}/report`;
-  return state.output?.scenarios_generated ? url + "?narrate=1" : url;
+  return `/api/cases/${encodeURIComponent(state.view.id)}/report`;
+}
+// The local model's example for one scam message, folded under its card.
+function narrativeBlock(n) {
+  const box = node("details", "brief-narrative");
+  box.append(node("summary", "", "How it could look"));
+  const part = (label, text) => {
+    if (!text) return;
+    box.append(node("strong", "brief-narrative-label", label), node("p", "", text));
+  };
+  if (n.summary) box.append(node("p", "", n.summary));
+  part("How it could look (an illustration, not a real message)", n.personalized_example);
+  part("Why it could fool you", n.why_believable);
+  if (n.mitigations?.length) {
+    box.append(node("strong", "brief-narrative-label", "How to spot it"));
+    const list = node("ul", "plain");
+    for (const m of n.mitigations) list.append(node("li", "", m));
+    box.append(list);
+  }
+  return box;
 }
 function safeLink(value, label) {
   const a = node("a", "", label || value);
@@ -274,6 +292,7 @@ function renderBriefing() {
       node("small", "muted", m.description),
       node("p", "", m.why),
     );
+    if (m.narrative) li.append(narrativeBlock(m.narrative));
     messages.append(li);
   }
   $("briefMessagesBlock").hidden = !messages.children.length;
@@ -2611,8 +2630,12 @@ $("includeUnconfirmed").addEventListener("change", renderGraph);
 $("includeDerived").addEventListener("change", renderGraph);
 $("saveReview").addEventListener("click", () => saveCollection().catch((e) => toast(e.message, true)));
 $("deepSearch").addEventListener("click", openCollectionSearch);
+// Generating scenarios is two steps: the quick ones are saved and shown at
+// once, then the local model writes an example for each open scenario, which
+// takes a minute or two. The cards fill in when it is done.
 $("generateScenarios").addEventListener("click", async () => {
   const button = $("generateScenarios");
+  const label = button.textContent;
   button.disabled = true;
   try {
     const id = state.view.id;
@@ -2621,9 +2644,31 @@ $("generateScenarios").addEventListener("click", async () => {
     state.output = result;
     renderOutput(result);
     persistWorkspace();
+    if (!(state.view.briefing?.messages || []).some((m) => m.possible)) return;
+    button.textContent = "Writing examples (about a minute)…";
+    setScenarioNote("The local model is writing an example for each open scenario. The cards fill in when it is done.");
+    try {
+      const written = await api(`/api/cases/${encodeURIComponent(id)}/narratives`, {method:"POST", body:"{}"});
+      if (state.view?.id !== id) return;
+      for (const m of state.view.briefing?.messages || []) {
+        const n = written.narratives?.[m.id];
+        if (n && m.possible) m.narrative = n;
+      }
+      renderBriefing();
+      setScenarioNote(written.written
+        ? `Examples written by a local model (${written.model}) from the details in this report. They are illustrations, not real messages, and may contain mistakes.`
+        : "The local model wrote no example that passed the checks. The scenarios above still stand.");
+    } catch (e) {
+      setScenarioNote("Examples could not be written: " + e.message);
+    }
   } catch (e) { toast(e.message, true); }
-  finally { button.disabled = false; }
+  finally { button.disabled = false; button.textContent = label; }
 });
+function setScenarioNote(text) {
+  const box = clear($("generatedScenarios"));
+  box.hidden = false;
+  box.append(node("p", "muted", text));
+}
 $("saveFacts").addEventListener("click", () => $("factDialog").showModal());
 $("factForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -3234,28 +3279,12 @@ function renderOutput(result) {
   $("generateScenarios").hidden = result.scenarios_generated && !stale;
   $("fullReportLink").href = reportURL();
   if (result.scenarios_generated) {
-    scenarios.append(node("h4", "", "Privacy & security assessment"));
     if (stale) scenarios.append(node("p", "muted", "These were written by an earlier version of the app. Update them to match this snapshot."));
-    const written = node("p", "muted", "The local model writes an example message for each open scenario in the full report. ");
-    const link = node("a", "", "Open them (takes a minute or two)");
-    link.href = reportURL();
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    written.append(link);
-    scenarios.append(written);
-    if (!result.scenarios?.length) scenarios.append(node("p", "muted", "Insufficient evidence for a specific assessment."));
-    const cards = node("div", "assessment-cards");
-    for (const scenario of result.scenarios || []) {
-      const card = node("article", "ev-card");
-      card.append(node("h5", "", scenario.title), node("p", "", scenario.assessment));
-      if (scenario.mitigation) {
-        const fix = node("p", "exposure-fix");
-        fix.append(node("strong", "", "Fix: "), node("span", "", scenario.mitigation));
-        card.append(fix);
-      }
-      cards.append(card);
-    }
-    if (cards.children.length) scenarios.append(cards);
+    const shown = (state.view?.briefing?.messages || []).some((m) => m.narrative);
+    scenarios.append(node("p", "muted", shown
+      ? "Examples were written by a local model from the details in this report. They are illustrations, not real messages, and may contain mistakes."
+      : "Open scenarios are explained above. The full report has everything in one printable page."));
+    if (!result.scenarios?.length) scenarios.hidden = false;
   }
   renderOutputChrome();
 }

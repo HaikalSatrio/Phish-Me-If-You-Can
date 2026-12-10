@@ -79,9 +79,9 @@ type Message struct {
 	Possible    bool   `json:"possible"`
 	Status      string `json:"status"`
 	Why         string `json:"why"`
-	// Narrative is the optional local-model story for a possible message;
-	// only the HTML report carries it.
-	Narrative *Narrative `json:"-"`
+	// Narrative is the optional local-model story for a possible message.
+	// It is attached after the person asks for scenarios.
+	Narrative *Narrative `json:"narrative,omitempty"`
 }
 
 // Step is one concrete action, with the pages where it applies.

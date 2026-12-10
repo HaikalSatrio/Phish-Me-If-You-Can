@@ -682,6 +682,29 @@
   font-size: 0.84rem;
   line-height: 1.5;
 }
+.inline-report .brief-narrative {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--out-line);
+}
+.inline-report .brief-narrative > summary {
+  cursor: pointer;
+  color: var(--out-muted);
+  font-size: 0.78rem;
+}
+.inline-report .brief-narrative-label {
+  display: block;
+  margin-top: 10px;
+  color: var(--out-muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.inline-report .brief-narrative ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 0.82rem;
+}
 .inline-report .output-scenarios {
   padding: 0;
 }

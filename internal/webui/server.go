@@ -189,6 +189,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/cases/{id}", s.get)
 	mux.HandleFunc("GET /api/cases/{id}/output", s.output)
 	mux.HandleFunc("POST /api/cases/{id}/scenarios", s.output)
+	mux.HandleFunc("POST /api/cases/{id}/narratives", s.narrate)
 	mux.HandleFunc("GET /api/cases/{id}/report", s.exportReport)
 	mux.HandleFunc("POST /api/cases/{id}/review", s.review)
 	mux.HandleFunc("POST /api/cases/{id}/relations", s.reviewRelations)
@@ -305,7 +306,16 @@ func (s *Server) view(id string, c domain.Case) (View, error) {
 	if s.policy.Remediation != nil {
 		threshold = s.policy.Remediation.ScenarioThreshold
 	}
-	return View{ScoreHistory: s.scoreHistory(id, r), ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: report.Brief(c, r, threshold), Facts: report.ReviewFacts(c, r), Posts: report.Posts(c), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c), DeeperClues: deeperClues(c)}, nil
+	brief := report.Brief(c, r, threshold)
+	if narratives, err := s.savedNarratives(id); err == nil {
+		for i, m := range brief.Messages {
+			if n, ok := narratives[m.ID]; ok && m.Possible {
+				copy := n
+				brief.Messages[i].Narrative = &copy
+			}
+		}
+	}
+	return View{ScoreHistory: s.scoreHistory(id, r), ID: id, Demo: isDemo(id, c), Title: c.Target.Name, Snapshot: c, Cards: identity.Cards(c), Questions: identity.NextQuestions(c), Report: r, Briefing: brief, Facts: report.ReviewFacts(c, r), Posts: report.Posts(c), Profile: p, Graph: graph.Build(c, graph.Options{Policy: s.policy, IncludeUnconfirmed: true}), ConfirmedGraph: graph.Build(c, graph.Options{Policy: s.policy}), Relevance: relevance(c), DeeperClues: deeperClues(c)}, nil
 }
 
 func isDemo(id string, c domain.Case) bool {
@@ -383,43 +393,48 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string]any{"cases": entries, "warnings": warnings})
 }
 
-// exportReport renders the snapshot as a self-contained HTML report. It
-// carries its own policy: inline styles only, no scripts or remote loads.
-func (s *Server) exportReport(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+// reportInput gathers what the HTML report and the narrator both read: the
+// snapshot, its score, whether scenarios were requested, and the narratives
+// the local model already wrote for it.
+func (s *Server) reportInput(w http.ResponseWriter, id string) (report.Input, bool) {
 	c, err := s.read(id)
 	if err != nil {
 		problem(w, 404, "Snapshot not found or invalid.")
-		return
+		return report.Input{}, false
 	}
 	scored, err := scoring.Calculate(c, s.policy)
 	if err != nil {
 		problem(w, 422, err.Error())
-		return
+		return report.Input{}, false
 	}
 	saved, err := s.savedScenarios(id)
 	if err != nil {
 		problem(w, 500, "Could not read saved scenarios.")
-		return
+		return report.Input{}, false
 	}
-	in := report.Input{ScoreHistory: s.scoreHistory(id, scored), OmitScenarios: saved == nil, ID: id, Demo: isDemo(id, c), Case: c, Report: scored, Policy: s.policy, GeneratedAt: time.Now(), Embedded: r.URL.Query().Get("embedded") == "1" && r.URL.Query().Get("download") != "1"}
+	in := report.Input{ScoreHistory: s.scoreHistory(id, scored), OmitScenarios: saved == nil, ID: id, Demo: isDemo(id, c), Case: c, Report: scored, Policy: s.policy, GeneratedAt: time.Now()}
 	if !in.Demo {
 		in.Authorization = s.authorization(id)
 	}
-	if !in.OmitScenarios && s.options.Narrator.Enabled() && r.URL.Query().Get("narrate") == "1" {
-		narratives, trace := scenario.Narrate(r.Context(), s.options.Narrator, in)
-		in.Narratives, in.NarrativeModel = narratives, s.options.Narrator.Model
-		// One line per report in the server's terminal, so a model that is
-		// down, slow or unhelpful is visible. It carries counts, not facts.
-		note := ""
-		if trace.ErrorCode != "" {
-			note = " · " + trace.ErrorCode
+	if !in.OmitScenarios {
+		if n, err := s.savedNarratives(id); err == nil && len(n) > 0 {
+			in.Narratives, in.NarrativeModel = n, s.options.Narrator.Model
 		}
-		if trace.Note != "" {
-			note += " · " + trace.Note
-		}
-		fmt.Printf("Report %s narratives: %s, %d written, %d dropped, %.1fs%s\n", id, trace.Status, trace.Generated, trace.Dropped, float64(trace.DurationMS)/1000, note)
 	}
+	return in, true
+}
+
+// exportReport renders the snapshot as a self-contained HTML report. It
+// carries its own policy: inline styles only, no scripts or remote loads.
+// It never calls the model: narratives written when scenarios were
+// generated are read from disk, so the report opens at once.
+func (s *Server) exportReport(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	in, ok := s.reportInput(w, id)
+	if !ok {
+		return
+	}
+	in.Embedded = r.URL.Query().Get("embedded") == "1" && r.URL.Query().Get("download") != "1"
 	var b bytes.Buffer
 	if err := report.Render(&b, in); err != nil {
 		problem(w, 500, "Could not build the report.")
@@ -431,6 +446,49 @@ func (s *Server) exportReport(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="pmiyc-report-`+id+`.html"`)
 	}
 	_, _ = w.Write(b.Bytes())
+}
+
+// narrate asks the local model to write an example for each open scenario
+// and saves what passed its checks next to the snapshot. It takes a minute or
+// two, so the app calls it after the quick scenarios are already on screen.
+func (s *Server) narrate(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var input struct{}
+	if err := decode(w, r, &input, 1024); err != nil {
+		problem(w, 400, err.Error())
+		return
+	}
+	if !s.options.Narrator.Enabled() {
+		problem(w, 422, "No local model is set up, so examples cannot be written.")
+		return
+	}
+	in, ok := s.reportInput(w, id)
+	if !ok {
+		return
+	}
+	if in.OmitScenarios {
+		problem(w, 422, "Generate scenarios first.")
+		return
+	}
+	in.Narratives = nil
+	narratives, trace := scenario.Narrate(r.Context(), s.options.Narrator, in)
+	// One line per run in the server's terminal, so a model that is down,
+	// slow or unhelpful is visible. It carries counts, not facts.
+	note := ""
+	if trace.ErrorCode != "" {
+		note = " · " + trace.ErrorCode
+	}
+	if trace.Note != "" {
+		note += " · " + trace.Note
+	}
+	fmt.Printf("Report %s narratives: %s, %d written, %d dropped, %.1fs%s\n", id, trace.Status, trace.Generated, trace.Dropped, float64(trace.DurationMS)/1000, note)
+	if len(narratives) > 0 {
+		if err := s.saveNarratives(id, narratives); err != nil {
+			problem(w, 500, "Could not save the examples.")
+			return
+		}
+	}
+	reply(w, 200, map[string]any{"narratives": narratives, "model": s.options.Narrator.Model, "status": trace.Status, "note": trace.Note, "written": len(narratives)})
 }
 
 var authorizationBasis = map[string]string{

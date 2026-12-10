@@ -9,6 +9,7 @@ import (
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/assessment"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/graph"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/report"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/storage"
 )
 
@@ -19,6 +20,21 @@ func (s *Server) savedScenarios(id string) ([]assessment.Scenario, error) {
 		return nil, nil
 	}
 	return scenarios, err
+}
+
+// savedNarratives reads the examples the local model wrote for a case, keyed
+// by scenario id. A case without any returns an empty map.
+func (s *Server) savedNarratives(id string) (map[string]report.Narrative, error) {
+	var n map[string]report.Narrative
+	err := storage.Read(filepath.Join(s.options.DataDir, id+".narratives.json"), &n)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	return n, err
+}
+
+func (s *Server) saveNarratives(id string, n map[string]report.Narrative) error {
+	return storage.Replace(filepath.Join(s.options.DataDir, id+".narratives.json"), n)
 }
 
 func (s *Server) output(w http.ResponseWriter, r *http.Request) {
