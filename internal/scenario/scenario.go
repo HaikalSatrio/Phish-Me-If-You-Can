@@ -248,7 +248,9 @@ Never name a platform or website. Not "social media", not "LinkedIn", not "Insta
 
 Never name an implied group that was not supplied. If no supplied fact says committee, do not write "join a committee", "committee member" or "participants". Use only roles built from the supplied facts.
 
-The attacker is a role, never a person: "a teaching assistant", "a Red Campus committee member", "an organizer". Never give the attacker a name, a nickname or initials. A named attacker asserts that a real individual attempted a crime.
+The attacker is a role, never a person: "a teaching assistant", "a Red Campus committee member", "an organizer". Never give the attacker a name, a nickname or initials, and never write "an attacker named" or "called". A named attacker asserts that a real individual attempted a crime.
+
+One exception helps the reader stay alert: when a supplied person or relationship fact names someone close to the subject (a friend, relative, colleague or classmate), the attacker may be written as pretending to be that exact person, for example "An attacker pretending to be abang Kristanto, who appears among the subject's public contacts, could approach ...". Use the name exactly as supplied and only in the form "pretending to be [name]" or "posing as [name]". Make clear the real person is not the attacker and did nothing wrong. Do this only for a name that is a supplied fact value; never for a name you made up. When you do, one mitigation must name that person and tell the subject to check with them through a number or account they already know before acting on any request.
 
 The "where" field, when present, says what kind of page a value was read from. Use it only to decide whether an attacker could plausibly have found the value. Never name it in the story: do not write "on his Instagram profile", "from a Facebook post" or "per her LinkedIn".
 
