@@ -130,10 +130,22 @@ if ($Model) {
 # SearXNG gives web search one stable local engine. It needs Docker Desktop;
 # without it the UI still runs and searches public engines.
 if (-not $SkipSearch) {
-    $dockerBin = Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin'
-    $dockerDesktop = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
-    if (-not (Get-Command docker -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $dockerBin 'docker.exe'))) {
-        $env:Path += ";$dockerBin"
+    # Docker Desktop installs machine-wide under Program Files or, for one
+    # user, under AppData\Local\Programs\DockerDesktop.
+    $dockerRoots = @((Join-Path $env:ProgramFiles 'Docker\Docker'), (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop'))
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+        foreach ($root in $dockerRoots) {
+            $bin = Join-Path $root 'resources\bin'
+            if (Test-Path -LiteralPath (Join-Path $bin 'docker.exe')) { $env:Path += ";$bin"; break }
+        }
+    }
+    $dockerDesktop = $null
+    $dockerCli = (Get-Command docker -ErrorAction SilentlyContinue).Source
+    # docker.exe sits in <root>\resources\bin, next to Docker Desktop.exe.
+    if ($dockerCli) { $dockerRoots = @((Split-Path (Split-Path (Split-Path $dockerCli)))) + $dockerRoots }
+    foreach ($root in $dockerRoots) {
+        $exe = Join-Path $root 'Docker Desktop.exe'
+        if (Test-Path -LiteralPath $exe) { $dockerDesktop = $exe; break }
     }
     $searchReady = { try { (Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8888/healthz' -TimeoutSec 2).StatusCode -eq 200 } catch { $false } }
     $dockerReady = { $ErrorActionPreference = 'Continue'; & docker info --format '{{.ServerVersion}}' *> $null; $LASTEXITCODE -eq 0 }
@@ -144,9 +156,16 @@ if (-not $SkipSearch) {
         # not installed silently here.
         Write-Warning 'Docker Desktop is not installed, so local SearXNG was skipped; web search will use public engines. Install it once with: winget install Docker.DockerDesktop'
     } else {
-        if (-not (& $dockerReady) -and (Test-Path -LiteralPath $dockerDesktop)) {
+        if (-not (& $dockerReady)) {
             Write-Host 'Starting Docker Desktop. Waiting for the container engine...'
-            Start-Process -FilePath $dockerDesktop | Out-Null
+            if ($dockerDesktop) {
+                Start-Process -FilePath $dockerDesktop | Out-Null
+            } else {
+                # Recent Docker Desktop CLIs can start the app themselves.
+                $ErrorActionPreference = 'Continue'
+                & docker desktop start --detach *> $null
+                $ErrorActionPreference = 'Stop'
+            }
             Wait-Until $dockerReady $SearchTimeout | Out-Null
         }
         if (-not (& $dockerReady)) {
