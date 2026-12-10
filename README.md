@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.png">
+    <img src="docs/brand/banner-light.png" alt="Phish Me If You Can" width="720">
+  </picture>
+</p>
+
 # Phish Me If You Can
 
 **A consent-based phishing pre-mortem and minimum-cost exposure remediation tool.**
