@@ -974,7 +974,11 @@ function renderCandidates() {
   const order = (c) =>
     (c.decision === "CONFIRM" ? 0 : 10) +
     (rank[relevance[c.candidate_id]?.level] ?? 3);
+  const confirmedLinkedIn = state.view.cards.some((card) =>
+    platform(card.url) === "linkedin" && (state.draft.get(card.candidate_id) || card.decision) === "CONFIRM");
   const cards = state.view.cards
+    .filter((card) => !confirmedLinkedIn || platform(card.url) !== "linkedin" ||
+      (state.draft.get(card.candidate_id) || card.decision) === "CONFIRM")
     .filter((c) =>
       filter === "all"
         ? true
@@ -1076,10 +1080,15 @@ function renderCandidates() {
   }
   persistWorkspace();
 }
-function sourceMeta(container, sources) {
+function sourceMeta(container, sources, candidateURL) {
   for (const s of sources || []) {
+    let sourceURL = s.url;
+    try {
+      const parsed = new URL(sourceURL);
+      if (["127.0.0.1", "localhost", "[::1]"].includes(parsed.hostname) && candidateURL) sourceURL = candidateURL;
+    } catch {}
     container.append(
-      safeLink(s.url, host(s.url)),
+      safeLink(sourceURL, host(sourceURL)),
       node("p", "source-meta", readableDate(s.observed_at)),
     );
     if (s.response_sha256) {
@@ -1254,9 +1263,6 @@ function renderDetail() {
     }
     return;
   }
-  const belonging = node("section", "source-card belongs-section");
-  belonging.append(node("h4", "", "Belongs to collection"), node("p", "source-meta", (state.draft.get(card.candidate_id) || card.decision) === "CONFIRM" ? "Selected" : "Not selected"));
-  content.append(belonging);
   content.append(deeperSearchCard(card));
   if (card.linked_from) {
     const origin = node("section", "source-card");
@@ -1311,7 +1317,7 @@ function renderDetail() {
           page_title: "Page title",
           search_title: "Index title",
           page_description: "Page description",
-          search_snippet: "Index snippet",
+          search_snippet: "Content snippet",
           page_text: "Source text",
           profile_description: "Profile bio",
           page_email: "Email next to the name on this page",
@@ -1345,7 +1351,7 @@ function renderDetail() {
       );
       row.append(details);
     } else row.append(node("blockquote", "", e.value));
-    sourceMeta(row, e.sources);
+    sourceMeta(row, e.sources, card.url);
     content.append(row);
   }
 }
@@ -2456,7 +2462,10 @@ function advanceStory() {
     const query = $("query").value;
     home();
     if (state.view) return;
-    $("query").value = query;
+    state.story = { step: 0, values: [query.trim(), "", ""] };
+    showStoryStep();
+    persistWorkspace();
+    return;
   }
   const input = $("query");
   if (!input.reportValidity()) return;
@@ -2597,6 +2606,7 @@ async function restartSearch(event) {
       if (e.status !== 404) return toast(e.message, true);
     }
   }
+  sessionStorage.setItem("pmiyc.restartName", state.story.values[0] || "");
   window.location.assign($("restartSearch").href);
 }
 for (const id of ["restartSearch", "homeButton", "searchNav"]) {
@@ -2630,39 +2640,13 @@ $("includeUnconfirmed").addEventListener("change", renderGraph);
 $("includeDerived").addEventListener("change", renderGraph);
 $("saveReview").addEventListener("click", () => saveCollection().catch((e) => toast(e.message, true)));
 $("deepSearch").addEventListener("click", openCollectionSearch);
-// Generating scenarios is two steps: the quick ones are saved and shown at
-// once, then the local model writes an example for each open scenario, which
-// takes a minute or two. The cards fill in when it is done.
-$("generateScenarios").addEventListener("click", async () => {
-  const button = $("generateScenarios");
-  const label = button.textContent;
-  button.disabled = true;
-  try {
-    const id = state.view.id;
-    const result = await api(`/api/cases/${encodeURIComponent(id)}/scenarios`, {method:"POST", body:"{}"});
-    if (state.view?.id !== id) return;
-    state.output = result;
-    renderOutput(result);
-    persistWorkspace();
-    if (!(state.view.briefing?.messages || []).some((m) => m.possible)) return;
-    button.textContent = "Writing examples (about a minute)…";
-    setScenarioNote("The local model is writing an example for each open scenario. The cards fill in when it is done.");
-    try {
-      const written = await api(`/api/cases/${encodeURIComponent(id)}/narratives`, {method:"POST", body:"{}"});
-      if (state.view?.id !== id) return;
-      for (const m of state.view.briefing?.messages || []) {
-        const n = written.narratives?.[m.id];
-        if (n && m.possible) m.narrative = n;
-      }
-      renderBriefing();
-      setScenarioNote(written.written
-        ? `Examples written by a local model (${written.model}) from the details in this report. They are illustrations, not real messages, and may contain mistakes.`
-        : "The local model wrote no example that passed the checks. The scenarios above still stand.");
-    } catch (e) {
-      setScenarioNote("Examples could not be written: " + e.message);
-    }
-  } catch (e) { toast(e.message, true); }
-  finally { button.disabled = false; button.textContent = label; }
+$("generateScenarios").addEventListener("click", () => {
+  const container = clear($("generatedScenarios"));
+  container.hidden = false;
+  container.append(node("h3", "", "Scenario preview"),
+    node("p", "muted", "Dummy preview. AI assessment coming soon."),
+    node("p", "", "An impersonated colleague asks you to sign in through an unfamiliar link."),
+    node("p", "", "Verify the request through a known contact and open the service directly."));
 });
 function setScenarioNote(text) {
   const box = clear($("generatedScenarios"));
@@ -2769,6 +2753,8 @@ async function init() {
     $("requestBudget").textContent = `Up to ${boot.request_budget} requests`;
     $("searchDeadline").textContent = `Up to ${boot.timeout_seconds} seconds`;
     if (new URL(window.location.href).searchParams.has("new")) {
+      state.story = { step: 0, values: [sessionStorage.getItem("pmiyc.restartName") || "", "", ""] };
+      sessionStorage.removeItem("pmiyc.restartName");
       showStoryStep();
       if (persistWorkspace()) window.history.replaceState(null, "", window.location.pathname);
       await refreshHistoryCount();
@@ -3239,28 +3225,19 @@ function watchOutputSections() {
   for (const [id] of OUTPUT_SECTIONS) if (!$(id).hidden) outputObserver.observe($(id));
 }
 function renderOutputNav() {
-  const counts = outputCounts();
   const nav = clear($("outputNav"));
-  const list = node("ol", "output-nav-list");
-  for (const [id, label] of OUTPUT_SECTIONS) {
-    const count = counts[id];
-    const badge = id in counts ? $(`${id}Count`) : null;
-    if (badge) badge.textContent = count === "" ? "" : String(count);
-    if ($(id).hidden) continue;
-    const item = node("li");
-    const link = node("a", "", label);
-    link.href = `#${id}`;
-    link.dataset.section = id;
-    if (count !== "" && count !== undefined) link.append(node("span", "count-pill", String(count)));
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      jumpToSection(id);
+  const selected = $("inlineReport").dataset.outputPage || "summary";
+  for (const [key, label] of [["summary", "Summary"], ["details", "Details"], ["scenario", "Scenario"]]) {
+    const button = node("button", "tab" + (selected === key ? " active" : ""), label);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(selected === key));
+    button.addEventListener("click", () => {
+      $("inlineReport").dataset.outputPage = key;
+      renderOutputNav();
     });
-    item.append(link);
-    list.append(item);
+    nav.append(button);
   }
-  nav.append(list);
-  watchOutputSections();
+  $("inlineReport").dataset.outputPage = selected;
 }
 function renderOutputChrome() {
   renderKpis();
@@ -3271,21 +3248,21 @@ function renderOutput(result) {
   renderEvidence(result.output);
   renderFacts();
   const scenarios = clear($("generatedScenarios"));
-  scenarios.hidden = !result.scenarios_generated;
-  // Saved scenarios go stale when an update to the app changes what they are
-  // built from; the button then writes them again.
-  const stale = !!result.scenarios_stale;
-  $("generateScenarios").textContent = stale ? "Update scenarios" : "Generate Scenario";
-  $("generateScenarios").hidden = result.scenarios_generated && !stale;
+  scenarios.hidden = true;
+  $("generateScenarios").hidden = false;
+  $("generateScenarios").textContent = "Preview Scenario";
   $("fullReportLink").href = reportURL();
-  if (result.scenarios_generated) {
-    if (stale) scenarios.append(node("p", "muted", "These were written by an earlier version of the app. Update them to match this snapshot."));
-    const shown = (state.view?.briefing?.messages || []).some((m) => m.narrative);
-    scenarios.append(node("p", "muted", shown
-      ? "Examples were written by a local model from the details in this report. They are illustrations, not real messages, and may contain mistakes."
-      : "Open scenarios are explained above. The full report has everything in one printable page."));
-    if (!result.scenarios?.length) scenarios.hidden = false;
+  const summary = clear($("profileSummary"));
+  const seen = new Set();
+  for (const fact of result.output.observed || []) {
+    const key = fact.category + ":" + fact.label;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const row = node("article", "output-fact");
+    row.append(node("span", "output-category", fact.category), node("strong", "", fact.label));
+    summary.append(row);
   }
+  if (!seen.size) summary.append(node("p", "muted", "No confirmed details yet."));
   renderOutputChrome();
 }
 $("factQuery").addEventListener("input", renderFacts);

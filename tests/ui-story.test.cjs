@@ -74,6 +74,7 @@ function setup(storage = new Map()) {
       if (responses.has(url)) return Promise.resolve({ok:true,json:async () => responses.get(url)});
       return new Promise(() => {});
     },
+    sessionStorage: {setItem:(key,value) => storage.set(key,value),getItem:(key) => storage.get(key) || null,removeItem:(key) => storage.delete(key)},
     localStorage: {setItem:(key,value) => storage.set(key,value),getItem:(key) => storage.get(key) || null},
     setTimeout,
     clearTimeout,
@@ -473,13 +474,13 @@ test("an Output snapshot keeps both scenario panels gated until explicit generat
   assert.equal(ui.element("scenarios").hidden, true);
   assert.equal(ui.element("generatedScenarios").hidden, true);
   await ui.element("generateScenarios").events.click[0]();
-  assert.equal(ui.element("briefMessagesBlock").hidden, false);
-  assert.equal(ui.element("scenarios").hidden, false);
+  assert.equal(ui.element("briefMessagesBlock").hidden, true);
+  assert.equal(ui.element("scenarios").hidden, true);
   assert.equal(ui.element("generatedScenarios").hidden, false);
-  assert.deepEqual(ui.requests, ["/api/bootstrap", "/api/cases/"+id+"/output", "/api/cases/"+id+"/scenarios"]);
+  assert.deepEqual(ui.requests, ["/api/bootstrap", "/api/cases/"+id+"/output"]);
 });
 
-test("the full report link stays plain, and stale scenarios can be updated", async () => {
+test("the full report link stays plain while scenario preview remains a dummy", async () => {
   const ui = setup();
   const payload = {output:{profiles:[],confidence:{level:"Low",score:0},observed:[],inferred:[],exposures:[]},scenarios:[{title:"Old"}]};
   ui.responses.set("/api/cases/case-a/output", {...payload, scenarios_generated:true, scenarios_stale:true});
@@ -487,10 +488,10 @@ test("the full report link stays plain, and stale scenarios can be updated", asy
   ui.read(`state.view = {id:"case-a", cards:[], snapshot:{}, report:{identity_states:{}, scenarios:[]}, briefing:{}};`);
   await ui.read("showInlineReport(true)");
   assert.equal(ui.element("generateScenarios").hidden, false);
-  assert.equal(ui.element("generateScenarios").textContent, "Update scenarios");
+  assert.equal(ui.element("generateScenarios").textContent, "Preview Scenario");
   assert.equal(ui.element("fullReportLink").href, "/api/cases/case-a/report");
   await ui.element("generateScenarios").events.click[0]();
-  assert.equal(ui.element("generateScenarios").hidden, true);
+  assert.equal(ui.element("generateScenarios").hidden, false);
   ui.read("state.output = null");
   assert.equal(ui.read("reportURL()"), "/api/cases/case-a/report");
 });

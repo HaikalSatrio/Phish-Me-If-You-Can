@@ -730,3 +730,29 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 .graph-edge { opacity: 0.42; }
 .graph-node.dim { opacity: 0.45; }
 #nextQuestion { display: none !important; }
+
+#pesNote { display: none; }
+.candidate-card { min-width: 0; overflow: hidden; }
+.candidate-open { min-width: 0; width: 100%; box-sizing: border-box; }
+.candidate-summary { min-width: 0; overflow-wrap: anywhere; }
+.candidate-pick { display: grid; place-items: center; padding: 0; line-height: 1; width: 32px; height: 32px; flex: 0 0 32px; }
+.output-details[hidden], .output-summary[hidden] { display: none; }
+@media (min-width: 1000px) {
+  #caseWorkbench { font-size: 0.92rem; }
+  .candidate-open { padding: 14px; }
+  .metrics { margin-bottom: 18px; }
+}
+
+.candidate-card { padding-bottom: 48px; }
+
+#inlineReport .out-hint { display: none; }
+#inlineReport[data-output-page="summary"] .out-section:not(#outSummary):not(#postsBlock),
+#inlineReport[data-output-page="summary"] #technicalDetails,
+#inlineReport[data-output-page="details"] #outSummary,
+#inlineReport[data-output-page="details"] #outMessages,
+#inlineReport[data-output-page="scenario"] .out-section:not(#outMessages),
+#inlineReport[data-output-page="scenario"] #technicalDetails { display: none; }
+#inlineReport #briefMessagesBlock, #inlineReport #scenarios { display: none; }
+#outputNav { display: flex; flex-wrap: wrap; gap: 8px; }
+#storyNote { display: none; }
+.status-pill { max-width: 100%; overflow-wrap: anywhere; }
