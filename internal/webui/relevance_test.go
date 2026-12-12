@@ -63,3 +63,46 @@ func TestFirstNameAndAffiliationSupportAFullProfileNameForReview(t *testing.T) {
 		t.Fatal("relevance ranking confirmed identity")
 	}
 }
+
+func TestPartOfALongNameMakesAProfileWorthChecking(t *testing.T) {
+	c := domain.Case{Search: &domain.SearchSession{Name: "Mira Anindya Example Putri"}, Candidates: []domain.Candidate{
+		{ID: "short", ProfileURL: "https://www.linkedin.com/in/mira-anindya-demo", DisplayName: "Mira Anindya", Label: "Mira Anindya - Security Student at Orbit University", Decision: "PENDING"},
+		{ID: "firstLast", ProfileURL: "https://www.instagram.com/mira.putri.demo", Label: "Mira Putri (@mira.putri.demo)", Decision: "PENDING"},
+		{ID: "oneWord", ProfileURL: "https://other.example/mira", Label: "Mira - Bakery", Decision: "PENDING"},
+		{ID: "reversed", ProfileURL: "https://other.example/anindya", Label: "Anindya Mira - Pine Labs", Decision: "PENDING"},
+	}}
+	got := relevance(c)
+	for id, want := range map[string]string{"short": "possible", "firstLast": "possible", "oneWord": "unlikely", "reversed": "unlikely"} {
+		if got[id].Level != want {
+			t.Errorf("%s: level %q, want %q (%v)", id, got[id].Level, want, got[id].Reasons)
+		}
+	}
+	if reasons := got["short"].Reasons; len(reasons) == 0 || reasons[0] != "Mentions part of the name: Mira Anindya" {
+		t.Errorf("short: reasons %v", reasons)
+	}
+	// Two words of a two-word name are the whole name: no partial match.
+	if partialName(" | mira | ", "Mira Example") != "" {
+		t.Error("partial match for a two-word name")
+	}
+}
+
+func TestAnInstitutionSiteIsNotEvidenceOfTheSamePerson(t *testing.T) {
+	c := domain.Case{Search: &domain.SearchSession{Name: "Mira Example"}, Candidates: []domain.Candidate{
+		{ID: "seed", ProfileURL: "https://student-activity.orbit.ac.id/mira", Decision: "CONFIRM"},
+		{ID: "classmate", ProfileURL: "https://student-activity.orbit.ac.id/kevin", Label: "Kevin Example - Cyber - Orbit University", Decision: "PENDING"},
+		{ID: "event", ProfileURL: "https://orbit.ac.id/event", Label: "Welcoming party with Mira Example", Decision: "PENDING"},
+		{ID: "ownSite", ProfileURL: "https://mira.example/blog", Label: "Notes on CTF tools", Decision: "PENDING"},
+		{ID: "home", ProfileURL: "https://mira.example/", Decision: "CONFIRM"},
+	}}
+	got := relevance(c)
+	for id, want := range map[string]string{"classmate": "unlikely", "event": "possible", "ownSite": "possible"} {
+		if got[id].Level != want {
+			t.Errorf("%s: level %q, want %q (%v)", id, got[id].Level, want, got[id].Reasons)
+		}
+	}
+	for site, want := range map[string]bool{"orbit.ac.id": true, "orbit.edu": true, "kota.go.id": true, "campus.example": false, "mira.example": false, "orbit.co.id": false} {
+		if sharedSite(site) != want {
+			t.Errorf("sharedSite(%q) = %t, want %t", site, !want, want)
+		}
+	}
+}

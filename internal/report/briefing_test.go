@@ -220,3 +220,30 @@ func TestBriefingOnThePES10Scale(t *testing.T) {
 		t.Errorf("zero score: %+v", b)
 	}
 }
+
+// Severity targets become plain "one step at a time" stages; a target that
+// hides the same categories as the full plan is not repeated.
+func TestBriefingListsSmallerFirstSteps(t *testing.T) {
+	c, r := briefingCase()
+	pes := 9.4
+	r.PES, r.Vector, r.Severity = &pes, "PES:1.0-draft/CC:D/IL:M/PC:H/AL:O/SR:C", "Critical"
+	r.Remediation.PESBefore = 9.4
+	full := r.Remediation.Options[0]
+	r.Remediation.Targets = []domain.RemediationTarget{
+		{Severity: "High", Below: 9, Option: domain.RemediationOption{Categories: []string{"email", "phone"}, PESAfter: 8.4, Actions: []domain.RemediationStep{
+			{Category: "email", Value: "mira@example.org", CandidateID: "ig"}, {Category: "phone", Value: "+62 811 0000 0001", CandidateID: "ig"}, {Category: "phone", Value: "+62 811 0000 0001", CandidateID: "gh"}}}},
+		{Severity: "Medium", Below: 7, Option: full},
+	}
+	b := Brief(c, r, 0)
+	if len(b.Stages) != 1 {
+		t.Fatalf("stages: %+v", b.Stages)
+	}
+	s := b.Stages[0]
+	if s.Level != "High" || s.Text != "Hide your email address and your phone number" || s.Score != "9.4 → 8.4" || s.Details != 2 {
+		t.Errorf("stage: %+v", s)
+	}
+	r.Vector = ""
+	if b := Brief(c, r, 0); len(b.Stages) != 0 {
+		t.Errorf("experimental report got stages: %+v", b.Stages)
+	}
+}

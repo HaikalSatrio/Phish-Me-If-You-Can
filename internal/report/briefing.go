@@ -54,6 +54,20 @@ type Briefing struct {
 	// Outcome says what the steps change, in words.
 	Outcome      string `json:"outcome,omitempty"`
 	ScoreOutcome string `json:"score_outcome,omitempty"`
+	// Stages are smaller first steps under PES 1.0: what to hide to bring
+	// the score down one level at a time, when hiding everything the steps
+	// above list is a lot to ask.
+	Stages []Stage `json:"stages,omitempty"`
+}
+
+// Stage is the least to hide to bring the score down to Level or lower.
+type Stage struct {
+	Level string `json:"level"`
+	Text  string `json:"text"`
+	// Score is the change, such as "9.8 → 6.5"; Details counts the values
+	// to hide.
+	Score   string `json:"score"`
+	Details int    `json:"details"`
 }
 
 // Finding is one kind of exposed information, such as a phone number or the
@@ -540,7 +554,44 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 	} else if len(open) == 0 && len(b.Steps) == 0 {
 		b.Outcome = "Nothing urgent to hide right now. Check again if you post new personal details."
 	}
+	b.Stages = stages(r, cut)
 	return b
+}
+
+// stages turns the report's severity targets into plain steps. A target that
+// hides the same categories as the full plan adds nothing and is left out.
+func stages(r domain.Report, cut *domain.RemediationOption) []Stage {
+	m := r.Remediation
+	if m == nil || r.Vector == "" {
+		return nil
+	}
+	full := ""
+	if cut != nil {
+		full = strings.Join(cut.Categories, ",")
+	}
+	_, from := shownScore(r, m.PESBefore)
+	from = strings.Split(from, " ")[0]
+	var out []Stage
+	for _, target := range m.Targets {
+		o := target.Option
+		if strings.Join(o.Categories, ",") == full {
+			continue
+		}
+		titles := []string{}
+		seen := map[string]bool{}
+		values := map[string]bool{}
+		for _, a := range o.Actions {
+			bk := bucketFor(a.Category)
+			if !seen[bk.key] {
+				seen[bk.key] = true
+				titles = append(titles, strings.ToLower(bk.title[:1])+bk.title[1:])
+			}
+			values[a.Category+"|"+strings.ToLower(clean(a.Value))] = true
+		}
+		_, to := shownScore(r, o.PESAfter)
+		out = append(out, Stage{Level: target.Severity, Text: "Hide " + joinHuman(titles), Score: from + " → " + strings.Split(to, " ")[0], Details: len(values)})
+	}
+	return out
 }
 
 // unscoredFindings lists the details that were already found when the

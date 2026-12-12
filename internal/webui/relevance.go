@@ -110,8 +110,11 @@ func relevance(c domain.Case) map[string]Relevance {
 		if named && len(strings.Fields(name)) == 1 {
 			named = mentionsOneWordName(raw[p.ID], name)
 		}
+		partial := ""
 		if named {
 			r.Reasons = append(r.Reasons, "Mentions the name "+name)
+		} else if partial = partialName(haystack, name); partial != "" {
+			r.Reasons = append(r.Reasons, "Mentions part of the name: "+partial)
 		}
 		context := false
 		seen := map[string]bool{}
@@ -125,7 +128,7 @@ func relevance(c domain.Case) map[string]Relevance {
 				r.Reasons = append(r.Reasons, "Mentions "+match)
 			}
 		}
-		if site := collector.SiteScope(p.ProfileURL); site != "" && confirmedSites[site] && p.Decision != "CONFIRM" {
+		if site := collector.SiteScope(p.ProfileURL); site != "" && confirmedSites[site] && !sharedSite(site) && p.Decision != "CONFIRM" {
 			context = true
 			r.Reasons = append(r.Reasons, "Same website as a confirmed page ("+site+")")
 		}
@@ -154,7 +157,10 @@ func relevance(c domain.Case) map[string]Relevance {
 		switch {
 		case named && context:
 			r.Level = "likely"
-		case named || context:
+		case named || context || partial != "":
+			// Part of a long name, such as the first two of four words on a
+			// profile that shortens the name, is worth a look but never
+			// counts as likely on its own.
 			r.Level = "possible"
 		default:
 			r.Level = "unlikely"
@@ -163,6 +169,47 @@ func relevance(c domain.Case) map[string]Relevance {
 		out[p.ID] = r
 	}
 	return out
+}
+
+// partialName returns two words of a name of three or more words, in their
+// order, that the page shows side by side ("Mira Anindya" or "Mira Putri"
+// for "Mira Anindya Putri"), or "". Profiles often shorten long names, so
+// the full phrase alone misses them.
+func partialName(haystack, name string) string {
+	parts := strings.Fields(name)
+	if len(parts) < 3 {
+		return ""
+	}
+	for i := 0; i < len(parts); i++ {
+		for j := i + 1; j < len(parts); j++ {
+			if len([]rune(parts[i])) < 2 || len([]rune(parts[j])) < 2 {
+				continue
+			}
+			if pair := parts[i] + " " + parts[j]; hasPhrase(haystack, pair) {
+				return pair
+			}
+		}
+	}
+	return ""
+}
+
+// sharedSite reports whether a site is an institution's domain, such as a
+// university, school or government site, that publishes pages about many
+// people. Sharing such a site with a confirmed page says nothing about
+// whose page it is.
+func sharedSite(site string) bool {
+	labels := strings.Split(site, ".")
+	switch labels[len(labels)-1] {
+	case "edu", "gov", "mil", "int":
+		return true
+	}
+	if len(labels) >= 3 && len(labels[len(labels)-1]) == 2 {
+		switch labels[len(labels)-2] {
+		case "ac", "edu", "sch", "go", "gov", "mil", "or", "org":
+			return true
+		}
+	}
+	return false
 }
 
 // Titles and greetings that may stand next to a one-word name without being
