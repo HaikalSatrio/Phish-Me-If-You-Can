@@ -192,21 +192,26 @@
             <p class="eyebrow">ACTIVE CASE</p>
             <h2 id="caseTitle"></h2>
             <p id="caseSubtitle" class="muted"></p>
+            <p id="caseCounts" class="case-counts"></p>
           </div>
+          <aside id="caseDeeper" class="case-deeper" aria-labelledby="deeperTitle" hidden>
+            <h3 id="deeperTitle">Find more about you</h3>
+            <p>Deep Search follows the pages you confirmed to more public pages, such as other accounts, emails in public commits, or posts. New pages come back to your list first; new details can raise your score.</p>
+            <button id="deepSearch" class="button primary" type="button" disabled>Deep Search (0)</button>
+          </aside>
         </div>
         <div id="collectionActions" class="collection-actions">
-          <div id="reviewBar" class="review-bar">
+          <div id="reviewBar" class="review-bar" hidden>
             <strong id="draftSummary">No changes</strong>
             <button id="saveReview" class="button quiet" disabled>Save</button>
           </div>
-          <button id="deepSearch" class="button primary" type="button" disabled>Deep Search (0)</button>
-          <a id="openReport" class="button primary" href="#">Output</a>
+          <a id="openReport" class="button quiet" href="#" hidden>Back to my pages</a>
         </div>
         <section id="inlineReport" class="inline-report" hidden>
           <div class="output-layout">
-            <nav id="outputNav" class="output-nav" aria-label="Output sections"></nav>
+            <p id="outScoreStrip" class="out-score-strip" hidden></p>
+            <nav id="outputNav" class="output-nav" aria-label="Results menu"></nav>
             <div class="output-main">
-              <!-- PES summary of the saved snapshot, built by report.Brief. -->
               <section id="outSummary" class="out-section out-summary" aria-labelledby="briefHeadline" hidden>
                 <div id="briefVerdict" class="brief-verdict">
                   <p id="briefLevel" class="brief-level"></p>
@@ -217,6 +222,7 @@
                   <p id="briefPublic" class="brief-public" hidden></p>
                   <small id="briefCaveat" class="muted"></small>
                   <p class="brief-report-link">
+                    <button id="goFixPlan" class="button primary" type="button" hidden>See the fix plan</button>
                     <a
                       id="fullReportLink"
                       class="button quiet"
@@ -227,8 +233,24 @@
                     >
                   </p>
                 </div>
-                <div id="profileSummary"></div>
-                <dl id="outputKpis" class="output-kpis"></dl>
+                <ul id="outOverviewCards" class="out-overview-cards"></ul>
+              </section>
+
+              <section id="briefStepsBlock" class="out-section" aria-labelledby="stepsTitle" hidden>
+                <header class="out-head">
+                  <div class="out-title"><h3 id="stepsTitle">What to do first</h3><span class="out-count" id="briefStepsBlockCount"></span></div>
+                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="stepsBody">Hide</button>
+                  <p class="out-hint">Start at the top: each step names the pages where the detail appears.</p>
+                </header>
+                <div class="out-body" id="stepsBody">
+                  <ol id="briefSteps" class="brief-steps"></ol>
+                  <p id="briefOutcome" class="brief-outcome"></p>
+                  <div id="briefStagesBlock" hidden>
+                    <h4>Or go one step at a time</h4>
+                    <p class="out-hint">The least to hide to bring your score down to each level.</p>
+                    <ol id="briefStages" class="brief-steps"></ol>
+                  </div>
+                </div>
               </section>
 
               <section id="briefFindingsBlock" class="out-section" aria-labelledby="briefFindingsTitle" hidden>
@@ -239,6 +261,124 @@
                 </header>
                 <div class="out-body" id="briefFindingsBody">
                   <ul id="briefFindings" class="brief-findings"></ul>
+                </div>
+              </section>
+
+              <section id="outScoreParts" class="out-section" aria-labelledby="pesBreakdownTitle" hidden>
+                <section
+                  id="pesBreakdown"
+                  class="pes-breakdown"
+                  aria-labelledby="pesBreakdownTitle"
+                  hidden
+                >
+                  <div class="pes-breakdown-head">
+                    <h3 id="pesBreakdownTitle">
+                      What adds to your score
+                    </h3>
+                    <small id="pesMethod" class="muted"></small>
+                  </div>
+                  <div class="pes-columns">
+                    <div>
+                      <p class="eyebrow">Details</p>
+                      <ol id="pesFacts" class="pes-list"></ol>
+                    </div>
+                    <div>
+                      <p class="eyebrow">Your pages</p>
+                      <ol id="pesAccounts" class="pes-list"></ol>
+                    </div>
+                  </div>
+                </section>
+              </section>
+
+              <section id="outMessages" class="out-section" aria-labelledby="messagesTitle">
+                <header class="out-head">
+                  <div class="out-title"><h3 id="messagesTitle">How a scam could look</h3><span class="out-count" id="outMessagesCount"></span></div>
+                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="messagesBody">Hide</button>
+                  <p class="out-hint">Common kinds of personal scam message, and whether your public details are enough to make one convincing.</p>
+                </header>
+                <div class="out-body" id="messagesBody">
+                  <div id="scenarioStart" class="scenario-start">
+                    <p id="scenarioStartText" class="out-note">We match the details you confirmed against common kinds of personal scam message and show the ones they support, with warning signs. This takes a second and uses no AI.</p>
+                    <button id="generateScenarios" class="button primary" type="button">Generate scenarios</button>
+                  </div>
+                  <div id="briefMessagesBlock" hidden>
+                    <ul id="briefMessages" class="brief-messages"></ul>
+                  </div>
+                  <div class="output-scenarios">
+                    <div id="generatedScenarios" hidden></div>
+                    <button id="writeExamples" class="button quiet" type="button" hidden>Write example messages (local model)</button>
+                  </div>
+                </div>
+              </section>
+
+              <section id="postsBlock" class="out-section" aria-labelledby="postsTitle" hidden>
+                <header class="out-head">
+                  <div class="out-title"><h3 id="postsTitle">What your posts reveal</h3><span class="out-count" id="postsBlockCount"></span></div>
+                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="postsBody">Hide</button>
+                  <p class="out-hint">Each detail was copied from your own posts; a scammer who reads them could mention it to sound like someone who knows you.</p>
+                </header>
+                <div class="out-body" id="postsBody">
+                  <p id="postsStatus" class="out-note"></p>
+                  <div id="postsGroups" class="posts-groups"></div>
+                  <p id="postsUnused" class="muted" hidden></p>
+                </div>
+              </section>
+
+              <section id="outMap" class="out-section" aria-labelledby="mapTitle">
+                <header class="out-head">
+                  <div class="out-title"><h3 id="mapTitle">Exposure map</h3></div>
+                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="mapBody">Hide</button>
+                </header>
+                <div class="out-body" id="mapBody">
+                <section id="graphView" class="graph-panel">
+                  <div class="graph-heading">
+                    <div>
+                      <h3>Connections in the evidence</h3>
+                      <p class="muted">
+                        Facts, claims and clues each account exposes, grouped by
+                        category. Select a node to see its source.
+                      </p>
+                    </div>
+                    <div class="graph-switches">
+                      <label class="check-line"
+                        ><input
+                          id="includeUnconfirmed"
+                          type="checkbox"
+                          checked
+                        /><span>Include unconfirmed candidates</span></label
+                      >
+                      <label class="check-line"
+                        ><input id="includeDerived" type="checkbox" checked /><span
+                          >Show clues read from titles and snippets</span
+                        ></label
+                      >
+                    </div>
+                  </div>
+                  <p id="graphSummary" class="graph-summary"></p>
+                  <div
+                    id="graphFilters"
+                    class="graph-filters"
+                    role="group"
+                    aria-label="Filter by category"
+                  ></div>
+                  <div class="graph-body">
+                    <div id="graphCanvas" class="graph-canvas"></div>
+                    <aside
+                      id="graphDetail"
+                      class="graph-detail"
+                      aria-live="polite"
+                    ></aside>
+                  </div>
+                  <div class="graph-legend">
+                    <span><i class="legend-account"></i>Account</span
+                    ><span><i class="legend-fact"></i>Observed fact or claim</span
+                    ><span><i class="legend-derived"></i>Clue read from text</span
+                    ><span class="muted"
+                      >Dashed: unconfirmed identity, or a clue that may describe
+                      someone else. Thick: shared by several accounts.</span
+                    >
+                  </div>
+                </section>
                 </div>
               </section>
 
@@ -272,48 +412,6 @@
                 </div>
               </section>
 
-              <section id="postsBlock" class="out-section" aria-labelledby="postsTitle" hidden>
-                <header class="out-head">
-                  <div class="out-title"><h3 id="postsTitle">What your posts reveal</h3><span class="out-count" id="postsBlockCount"></span></div>
-                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="postsBody">Hide</button>
-                  <p class="out-hint">Each detail was copied from your own posts; a scammer who reads them could mention it to sound like someone who knows you.</p>
-                </header>
-                <div class="out-body" id="postsBody">
-                  <p id="postsStatus" class="out-note"></p>
-                  <div id="postsGroups" class="posts-groups"></div>
-                  <p id="postsUnused" class="muted" hidden></p>
-                </div>
-              </section>
-
-              <section id="outMessages" class="out-section" aria-labelledby="messagesTitle">
-                <header class="out-head">
-                  <div class="out-title"><h3 id="messagesTitle">Scenario</h3><span class="out-count" id="outMessagesCount"></span></div>
-                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="messagesBody">Hide</button>
-                  <p class="out-hint">Common kinds of personal scam message, and whether your public details are enough to make one convincing.</p>
-                </header>
-                <div class="out-body" id="messagesBody">
-                  <div id="briefMessagesBlock" hidden>
-                    <ul id="briefMessages" class="brief-messages"></ul>
-                  </div>
-                  <div class="output-scenarios">
-                    <button id="generateScenarios" class="button quiet" type="button">Generate Scenario</button>
-                    <div id="generatedScenarios" hidden></div>
-                  </div>
-                </div>
-              </section>
-
-              <section id="briefStepsBlock" class="out-section" aria-labelledby="stepsTitle" hidden>
-                <header class="out-head">
-                  <div class="out-title"><h3 id="stepsTitle">What to do first</h3><span class="out-count" id="briefStepsBlockCount"></span></div>
-                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="stepsBody">Hide</button>
-                  <p class="out-hint">Start at the top: each step names the pages where the detail appears.</p>
-                </header>
-                <div class="out-body" id="stepsBody">
-                  <ol id="briefSteps" class="brief-steps"></ol>
-                  <p id="briefOutcome" class="brief-outcome"></p>
-                </div>
-              </section>
-
               <section id="outEvidence" class="out-section" aria-labelledby="evidenceTitleOut">
                 <header class="out-head">
                   <div class="out-title"><h3 id="evidenceTitleOut">Evidence</h3><span class="out-count" id="outEvidenceCount"></span></div>
@@ -329,31 +427,25 @@
                 </div>
               </section>
 
+              <details id="outSearchLog" class="out-section technical-details">
+                <summary>How we searched</summary>
+              <details id="collectionTrail" class="collection-trail" hidden>
+                <summary id="collectionTrailSummary">Collection trail</summary>
+                <div id="collectionTrailList"></div>
+              </details>
+              <details class="diagnostics" hidden>
+                <summary>
+                  Collection log<span
+                    id="requestCount"
+                  ></span>
+                </summary>
+                <p id="scopeText" class="muted"></p>
+                <div id="diagnosticEvents"></div>
+              </details>
+              </details>
+
               <details id="technicalDetails" class="out-section technical-details" hidden>
                 <summary>Technical details for researchers</summary>
-                <section
-                  id="pesBreakdown"
-                  class="pes-breakdown"
-                  aria-labelledby="pesBreakdownTitle"
-                  hidden
-                >
-                  <div class="pes-breakdown-head">
-                    <h3 id="pesBreakdownTitle">
-                      What raises or lowers the exposure score
-                    </h3>
-                    <small id="pesMethod" class="muted"></small>
-                  </div>
-                  <div class="pes-columns">
-                    <div>
-                      <p class="eyebrow">Facts and contribution</p>
-                      <ol id="pesFacts" class="pes-list"></ol>
-                    </div>
-                    <div>
-                      <p class="eyebrow">Accounts and contribution</p>
-                      <ol id="pesAccounts" class="pes-list"></ol>
-                    </div>
-                  </div>
-                </section>
                 <section
                   id="scenarios"
                   class="pes-breakdown"
@@ -382,11 +474,13 @@
                   <ol id="remediationOptions" class="remediation-list"></ol>
                 </section>
               </details>
+              <!-- PES summary of the saved snapshot, built by report.Brief. -->
+              <p class="output-next"><button id="outputNext" class="button quiet" type="button" hidden></button></p>
             </div>
           </div>
         </section>
         <div id="caseWorkbench">
-          <div class="metrics">
+          <div class="metrics" hidden>
             <div>
               <span>Pages found</span><strong id="candidateCount">0</strong>
             </div>
@@ -400,29 +494,8 @@
               ><small id="pesNote">Confirm your pages first</small>
             </div>
           </div>
-          <details id="collectionTrail" class="collection-trail" hidden>
-            <summary id="collectionTrailSummary">Collection trail</summary>
-            <div id="collectionTrailList"></div>
-          </details>
-          <div class="workspace-toolbar">
-            <div class="tabs" role="tablist" aria-label="Case view">
-              <button
-                class="tab active"
-                id="candidatesTab"
-                role="tab"
-                aria-selected="true"
-              >
-                Candidates & evidence</button
-              ><button
-                class="tab"
-                id="graphTab"
-                role="tab"
-                aria-selected="false"
-              >
-                Exposure map
-              </button>
-            </div>
-            <label class="filter-label" id="filterLabel"
+          <div class="workspace-toolbar" hidden>
+            <label class="filter-label visually-hidden" id="filterLabel"
               >Show<select id="candidateFilter" aria-label="Decision filter">
                 <option value="all">All candidates</option>
                 <option value="likely">Best matches</option>
@@ -433,13 +506,21 @@
               </select></label
             >
           </div>
+          <div id="reviewGuide" class="review-guide">
+            <div class="review-progress">
+              <span id="reviewProgressText"></span>
+              <progress id="reviewProgressBar" class="review-progress-track" max="100" value="0"></progress>
+            </div>
+            <p id="reviewNextHint"></p>
+          </div>
           <div id="resultsSearch" class="results-search">
-            <label for="resultQuery">Filter results</label>
+            <label for="resultQuery" class="visually-hidden">Filter results</label>
             <div class="results-search-field">
-              <input id="resultQuery" type="search" placeholder="Name, username, platform, or evidence…" autocomplete="off" aria-controls="candidateList" />
+              <input id="resultQuery" type="search" placeholder="Filter by name, site, or detail…" autocomplete="off" aria-controls="candidateList" />
               <button id="clearResultQuery" type="button" aria-label="Clear result filter" hidden>×</button>
             </div>
-            <span id="resultCount" role="status" aria-live="polite"></span>
+            <div id="candidateChips" class="candidate-chips" role="group" aria-label="Show"></div>
+            <span id="resultCount" class="result-count" role="status" aria-live="polite"></span>
           </div>
           <div id="candidateView" class="candidate-layout">
             <section class="candidate-column" aria-label="Candidate list">
@@ -448,13 +529,13 @@
                 <h3 id="candidateEmptyTitle">No candidates to review yet</h3>
                 <p id="candidateEmptyText">Check source diagnostics or try another public clue.</p>
               </div>
-              <div id="nextQuestion" class="next-question" hidden></div>
             </section>
             <aside class="evidence-panel panel" aria-label="Candidate evidence">
               <div class="evidence-heading">
-                <p class="eyebrow">CHECK THE CONTEXT</p>
+                <p class="eyebrow">WHY THIS MIGHT BE YOU</p>
                 <h3 id="evidenceTitle">Select a candidate</h3>
                 <p id="evidenceSubtitle" class="muted"></p>
+                <ul id="evidenceReasons" class="evidence-reasons" hidden></ul>
               </div>
               <div
                 class="detail-tabs"
@@ -477,64 +558,14 @@
               <div id="evidenceContent" class="evidence-content"></div>
             </aside>
           </div>
-          <section id="graphView" class="panel graph-panel" hidden>
-            <div class="graph-heading">
-              <div>
-                <h3>Connections in the evidence</h3>
-                <p class="muted">
-                  Facts, claims and clues each account exposes, grouped by
-                  category. Select a node to see its source.
-                </p>
-              </div>
-              <div class="graph-switches">
-                <label class="check-line"
-                  ><input
-                    id="includeUnconfirmed"
-                    type="checkbox"
-                    checked
-                  /><span>Include unconfirmed candidates</span></label
-                >
-                <label class="check-line"
-                  ><input id="includeDerived" type="checkbox" checked /><span
-                    >Show clues read from titles and snippets</span
-                  ></label
-                >
-              </div>
-            </div>
-            <p id="graphSummary" class="graph-summary"></p>
-            <div
-              id="graphFilters"
-              class="graph-filters"
-              role="group"
-              aria-label="Filter by category"
-            ></div>
-            <div class="graph-body">
-              <div id="graphCanvas" class="graph-canvas"></div>
-              <aside
-                id="graphDetail"
-                class="graph-detail"
-                aria-live="polite"
-              ></aside>
-            </div>
-            <div class="graph-legend">
-              <span><i class="legend-account"></i>Account</span
-              ><span><i class="legend-fact"></i>Observed fact or claim</span
-              ><span><i class="legend-derived"></i>Clue read from text</span
-              ><span class="muted"
-                >Dashed: unconfirmed identity, or a clue that may describe
-                someone else. Thick: shared by several accounts.</span
-              >
-            </div>
-          </section>
-          <details class="diagnostics" hidden>
-            <summary>
-              Collection log<span
-                id="requestCount"
-              ></span>
-            </summary>
-            <p id="scopeText" class="muted"></p>
-            <div id="diagnosticEvents"></div>
-          </details>
+          <div id="reviewFooter" class="review-footer">
+            <p role="status" aria-live="polite">
+              <span><strong id="reviewMine">0</strong> yours</span>
+              <span><strong id="reviewNot">0</strong> not you</span>
+              <small>Your choices stay on this device and are saved when you continue. Pages you skip are not counted.</small>
+            </p>
+            <button id="reviewContinue" class="button primary" type="button">See my results</button>
+          </div>
         </div>
       </section>
     </main>
