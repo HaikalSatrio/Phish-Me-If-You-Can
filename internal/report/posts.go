@@ -79,10 +79,10 @@ var (
 	familyRelation  = regexp.MustCompile(`(?i)\b(?:child(?:ren)?|sons?|daughters?|bab(?:y|ies)|anak|putra|putri|bayi|parents?|mothers?|fathers?|moms?|dads?|ibu|ayah|ortu|siblings?|brothers?|sisters?|kakak|adik)\b`)
 	partnerRelation = regexp.MustCompile(`(?i)\b(?:partners?|spouses?|husbands?|wives|wife|boyfriends?|girlfriends?|suami|istri|pacar)\b`)
 	friendRelation  = regexp.MustCompile(`(?i)\b(?:friends?|best ?friends?|teman|sahabat|colleagues?|co-?workers?)\b`)
-	// spouseContext is wording only a married couple's own posts carry: a
-	// shared wedding hashtag, an anniversary, or "paksu" for a husband. A
+	// spouseContext is wording only a married couple's own posts carry: an
+	// anniversary, a prewedding, "couplelife", or "paksu" for a husband. A
 	// guest's "happy wedding" caption does not mark the person it tags.
-	spouseContext = regexp.MustCompile(`(?i)#?runawonderfuljourney|wedding\s*anniversar(?:y|ies)|pre-?wedding|prewed\b|#?couplelife|\bpaksu\b|\bsuami(?:nya)?\b|\bistri(?:nya)?\b|\bhusband\b|\bwife\b`)
+	spouseContext = regexp.MustCompile(`(?i)wedding\s*anniversar(?:y|ies)|pre-?wedding|prewed\b|#?couplelife|\bpaksu\b|\bsuami(?:ku|mu|nya)?\b|\bistri(?:ku|mu|nya)?\b|\bhubby\b|\bhusband\b|\bwife\b`)
 )
 
 // personLetters reduces a name or an @handle to lowercase letters, so "Asher"
@@ -223,8 +223,13 @@ func Posts(c domain.Case) *PostReading {
 			h := personLetters(key)
 			match := ""
 			for name := range named {
-				if strings.HasPrefix(h, name) && len(name) > len(match) {
-					match = name
+				// A full handle that spells the name out ("asherhikaru" for
+				// "Asher") names the same person; a handle that only starts with
+				// it ("dinarp" for "Dina") may be someone else.
+				if h == name || (strings.HasPrefix(h, name) && len(h)-len(name) >= 3) {
+					if len(name) > len(match) {
+						match = name
+					}
 				}
 			}
 			if match == "" {

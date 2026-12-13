@@ -77,7 +77,7 @@ func TestPostsJudgesARelationAcrossThePosts(t *testing.T) {
 	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
 	c.Evidence = []domain.Evidence{
 		{ID: "e1", CandidateID: "ig", Type: "instagram_post", Status: "OBSERVED", Value: `{"caption":"sebagai pengingat buat bapak @rudycontoh kalo terakhir liburan itu udah 1 tahun lalu"}`},
-		{ID: "e2", CandidateID: "ig", Type: "instagram_post", Status: "OBSERVED", Value: `{"caption":"10 years and a half after we met @rudycontoh #RUNAwonderfuljourney #weddingday"}`},
+		{ID: "e2", CandidateID: "ig", Type: "instagram_post", Status: "OBSERVED", Value: `{"caption":"one year already from this moment @rudycontoh #latepost #first #weddinganniversary"}`},
 	}
 	c.CaptionFacts = []domain.CaptionFact{
 		{ID: "f1", CandidateID: "ig", EvidenceID: "e1", Kind: domain.CaptionPerson, Value: "@rudycontoh", Relation: "father", Use: "scammer could pretend to be the father", Useful: true, Source: domain.CaptionFromModel, PostURL: "u1"},
@@ -103,6 +103,25 @@ func TestPostsJudgesARelationAcrossThePosts(t *testing.T) {
 	}
 	if got["@ayahcontoh"].Relation != "father" {
 		t.Fatalf("a father without wedding context changed: %+v", got["@ayahcontoh"])
+	}
+}
+
+// A handle is only the same person as a name when the handle spells the whole
+// name out, not when it merely starts with it.
+func TestPostsKeepsAHandleThatOnlyStartsWithAName(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
+	c.CaptionFacts = []domain.CaptionFact{
+		{ID: "f1", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Dina", Relation: "friend", Useful: true, Source: domain.CaptionFromModel, PostURL: "p1"},
+		{ID: "f2", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "@dinarp", Relation: "friend", Useful: true, Source: domain.CaptionFromModel, PostURL: "p2"},
+	}
+	p := Posts(c)
+	for _, g := range p.Groups {
+		if g.Kind != domain.CaptionPerson {
+			continue
+		}
+		if len(g.Items) != 2 {
+			t.Fatalf("a starting handle was folded into a name: %+v", g.Items)
+		}
 	}
 }
 
