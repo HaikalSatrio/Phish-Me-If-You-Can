@@ -79,6 +79,10 @@ var (
 	familyRelation  = regexp.MustCompile(`(?i)\b(?:child(?:ren)?|sons?|daughters?|bab(?:y|ies)|anak|putra|putri|bayi|parents?|mothers?|fathers?|moms?|dads?|ibu|ayah|ortu|siblings?|brothers?|sisters?|kakak|adik)\b`)
 	partnerRelation = regexp.MustCompile(`(?i)\b(?:partners?|spouses?|husbands?|wives|wife|boyfriends?|girlfriends?|suami|istri|pacar)\b`)
 	friendRelation  = regexp.MustCompile(`(?i)\b(?:friends?|best ?friends?|teman|sahabat|colleagues?|co-?workers?)\b`)
+	// spouseContext is wording only a married couple's own posts carry: a
+	// shared wedding hashtag, an anniversary, or "paksu" for a husband. A
+	// guest's "happy wedding" caption does not mark the person it tags.
+	spouseContext = regexp.MustCompile(`(?i)#?runawonderfuljourney|wedding\s*anniversar(?:y|ies)|pre-?wedding|prewed\b|#?couplelife|\bpaksu\b|\bsuami(?:nya)?\b|\bistri(?:nya)?\b|\bhusband\b|\bwife\b`)
 )
 
 // personLetters reduces a name or an @handle to lowercase letters, so "Asher"
@@ -113,6 +117,43 @@ func Posts(c domain.Case) *PostReading {
 		posts map[string]bool
 	}
 	groups := map[string]map[string]*entry{}
+	// A relation is judged against every post that names the person, not just
+	// the caption one reading quoted: the wedding and anniversary posts name a
+	// husband even when the model never read them.
+	evidenceText := make([]string, 0, len(c.Evidence))
+	for _, e := range c.Evidence {
+		if e.SupersededBy == "" && e.Status == "OBSERVED" && e.Value != "" {
+			evidenceText = append(evidenceText, strings.ToLower(e.Value))
+		}
+	}
+	spouseSeen := map[string]bool{}
+	spouseContextFor := func(value string) bool {
+		key := strings.ToLower(strings.TrimSpace(value))
+		if found, ok := spouseSeen[key]; ok {
+			return found
+		}
+		found := false
+		if token := strings.TrimPrefix(key, "@"); len(token) >= 3 {
+			for _, text := range evidenceText {
+				if strings.Contains(text, token) && spouseContext.MatchString(text) {
+					found = true
+					break
+				}
+			}
+		}
+		spouseSeen[key] = found
+		return found
+	}
+	// relationRank promotes a partner reading to a marriage when the posts
+	// that name that person include a wedding or anniversary, so "bapak" read
+	// from one travel caption does not leave a husband labelled as a father.
+	relationRank := func(relation, value string) int {
+		rank := personRelationRank(relation)
+		if rank == 2 && spouseContextFor(value) {
+			return 4
+		}
+		return rank
+	}
 	absorb := func(f domain.CaptionFact) {
 		// The owner's own name, read from a caption such as "I'm Haikal
 		// Satrio Dewandaru", is identity material used to widen the next
@@ -139,7 +180,7 @@ func Posts(c domain.Case) *PostReading {
 		// person, a more specific relation wins even when the words differ:
 		// the family tie outranks a partner guess made from one outing.
 		switch {
-		case kind == domain.CaptionPerson && f.Relation != "" && personRelationRank(f.Relation) > personRelationRank(e.item.Relation):
+		case kind == domain.CaptionPerson && f.Relation != "" && relationRank(f.Relation, f.Value) > relationRank(e.item.Relation, e.item.Value):
 			e.item.Relation, e.item.Use, e.item.Quote = f.Relation, f.Use, f.Quote
 		case f.Source == domain.CaptionFromModel && e.item.Use == "":
 			e.item.Relation, e.item.Use, e.item.Quote = f.Relation, f.Use, f.Quote
@@ -193,7 +234,7 @@ func Posts(c domain.Case) *PostReading {
 			for url := range e.posts {
 				target.posts[url] = true
 			}
-			if personRelationRank(e.item.Relation) > personRelationRank(target.item.Relation) {
+			if relationRank(e.item.Relation, e.item.Value) > relationRank(target.item.Relation, target.item.Value) {
 				target.item.Relation, target.item.Use, target.item.Quote = e.item.Relation, e.item.Use, e.item.Quote
 			}
 			if !strings.Contains(strings.ToLower(target.item.Value), strings.ToLower(e.item.Value)) {

@@ -70,6 +70,42 @@ func TestPostsPrefersTheFamilyRelationAndFoldsTheHandle(t *testing.T) {
 	}
 }
 
+// A relation is judged across every post naming the person: a wedding or
+// anniversary caption makes the partner reading beat "bapak", which one travel
+// caption used for a husband.
+func TestPostsJudgesARelationAcrossThePosts(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
+	c.Evidence = []domain.Evidence{
+		{ID: "e1", CandidateID: "ig", Type: "instagram_post", Status: "OBSERVED", Value: `{"caption":"sebagai pengingat buat bapak @rudycontoh kalo terakhir liburan itu udah 1 tahun lalu"}`},
+		{ID: "e2", CandidateID: "ig", Type: "instagram_post", Status: "OBSERVED", Value: `{"caption":"10 years and a half after we met @rudycontoh #RUNAwonderfuljourney #weddingday"}`},
+	}
+	c.CaptionFacts = []domain.CaptionFact{
+		{ID: "f1", CandidateID: "ig", EvidenceID: "e1", Kind: domain.CaptionPerson, Value: "@rudycontoh", Relation: "father", Use: "scammer could pretend to be the father", Useful: true, Source: domain.CaptionFromModel, PostURL: "u1"},
+		{ID: "f2", CandidateID: "ig", EvidenceID: "e2", Kind: domain.CaptionPerson, Value: "@rudycontoh", Relation: "partner", Use: "scammer could pretend to be the partner", Useful: true, Source: domain.CaptionFromModel, PostURL: "u2"},
+		{ID: "f3", CandidateID: "ig", EvidenceID: "e1", Kind: domain.CaptionPerson, Value: "@ayahcontoh", Relation: "father", Use: "scammer could pretend to be the father", Useful: true, Source: domain.CaptionFromModel, PostURL: "u1"},
+	}
+	p := Posts(c)
+	var people *PostGroup
+	for i := range p.Groups {
+		if p.Groups[i].Kind == domain.CaptionPerson {
+			people = &p.Groups[i]
+		}
+	}
+	if people == nil {
+		t.Fatalf("no people group: %+v", p.Groups)
+	}
+	got := map[string]PostItem{}
+	for _, it := range people.Items {
+		got[it.Value] = it
+	}
+	if got["@rudycontoh"].Relation != "partner" {
+		t.Fatalf("husband still labelled %q: %+v", got["@rudycontoh"].Relation, got["@rudycontoh"])
+	}
+	if got["@ayahcontoh"].Relation != "father" {
+		t.Fatalf("a father without wedding context changed: %+v", got["@ayahcontoh"])
+	}
+}
+
 // The read counts are kept across all profiles, so the status sums each kind
 // of reading into one sentence and asks for another Deep Search only once.
 func TestReadingStatusSumsReadsAcrossProfiles(t *testing.T) {
