@@ -213,6 +213,7 @@ The engine fills every metric from the evidence of ACCEPTED identities and store
 **Relation to other features:**
 - **Shapley** still explains each fact's contribution, plus which metric that fact determines.
 - **Remediation** is expressed as metric changes, for example "hide the event facts → PC stays H (affiliation and interest remain), SR drops from C to P → 7.7 High becomes 6.9 Medium" for example §8.1. A DM channel cannot be hidden as a fact; only the account's message settings close it.
+- **Severity targets.** Closing every scenario can mean hiding most of a rich profile. The engine therefore also gives, for each band below the current score (below 9.0 High, below 7.0 Medium, below 4.0 Low), the minimum-cost set of categories whose removal brings the score under that band's ceiling (`remediation.targets`). The search is exact over the categories that hold a fact. Every target is reachable, because hiding every story fact leaves 0.0. The briefing shows these as "one step at a time" stages and leaves out a stage that hides the same categories as the full plan.
 - **The coverage gate** no longer withholds the score. Because the Base score never falls when a fact is added, a search where fewer sources completed than the policy expects reports its score as a lower bound, with the completed share in the report's limitations and notes.
 
 ## 10. Calibrating the constants

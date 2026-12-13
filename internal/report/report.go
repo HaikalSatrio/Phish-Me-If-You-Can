@@ -158,6 +158,42 @@ func keyFacts(s domain.Scenario, a *domain.Attributions) []string {
 	return out
 }
 
+// cutOption renders one remediation option: the facts to hide, where they
+// are, and the score and scenario support left. omitScenarios leaves the
+// scenario support out, for an output that does not show scenarios.
+func cutOption(o domain.RemediationOption, best bool, name func(string) string, omitScenarios bool) option {
+	labels := []string{}
+	for _, c := range o.Categories {
+		labels = append(labels, category(c))
+	}
+	x := option{Title: "Hide " + strings.Join(labels, " + "), After: number(o.PESAfter, 1), Cost: number(o.Cost, 1), Best: best, Places: len(o.Actions), VectorAfter: o.VectorAfter}
+	// The same value on several pages is one thing to hide.
+	index := map[string]int{}
+	for _, a := range o.Actions {
+		key := a.Category + "|" + strings.ToLower(a.Value)
+		k, ok := index[key]
+		if !ok {
+			k = len(x.Steps)
+			index[key] = k
+			x.Steps = append(x.Steps, step{Value: clean(a.Value), Label: category(a.Category)})
+		}
+		x.Steps[k].Where = append(x.Steps[k].Where, name(a.CandidateID))
+	}
+	x.Summary = plural(len(x.Steps), "fact") + " in " + plural(x.Places, "place")
+	ids := []string{}
+	if !omitScenarios {
+		for id := range o.Support {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		title, _ := scenarioName(id)
+		x.SupportAfter = append(x.SupportAfter, fmt.Sprintf("%s %d%%", title, percent(o.Support[id])))
+	}
+	return x
+}
+
 func joinHuman(items []string) string {
 	switch len(items) {
 	case 0:
@@ -321,6 +357,7 @@ type view struct {
 	Threshold, OpenCount                              int
 	Before                                            string
 	Options                                           []option
+	Targets                                           []option
 	Limitations                                       []string
 	NarrativeModel                                    string
 	HasNarrative                                      bool
@@ -685,37 +722,13 @@ func build(in Input) view {
 
 	if m := r.Remediation; m != nil {
 		v.Before = number(m.PESBefore, 1)
+		for _, t := range m.Targets {
+			x := cutOption(t.Option, false, name, in.OmitScenarios)
+			x.Title = fmt.Sprintf("Below %s (%s or lower): %s", number(t.Below, 1), t.Severity, x.Title)
+			v.Targets = append(v.Targets, x)
+		}
 		for i, o := range m.Options {
-			labels := []string{}
-			for _, c := range o.Categories {
-				labels = append(labels, category(c))
-			}
-			x := option{Title: "Hide " + strings.Join(labels, " + "), After: number(o.PESAfter, 1), Cost: number(o.Cost, 1), Best: i == 0, Places: len(o.Actions), VectorAfter: o.VectorAfter}
-			// The same value on several pages is one thing to hide.
-			index := map[string]int{}
-			for _, a := range o.Actions {
-				key := a.Category + "|" + strings.ToLower(a.Value)
-				k, ok := index[key]
-				if !ok {
-					k = len(x.Steps)
-					index[key] = k
-					x.Steps = append(x.Steps, step{Value: clean(a.Value), Label: category(a.Category)})
-				}
-				x.Steps[k].Where = append(x.Steps[k].Where, name(a.CandidateID))
-			}
-			x.Summary = plural(len(x.Steps), "fact") + " in " + plural(x.Places, "place")
-			ids := []string{}
-			if !in.OmitScenarios {
-				for id := range o.Support {
-					ids = append(ids, id)
-				}
-			}
-			sort.Strings(ids)
-			for _, id := range ids {
-				title, _ := scenarioName(id)
-				x.SupportAfter = append(x.SupportAfter, fmt.Sprintf("%s %d%%", title, percent(o.Support[id])))
-			}
-			v.Options = append(v.Options, x)
+			v.Options = append(v.Options, cutOption(o, i == 0, name, in.OmitScenarios))
 		}
 	}
 	v.Brief = Brief(in.Case, r, scenarioThreshold(in))

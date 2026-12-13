@@ -181,11 +181,14 @@ test("output stays inline and requests scenarios only when explicitly generated"
   assert.equal(ui.element("caseWorkbench").hidden, true);
   assert.equal(ui.element("reportFrame").attrs.src, undefined);
   assert.equal(ui.element("generatedScenarios").hidden,true);
-  assert.equal(ui.element("openReport").textContent, "Back to results");
+  assert.equal(ui.element("openReport").hidden, false);
+  assert.equal(ui.element("caseDeeper").hidden, false);
   for (const fn of ui.element("openReport").events.click)
     fn({ preventDefault() {} });
   assert.equal(ui.element("inlineReport").hidden, true);
   assert.equal(ui.element("caseWorkbench").hidden, false);
+  assert.equal(ui.element("openReport").hidden, true);
+  assert.equal(ui.element("caseDeeper").hidden, true);
   assert.deepEqual(ui.requests, ["/api/bootstrap",endpoint]);
 });
 
@@ -254,17 +257,26 @@ test("the title starts a blank workspace even with a saved case and old job", as
   assert.ok(!next.requests.includes("/api/cases/old"));
 });
 
-test("candidate plus toggles selection and batch deep search uses all saved candidates", () => {
+test("Me and Not me toggle a row and batch deep search uses all saved candidates", () => {
   const ui = setup();
   ui.read(`state.view={id:"case",cards:[{candidate_id:"a",name:"Mira",url:"https://github.com/mira",decision:"PENDING"}],snapshot:{candidates:[],evidence:[],search:{}},deeper_clues:{a:{name:"Mira Example",username:"mira",platform:"github"}}};state.selected="a";state.detail="claims";state.draft.set("a","PENDING");state.original.set("a","PENDING");`);
   ui.element("candidateFilter").value = "all";
   ui.read("renderCandidates()");
-  let button = ui.element("candidateList").children[0].children.at(-1);
-  assert.equal(button.textContent,"+");
-  button.events.click[0]();
+  const actions = () => ui.element("candidateList").children[0].children[1].children[0].children[1].children;
+  let [me, notMe] = actions();
+  assert.equal(me.textContent,"Me");
+  assert.equal(notMe.textContent,"Not me");
+  me.events.click[0]();
   assert.equal(ui.read('state.draft.get("a")'),"CONFIRM");
-  button = ui.element("candidateList").children[0].children.at(-1);
-  button.events.click[0]();
+  [me, notMe] = actions();
+  assert.equal(me.attrs["aria-pressed"],"true");
+  me.events.click[0]();
+  assert.equal(ui.read('state.draft.get("a")'),"PENDING");
+  [me, notMe] = actions();
+  notMe.events.click[0]();
+  assert.equal(ui.read('state.draft.get("a")'),"REJECT");
+  notMe = actions()[1];
+  notMe.events.click[0]();
   assert.equal(ui.read('state.draft.get("a")'),"PENDING");
   ui.read(`state.view.cards[0].decision="CONFIRM";state.view.cards.push({candidate_id:"b",name:"Mira Example",url:"https://portfolio.example/",decision:"CONFIRM"});state.draft=new Map(state.view.cards.map(c=>[c.candidate_id,c.decision]));state.original=new Map(state.draft);updateDraftBar();openCollectionSearch();`);
   assert.equal(ui.element("deepSearch").textContent,"Deep Search (2)");
@@ -286,6 +298,88 @@ test("Save persists deselection without generating output or scenarios", async (
   assert.equal(ui.read("changed()"),0);
   assert.equal(ui.element("inlineReport").hidden,true);
   assert.equal(ui.requests.some(url=>url.endsWith("/output") || url.endsWith("/scenarios")),false);
+});
+
+test("candidates are grouped by relevance and the unlikely group starts folded", () => {
+  const ui = setup();
+  const cards = [
+    {candidate_id:"a",name:"Mira Example",url:"https://mira.example/",decision:"PENDING"},
+    {candidate_id:"b",name:"Mira",url:"https://github.com/mira",decision:"PENDING"},
+    {candidate_id:"c",name:"Mira E.",url:"https://campus.example/mira",decision:"PENDING"},
+    {candidate_id:"d",name:"M. Example",url:"https://example.org/m",decision:"PENDING"},
+  ];
+  const relevance = {a:{level:"likely",reasons:["Mentions Orbit University"]},b:{level:"likely",reasons:[]},c:{level:"possible",reasons:[]},d:{level:"unlikely",reasons:[]}};
+  ui.read(`state.view=${JSON.stringify({id:"case",cards,relevance,snapshot:{evidence:[]}})};state.draft=new Map(state.view.cards.map(c=>[c.candidate_id,c.decision]));state.original=new Map(state.draft);`);
+  ui.element("candidateFilter").value = "all";
+  ui.element("graphView").hidden = true;
+  ui.read("renderCandidates()");
+  const groups = ui.element("candidateList").children;
+  assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["Likely you","Maybe","Probably not you"]);
+  assert.equal(groups[0].children[1].children.length, 2);
+  assert.equal(groups[2].children.length, 1, "unlikely rows stay folded");
+  assert.equal(ui.element("reviewProgressText").textContent, "0 of 3 pages worth checking are done");
+  assert.match(ui.element("reviewNextHint").textContent, /the 2 likely matches/);
+  const bulk = groups[0].children[0].children[1];
+  assert.equal(bulk.textContent, "Mark all 2 as me");
+  bulk.events.click[0]();
+  assert.equal(ui.read('state.draft.get("a")+state.draft.get("b")'), "CONFIRMCONFIRM");
+  assert.equal(ui.element("reviewMine").textContent, 2);
+  assert.equal(ui.element("reviewProgressText").textContent, "2 of 3 pages worth checking are done");
+  const chips = ui.element("candidateChips").children;
+  assert.deepEqual(chips.map(c => c.children[0].textContent + " " + c.children[1].textContent), ["All 4","Not checked 2","Mine 2","Not me 0"]);
+  ui.element("candidateList").children[2].children[0].children[0].events.click[0]();
+  assert.equal(ui.element("candidateList").children[2].children[1].children.length, 1, "unlikely group opens on click");
+  assert.deepEqual(ui.requests, ["/api/bootstrap"]);
+});
+
+test("long groups render in batches of fifty", () => {
+  const ui = setup();
+  const cards = Array.from({length:120}, (_, i) => ({candidate_id:"c"+i,name:"Mira "+i,url:"https://example.org/"+i,decision:"PENDING"}));
+  ui.read(`state.view=${JSON.stringify({id:"case",cards,relevance:{},snapshot:{evidence:[]}})};state.draft=new Map(state.view.cards.map(c=>[c.candidate_id,c.decision]));state.original=new Map(state.draft);`);
+  ui.element("candidateFilter").value = "all";
+  ui.read("renderCandidates()");
+  let group = ui.element("candidateList").children[0];
+  assert.equal(group.children[1].children.length, 50);
+  assert.equal(group.children[2].textContent, "Show 50 more of 70 in Maybe");
+  group.children[2].events.click[0]();
+  group = ui.element("candidateList").children[0];
+  assert.equal(group.children[1].children.length, 100);
+});
+
+test("See my results saves unsaved choices before opening the output", async () => {
+  const ui = setup();
+  const id="aaaaaaaaaaaaaaaaaaaaaaaa", nextId="bbbbbbbbbbbbbbbbbbbbbbbb";
+  const saved={id:nextId,title:"Mira",cards:[{candidate_id:"a",name:"Mira Example",url:"https://github.com/mira",decision:"CONFIRM"}],snapshot:{candidates:[],evidence:[],search:{}},graph:{nodes:[],edges:[]},confirmed_graph:{nodes:[],edges:[]},questions:[]};
+  ui.responses.set(`/api/cases/${id}/review`,saved);
+  ui.responses.set(`/api/cases/${nextId}`,saved);
+  ui.responses.set("/api/cases",{cases:[]});
+  ui.responses.set(`/api/cases/${nextId}/output`,{output:{profiles:[],confidence:{level:"Low",score:25,basis:[],limitation:"Heuristic"},observed:[],inferred:[],correlations:[],exposures:[]},scenarios_generated:false});
+  ui.read(`state.view={...${JSON.stringify(saved)},id:"${id}",cards:[{candidate_id:"a",name:"Mira Example",url:"https://github.com/mira",decision:"PENDING"}]};state.original.set("a","PENDING");state.draft.set("a","CONFIRM");`);
+  await ui.element("reviewContinue").events.click[0]();
+  assert.equal(ui.read("state.view.id"), nextId);
+  assert.ok(ui.requests.indexOf(`/api/cases/${id}/review`) < ui.requests.indexOf(`/api/cases/${nextId}/output`));
+  assert.equal(ui.element("inlineReport").hidden, false);
+});
+
+test("results show one menu at a time, skip empty menus and offer the next one", () => {
+  const ui = setup();
+  const sections = ["outSummary","briefStepsBlock","briefFindingsBlock","outScoreParts","postsBlock","outMessages","outMap","factsBlock","outEvidence","outSearchLog","technicalDetails"];
+  for (const id of sections) ui.element(id).classList = { toggle(name, on) { if (name === "menu-off") this.off = on; } };
+  ui.read('state.view = {cards: [], snapshot: {}, facts: [{status:"needs_confirmation"},{status:"counted"}], briefing: {steps:[{text:"a"}]}};');
+  ui.element("briefStepsBlock").hidden = true;
+  ui.read("renderOutputNav()");
+  const tabs = () => ui.element("outputNav").children[0].children.map((item) => item.children[0]);
+  assert.deepEqual(tabs().map((t) => t.dataset.menu), ["overview","why","scams","map","details","more"]);
+  assert.equal(tabs()[0].attrs["aria-current"], "page");
+  assert.equal(tabs()[4].children.at(-1).textContent, "1");
+  const visible = () => sections.filter((id) => !ui.element(id).classList.off);
+  assert.deepEqual(visible(), ["outSummary"]);
+  assert.equal(ui.element("outputNext").textContent, "Next: Why →");
+  ui.element("outputNext").events.click[0]();
+  assert.deepEqual(visible(), ["briefFindingsBlock","outScoreParts","postsBlock"]);
+  tabs().at(-1).events.click[0]();
+  assert.deepEqual(visible(), ["outSearchLog","technicalDetails"]);
+  assert.equal(ui.element("outputNext").hidden, true);
 });
 
 test("scene follows input progression and typing without receiving user data", () => {
@@ -473,25 +567,45 @@ test("an Output snapshot keeps both scenario panels gated until explicit generat
   assert.equal(ui.element("briefMessagesBlock").hidden, true);
   assert.equal(ui.element("scenarios").hidden, true);
   assert.equal(ui.element("generatedScenarios").hidden, true);
+  assert.equal(ui.element("scenarioStart").hidden, false);
   await ui.element("generateScenarios").events.click[0]();
-  assert.equal(ui.element("briefMessagesBlock").hidden, true);
-  assert.equal(ui.element("scenarios").hidden, true);
+  assert.equal(ui.element("briefMessagesBlock").hidden, false);
+  assert.equal(ui.element("scenarios").hidden, false);
   assert.equal(ui.element("generatedScenarios").hidden, false);
-  assert.deepEqual(ui.requests, ["/api/bootstrap", "/api/cases/"+id+"/output"]);
+  assert.equal(ui.element("scenarioStart").hidden, true);
+  assert.deepEqual(ui.requests, ["/api/bootstrap", "/api/cases/"+id+"/output", "/api/cases/"+id+"/scenarios"]);
 });
 
-test("the full report link stays plain while scenario preview remains a dummy", async () => {
+test("a local model writes scam examples only when asked, after scenarios exist", async () => {
+  const ui = setup();
+  const payload = {output:{profiles:[],confidence:{level:"Low",score:0},observed:[],inferred:[],exposures:[]},scenarios_generated:true,scenarios:[]};
+  ui.responses.set("/api/cases/case-a/output", payload);
+  ui.responses.set("/api/cases/case-a/narratives", {narratives:{recruiter:{summary:"A fake recruiter"}}, model:"local-test", written:1});
+  ui.read(`state.view = {id:"case-a", cards:[], snapshot:{}, report:{identity_states:{}, scenarios:[]},
+    briefing:{headline:"Overview", messages:[{id:"recruiter", title:"Fake recruiter", possible:true}, {id:"bank", title:"Bank call", possible:false}]}};`);
+  await ui.read("showInlineReport(true)");
+  assert.equal(ui.element("writeExamples").hidden, false);
+  assert.ok(!ui.requests.includes("/api/cases/case-a/narratives"));
+  await ui.element("writeExamples").events.click[0]();
+  assert.ok(ui.requests.includes("/api/cases/case-a/narratives"));
+  assert.equal(ui.read('state.view.briefing.messages[0].narrative.summary'), "A fake recruiter");
+  assert.equal(ui.read('state.view.briefing.messages[1].narrative'), undefined);
+  assert.equal(ui.element("writeExamples").hidden, true);
+  assert.match(ui.element("generatedScenarios").children[0].textContent, /local-test/);
+});
+
+test("the full report link stays plain, and stale scenarios can be updated", async () => {
   const ui = setup();
   const payload = {output:{profiles:[],confidence:{level:"Low",score:0},observed:[],inferred:[],exposures:[]},scenarios:[{title:"Old"}]};
   ui.responses.set("/api/cases/case-a/output", {...payload, scenarios_generated:true, scenarios_stale:true});
   ui.responses.set("/api/cases/case-a/scenarios", {...payload, scenarios_generated:true, scenarios_stale:false});
   ui.read(`state.view = {id:"case-a", cards:[], snapshot:{}, report:{identity_states:{}, scenarios:[]}, briefing:{}};`);
   await ui.read("showInlineReport(true)");
-  assert.equal(ui.element("generateScenarios").hidden, false);
-  assert.equal(ui.element("generateScenarios").textContent, "Preview Scenario");
+  assert.equal(ui.element("scenarioStart").hidden, false);
+  assert.equal(ui.element("generateScenarios").textContent, "Update scenarios");
   assert.equal(ui.element("fullReportLink").href, "/api/cases/case-a/report");
   await ui.element("generateScenarios").events.click[0]();
-  assert.equal(ui.element("generateScenarios").hidden, false);
+  assert.equal(ui.element("scenarioStart").hidden, true);
   ui.read("state.output = null");
   assert.equal(ui.read("reportURL()"), "/api/cases/case-a/report");
 });

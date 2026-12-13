@@ -481,6 +481,18 @@ type Remediation struct {
 	OpenScenarios []string            `json:"open_scenarios"`
 	PESBefore     float64             `json:"pes_before"`
 	Options       []RemediationOption `json:"options"`
+	// Targets are smaller first steps under PES 1.0: for each severity band
+	// below the current score, the cheapest categories to hide so the score
+	// falls into that band or lower, highest band first.
+	Targets []RemediationTarget `json:"targets,omitempty"`
+}
+
+// RemediationTarget is the cheapest set of categories to hide so PES 1.0
+// falls below Below, the floor of the band above Severity.
+type RemediationTarget struct {
+	Severity string            `json:"severity"`
+	Below    float64           `json:"below"`
+	Option   RemediationOption `json:"option"`
 }
 
 type RemediationOption struct {

@@ -23,6 +23,10 @@ const state = {
   graphSelected: null,
   output: null,
   restoring: false,
+  // Candidate list: which relevance groups are open and how many rows each shows.
+  groupOpen: {},
+  outputMenu: "overview",
+  groupLimit: {},
 };
 const decisions = {
   PENDING: "Not reviewed",
@@ -247,9 +251,7 @@ function renderBriefing() {
   if (b.confirm) {
     const go = node("button", "button quiet", "Check them");
     go.type = "button";
-    go.addEventListener("click", () =>
-      $("factsBlock").scrollIntoView({ behavior: "smooth", block: "start" }),
-    );
+    go.addEventListener("click", () => showOutputMenu("details", "factsBlock"));
     confirm.append(node("span", "", `${b.confirm} `), go);
   }
   confirm.hidden = !b.confirm;
@@ -319,7 +321,18 @@ function renderBriefing() {
   }
   $("briefOutcome").textContent = (state.output?.scenarios_generated ? b.outcome : b.score_outcome || b.outcome) || "";
   $("briefOutcome").hidden = !$("briefOutcome").textContent;
-  $("briefStepsBlock").hidden = !steps.children.length && $("briefOutcome").hidden;
+  // Smaller first steps: the least to hide to reach each lower level.
+  const stages = clear($("briefStages"));
+  for (const s of b.stages || []) {
+    const text = node("p");
+    const details = `${s.details} ${s.details === 1 ? "detail" : "details"}`;
+    text.append(node("strong", "", `Down to ${s.level} or lower:`), ` ${s.text} `, node("small", "muted", `· ${details} · score ${s.score}`));
+    const li = node("li");
+    li.append(text);
+    stages.append(li);
+  }
+  $("briefStagesBlock").hidden = !stages.children.length;
+  $("briefStepsBlock").hidden = !steps.children.length && $("briefOutcome").hidden && !stages.children.length;
   renderFacts();
   renderPosts();
 }
@@ -540,6 +553,7 @@ function accountName(id) {
 function renderPESBreakdown() {
   const a = state.view?.report?.attributions;
   $("pesBreakdown").hidden = !a || changed() > 0;
+  $("outScoreParts").hidden = $("pesBreakdown").hidden;
   if (!a) return;
   // PES 1.0 runs 0-10, so shares need two decimals to stay readable.
   const digits = state.view.report.vector ? 2 : 1;
@@ -851,14 +865,19 @@ async function showInlineReport(show) {
   }
   $("inlineReport").hidden = !show;
   $("caseWorkbench").hidden = show;
-  $("openReport").textContent = show ? "Back to results" : "Output";
+  $("openReport").hidden = !show;
+  // Deep Search sits beside the case title on the results, in plain view.
+  $("caseDeeper").hidden = !show;
   if (show) {
     const id = state.view.id;
     $("consolidatedOutput").textContent = "Loading output…";
     const result = await api(`/api/cases/${encodeURIComponent(id)}/output`);
     if (state.view?.id !== id) return;
     state.output = result;
+    state.outputMenu = "overview";
     renderOutput(result);
+    // The map is drawn when its menu opens, so its layout fits the page.
+    window.scrollTo?.({ top: 0 });
   }
   persistWorkspace();
 }
@@ -877,6 +896,11 @@ async function openCase(id) {
   const view = await api(`/api/cases/${encodeURIComponent(id)}`);
   state.claimDraft = new Map();
   state.factDraft = new Map();
+  // A saved review reopens the same search, so its open groups stay open.
+  if (state.view?.title !== view.title) {
+    state.groupOpen = {};
+    state.groupLimit = {};
+  }
   state.view = view;
   state.output = null;
   clear($("generatedScenarios")).hidden = true;
@@ -934,6 +958,9 @@ async function openCase(id) {
     ),
   );
   $("sourceCount").textContent = sources.size;
+  $("caseCounts").textContent = view.cards.length
+    ? `${plural(view.cards.length, "page")} found on ${plural(sources.size, "website")}`
+    : "";
   $("confirmedCount").textContent = view.cards.filter(
     (c) => c.decision === "CONFIRM",
   ).length;
@@ -945,7 +972,6 @@ async function openCase(id) {
   renderGraph();
   renderDiagnostics();
   updateDraftBar();
-  renderQuestion();
   showInlineReport(false);
   await refreshHistoryCount();
   persistWorkspace();
@@ -964,34 +990,246 @@ function matchesResult(card, query, view) {
   const text = values([card.name, card.title, card.url, platforms[platform(card.url)], card.names, card.claims, card.social_posts, evidence]).join(" ").normalize("NFKC").toLocaleLowerCase();
   return terms.every((term) => text.includes(term));
 }
+// Candidates are grouped by how many search clues their own text repeats.
+// The grouping only orders the review; every row still needs a decision.
+const CANDIDATE_GROUPS = [
+  { key: "likely", label: "Likely you", hint: "Your name plus another clue you gave, or linked from a page you confirmed", bulk: "me" },
+  { key: "possible", label: "Maybe", hint: "Your name or username, but nothing else confirms it yet" },
+  { key: "unlikely", label: "Probably not you", hint: "Repeats neither your full name nor your other clues. Not counted unless you mark it", bulk: "not" },
+];
+const CANDIDATE_BATCH = 50;
+const CANDIDATE_CHIPS = [
+  ["all", "All"],
+  ["PENDING", "Not checked"],
+  ["CONFIRM", "Mine"],
+  ["REJECT", "Not me"],
+];
+function candidateDecision(card) {
+  return state.draft.get(card.candidate_id) || card.decision;
+}
+function candidateGroup(card) {
+  const level = state.view.relevance?.[card.candidate_id]?.level;
+  return CANDIDATE_GROUPS.some((g) => g.key === level) ? level : "possible";
+}
+function candidateLabel(card) {
+  return card.name || card.title || host(card.url);
+}
+function candidateBadge(p) {
+  if (p === "web") return "WEB";
+  if (p === "instagram") return "IG";
+  if (p === "github") return "GH";
+  return (platforms[p] || p || "?").slice(0, 2).toUpperCase();
+}
+// One line of the candidate's own public text, so a row can be judged
+// without opening it.
+function candidateSnippet(card) {
+  const own = (state.view.snapshot?.evidence || []).filter(
+    (e) => e.candidate_id === card.candidate_id && e.status !== "REJECTED" && typeof e.value === "string",
+  );
+  const pick = ["page_description", "bio", "profile_bio", "headline", "page_title"]
+    .map((type) => own.find((e) => e.type === type && e.value.trim()))
+    .find(Boolean);
+  return (pick?.value || card.title || "").replace(/\s+/g, " ").trim().slice(0, 220);
+}
+// Me and Not me toggle: a second click returns the row to Not checked.
+function decideCandidate(id, decision) {
+  if (state.job) return;
+  const card = state.view?.cards.find((c) => c.candidate_id === id);
+  if (!card) return;
+  state.draft.set(id, candidateDecision(card) === decision ? "PENDING" : decision);
+  renderCandidates();
+  renderDetail();
+  updateDraftBar();
+}
+function decisionButton(className, label, pressed, onClick, describe) {
+  const button = node("button", className + (pressed ? " pressed" : ""), label);
+  button.type = "button";
+  button.disabled = !!state.job;
+  button.setAttribute("aria-pressed", String(pressed));
+  button.setAttribute("aria-label", describe);
+  button.addEventListener("click", onClick);
+  return button;
+}
+function candidateRow(card) {
+  const p = platform(card.url);
+  const decision = candidateDecision(card);
+  const label = candidateLabel(card);
+  const row = node(
+    "li",
+    "candidate-row" +
+      (card.candidate_id === state.selected ? " selected" : "") +
+      (decision === "REJECT" ? " rejected" : "") +
+      (decision === "CONFIRM" ? " confirmed" : ""),
+  );
+  const open = node("button", "candidate-open");
+  open.type = "button";
+  open.setAttribute("aria-pressed", String(card.candidate_id === state.selected));
+  open.setAttribute("aria-label", `Show why ${label} on ${platforms[p] || host(card.url)} might be you`);
+  const summary = node("span", "candidate-summary");
+  const top = node("span", "candidate-line");
+  top.append(
+    node("strong", "", label),
+    node("span", "account-label", `${platforms[p] || p} · ${host(card.url)}`),
+  );
+  if (decision !== state.original.get(card.candidate_id))
+    top.append(node("span", "draft-mark", "not saved yet"));
+  const detail = node("span", "candidate-detail");
+  const reasons = state.view.relevance?.[card.candidate_id]?.reasons || [];
+  const clues = card.linked_from ? ["Linked from " + host(card.linked_from), ...reasons] : reasons;
+  for (const reason of clues.slice(0, 2)) detail.append(node("span", "reason-chip", reason));
+  const snippet = candidateSnippet(card);
+  if (snippet) detail.append(node("span", "candidate-snippet", snippet));
+  summary.append(top, detail);
+  open.append(node("span", "avatar " + p, candidateBadge(p)), summary);
+  open.addEventListener("click", () => {
+    state.selected = card.candidate_id;
+    renderCandidates();
+    renderDetail();
+  });
+  const actions = node("div", "row-actions");
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", "Is this you?");
+  actions.append(
+    decisionButton("decide-me", "Me", decision === "CONFIRM", () => decideCandidate(card.candidate_id, "CONFIRM"), `${label} is me`),
+    decisionButton("decide-not", "Not me", decision === "REJECT", () => decideCandidate(card.candidate_id, "REJECT"), `${label} is not me`),
+  );
+  row.append(open, actions);
+  return row;
+}
+function renderCandidateGroup(list, group, cards, searching) {
+  const section = node("section", "candidate-group");
+  section.setAttribute("aria-label", group.label);
+  const hasMine = cards.some((c) => candidateDecision(c) === "CONFIRM" || c.candidate_id === state.selected);
+  const open = state.groupOpen[group.key] ?? (searching || hasMine || group.key !== "unlikely");
+  const head = node("div", "group-head");
+  const toggle = node("button", "group-toggle");
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", String(open));
+  const title = node("span", "group-title");
+  title.append(node("strong", "", group.label), node("span", "group-count", ` (${cards.length})`));
+  toggle.append(node("span", "group-chevron" + (open ? " open" : ""), "›"), title, node("span", "group-hint", group.hint));
+  toggle.addEventListener("click", () => {
+    state.groupOpen[group.key] = !open;
+    renderCandidates();
+  });
+  head.append(toggle);
+  const pending = cards.filter((c) => candidateDecision(c) === "PENDING");
+  if (group.bulk && pending.length > 1) {
+    const decision = group.bulk === "me" ? "CONFIRM" : "REJECT";
+    const bulk = node(
+      "button",
+      "group-bulk",
+      group.bulk === "me" ? `Mark all ${pending.length} as me` : `Mark all ${pending.length} as not me`,
+    );
+    bulk.type = "button";
+    bulk.disabled = !!state.job;
+    bulk.addEventListener("click", () => {
+      for (const c of pending) state.draft.set(c.candidate_id, decision);
+      renderCandidates();
+      renderDetail();
+      updateDraftBar();
+    });
+    head.append(bulk);
+  }
+  section.append(head);
+  if (open) {
+    // Long result lists are drawn in batches so hundreds of pages stay fast.
+    const limit = state.groupLimit[group.key] || CANDIDATE_BATCH;
+    const rows = node("ul", "group-rows");
+    for (const card of cards.slice(0, limit)) rows.append(candidateRow(card));
+    section.append(rows);
+    if (cards.length > limit) {
+      const more = node("button", "group-more", `Show ${Math.min(CANDIDATE_BATCH, cards.length - limit)} more of ${cards.length - limit} in ${group.label}`);
+      more.type = "button";
+      more.addEventListener("click", () => {
+        state.groupLimit[group.key] = limit + CANDIDATE_BATCH;
+        renderCandidates();
+      });
+      section.append(more);
+    }
+  }
+  list.append(section);
+}
+function renderCandidateChips() {
+  const box = clear($("candidateChips"));
+  const filter = $("candidateFilter").value;
+  for (const [value, label] of CANDIDATE_CHIPS) {
+    const count = value === "all"
+      ? state.view.cards.length
+      : state.view.cards.filter((c) => candidateDecision(c) === value).length;
+    const chip = node("button", "candidate-chip" + (filter === value ? " active" : ""));
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", String(filter === value));
+    chip.append(node("span", "", label), node("span", "chip-count", String(count)));
+    chip.addEventListener("click", () => {
+      $("candidateFilter").value = value;
+      renderCandidates();
+    });
+    box.append(chip);
+  }
+}
+// Progress counts the groups worth checking, so a long tail of unlikely
+// pages never makes the review look unfinished.
+function renderReviewGuide() {
+  const cards = state.view.cards;
+  const worth = cards.filter((c) => candidateGroup(c) !== "unlikely");
+  const checked = worth.filter((c) => candidateDecision(c) !== "PENDING").length;
+  const likelyLeft = cards.filter((c) => candidateGroup(c) === "likely" && candidateDecision(c) === "PENDING").length;
+  const maybeLeft = cards.filter((c) => candidateGroup(c) === "possible" && candidateDecision(c) === "PENDING").length;
+  const hasLikely = cards.some((c) => candidateGroup(c) === "likely");
+  $("reviewGuide").hidden = !cards.length;
+  $("reviewProgressText").textContent = worth.length
+    ? `${checked} of ${worth.length} pages worth checking are done`
+    : "No page repeats your name and clues yet";
+  $("reviewProgressBar").value = worth.length ? Math.round((checked / worth.length) * 100) : 0;
+  $("reviewNextHint").textContent = likelyLeft
+    ? `Next: check ${likelyLeft === 1 ? "the likely match" : `the ${likelyLeft} likely matches`}. They decide most of your score.`
+    : !hasLikely && maybeLeft
+      ? "No strong match yet. Start with Maybe, or search again with a company or school."
+      : maybeLeft
+        ? "Likely matches done. Check Maybe if you like, or see your results now."
+        : "Everything worth checking is done. See your results.";
+  const mine = cards.filter((c) => candidateDecision(c) === "CONFIRM").length;
+  $("reviewMine").textContent = mine;
+  $("reviewNot").textContent = cards.filter((c) => candidateDecision(c) === "REJECT").length;
+  $("reviewContinue").disabled = !!state.job;
+}
+// The panel explains the selected row; the row itself holds Me / Not me.
+function renderDetailReasons() {
+  const card = state.view?.cards.find((c) => c.candidate_id === state.selected);
+  const reasons = clear($("evidenceReasons"));
+  const list = card
+    ? [...(card.linked_from ? ["Linked from " + host(card.linked_from)] : []), ...(state.view.relevance?.[card.candidate_id]?.reasons || [])]
+    : [];
+  for (const reason of list) reasons.append(node("li", "", reason));
+  reasons.hidden = !list.length;
+}
 function renderCandidates() {
   if (!state.view) return;
   const list = clear($("candidateList"));
   const filter = $("candidateFilter").value;
   const relevance = state.view.relevance || {};
-  const rank = { likely: 0, possible: 1, unlikely: 2 };
-  // Saved decisions, not drafts, set the order, so cards do not jump on click.
-  const order = (c) =>
-    (c.decision === "CONFIRM" ? 0 : 10) +
-    (rank[relevance[c.candidate_id]?.level] ?? 3);
+  const query = $("resultQuery").value;
+  // Saved decisions, not drafts, set the order, so rows do not jump on click.
+  const order = (c) => (c.decision === "CONFIRM" ? 0 : 1);
   const confirmedLinkedIn = state.view.cards.some((card) =>
-    platform(card.url) === "linkedin" && (state.draft.get(card.candidate_id) || card.decision) === "CONFIRM");
+    platform(card.url) === "linkedin" && candidateDecision(card) === "CONFIRM");
   const cards = state.view.cards
     .filter((card) => !confirmedLinkedIn || platform(card.url) !== "linkedin" ||
-      (state.draft.get(card.candidate_id) || card.decision) === "CONFIRM")
+      candidateDecision(card) === "CONFIRM")
     .filter((c) =>
       filter === "all"
         ? true
         : filter === "likely"
           ? relevance[c.candidate_id]?.level === "likely"
-          : (state.draft.get(c.candidate_id) || c.decision) === filter,
+          : candidateDecision(c) === filter,
     )
-    .filter((c) => matchesResult(c, $("resultQuery").value, state.view))
+    .filter((c) => matchesResult(c, query, state.view))
     .map((c, i) => [c, i])
     .sort((a, b) => order(a[0]) - order(b[0]) || a[1] - b[1])
     .map(([c]) => c);
   $("noCandidates").hidden = !!cards.length;
-  $("clearResultQuery").hidden = !$("resultQuery").value;
+  $("clearResultQuery").hidden = !query;
   $("resultCount").textContent = `${cards.length} of ${state.view.cards.length} candidates`;
   $("candidateEmptyTitle").textContent = state.view.cards.length ? "No matching results" : "No candidates to review yet";
   $("candidateEmptyText").textContent = state.view.cards.length ? "Try another keyword or change the review filter." : "Check source diagnostics or try another public clue.";
@@ -999,85 +1237,14 @@ function renderCandidates() {
     state.selected = cards[0]?.candidate_id || null;
     renderDetail();
   }
-  for (const card of cards) {
-    const p = platform(card.url);
-    const decision = state.draft.get(card.candidate_id) || card.decision;
-    const item = node(
-      "article",
-      "candidate-card" +
-        (card.candidate_id === state.selected ? " selected" : ""),
-    );
-    const open = node("button", "candidate-open");
-    open.type = "button";
-    open.setAttribute(
-      "aria-pressed",
-      String(card.candidate_id === state.selected),
-    );
-    const avatar = node(
-      "span",
-      "avatar " + p,
-      p === "web"
-        ? "W"
-        : p === "instagram"
-          ? "IG"
-          : p === "github"
-            ? "GH"
-            : (platforms[p] || p).slice(0, 2).toUpperCase(),
-    );
-    const summary = node("span", "candidate-summary");
-    summary.append(
-      node("strong", "", card.name || card.title || host(card.url)),
-      node("span", "account-label", platforms[p] + " · " + host(card.url)),
-    );
-    if (card.linked_from)
-      summary.append(
-        node("span", "origin", "Linked from " + host(card.linked_from)),
-      );
-    else
-      summary.append(
-        node(
-          "span",
-          "origin",
-          state.view.demo
-            ? "Source in a synthetic fixture"
-            : "Candidate from public sources",
-        ),
-      );
-    const pill = node(
-      "span",
-      "status-pill" +
-        (decision === "CONFIRM"
-          ? " confirmed"
-          : decision === "REJECT"
-            ? " rejected"
-            : decision === "UNSURE"
-              ? " unsure"
-              : ""),
-      (decisions[decision] || decision) +
-        (decision !== state.original.get(card.candidate_id) ? " (draft)" : ""),
-    );
-    open.append(avatar, summary, pill);
-    open.addEventListener("click", () => {
-      state.selected = card.candidate_id;
-      renderCandidates();
-      renderDetail();
-    });
-    item.append(open);
-    const pick = node("button", "candidate-pick" + (decision === "CONFIRM" ? " picked" : ""), decision === "CONFIRM" ? "−" : "+");
-    pick.type = "button";
-    pick.disabled = !!state.job;
-    pick.setAttribute("aria-label", `${decision === "CONFIRM" ? "Deselect" : "Select"} ${card.name || card.title || host(card.url)}`);
-    pick.setAttribute("aria-pressed", String(decision === "CONFIRM"));
-    pick.addEventListener("click", () => {
-      state.draft.set(card.candidate_id, decision === "CONFIRM" ? "PENDING" : "CONFIRM");
-      renderCandidates();
-      renderDetail();
-      persistWorkspace();
-      updateDraftBar();
-    });
-    item.append(pick);
-    list.append(item);
+  const searching = !!query.trim() || filter !== "all";
+  for (const group of CANDIDATE_GROUPS) {
+    const inGroup = cards.filter((c) => candidateGroup(c) === group.key);
+    if (inGroup.length) renderCandidateGroup(list, group, inGroup, searching);
   }
+  renderCandidateChips();
+  renderReviewGuide();
+  renderDetailReasons();
   persistWorkspace();
 }
 function sourceMeta(container, sources, candidateURL) {
@@ -1131,6 +1298,7 @@ function claimRow(claim) {
       node("p", "source-meta", `Name in source: “${claim.subject_quote}”`),
     );
   sourceMeta(row, claim.sources);
+  if (!state.claimDraft.size) return row;
   const choices = node("div", "claim-decisions");
   choices.setAttribute("aria-label", "Claim decision");
   for (const [value, label] of [
@@ -1173,7 +1341,7 @@ function renderClaims(content, card) {
     node(
       "p",
       "source-note",
-      "These claims reflect source statements. Check that each quote supports the role, organization and period. Accepted claims fill the profile summary; they are not verified facts and do not change PES.",
+      "What this page says about work or study, quoted as written. Use it to judge whether the page is yours; you check which details are really yours in your results.",
     ),
   );
   const pending = state.claimDraft.size;
@@ -1263,7 +1431,6 @@ function renderDetail() {
     }
     return;
   }
-  content.append(deeperSearchCard(card));
   if (card.linked_from) {
     const origin = node("section", "source-card");
     origin.append(
@@ -1354,16 +1521,6 @@ function renderDetail() {
     sourceMeta(row, e.sources, card.url);
     content.append(row);
   }
-}
-function deeperSearchCard() {
-  const section = node("section", "source-card deeper-search");
-  section.append(node("h4", "", "Deep Search"), node("p", "source-meta", "Expand the search using confirmed candidate information."));
-  const button = node("button", "button quiet", "Deep Search");
-  button.type = "button";
-  button.disabled = !!state.job || !!changed() || !savedCandidates().length;
-  button.addEventListener("click", openCollectionSearch);
-  section.append(button);
-  return section;
 }
 function snapshotCandidate(card) {
   return (
@@ -1579,42 +1736,6 @@ async function startDeeperSearch() {
   state.story.values[0] =
     [name, company].filter(Boolean).join(" · ") || deeper.url;
   watchJob(job);
-}
-function renderQuestion() {
-  const question = (state.view?.questions || [])[0];
-  $("nextQuestion").hidden = !question;
-  if (!question) return;
-  const labels = {
-    IDENTITY_REVIEW: [
-      "Next step",
-      "Choose profiles you can link to the subject and save your reasons.",
-    ],
-    PUBLIC_PROFILE_CLUE: [
-      "Another clue may help",
-      "Try a more specific name, account, or public URL.",
-    ],
-    SOURCE_ACCESS: [
-      "Source access is limited",
-      "Use another public source or an authorized API. Access limits do not prove an account is absent.",
-    ],
-    EMPLOYER_SOURCE: [
-      "Employment is undetermined",
-      "A source explicitly stating employment may help.",
-    ],
-    PUBLIC_BIO_SOURCE: [
-      "Add identity context",
-      "A biography or linked personal website may distinguish candidates.",
-    ],
-    RELATION_REVIEW: [
-      "Claims need review",
-      "Open the Claims tab and accept or reject each quotation and time period.",
-    ],
-  };
-  const [title, text] = labels[question.code] || ["Follow-up", question.prompt];
-  clear($("nextQuestion")).append(
-    node("strong", "", title),
-    node("span", "", text),
-  );
 }
 function renderDiagnostics() {
   const s = state.view.snapshot.search;
@@ -2188,15 +2309,13 @@ function renderGraphSummary(graph, facts) {
       ),
     );
 }
-function showTab(graph) {
-  $("resultsSearch").hidden = graph;
-  $("graphView").hidden = !graph;
-  $("candidateView").hidden = graph;
-  $("filterLabel").hidden = graph;
-  $("candidatesTab").classList.toggle("active", !graph);
-  $("graphTab").classList.toggle("active", graph);
-  $("candidatesTab").setAttribute("aria-selected", String(!graph));
-  $("graphTab").setAttribute("aria-selected", String(graph));
+// The confirm screen has one view: the list. The exposure map lives in the
+// results, next to the score it explains.
+function showTab() {
+  $("resultsSearch").hidden = false;
+  $("candidateView").hidden = false;
+  $("reviewGuide").hidden = !state.view?.cards.length;
+  $("reviewFooter").hidden = false;
   persistWorkspace();
 }
 async function refreshHistoryCount() {
@@ -2258,7 +2377,7 @@ function home() {
   state.story = { step: 0, values: ["", "", ""] };
   showStoryStep();
   $("query").focus();
-  showTab(false);
+  showTab();
 }
 function watchJob(job) {
   if (state.job?.id === job.id && state.timer) return;
@@ -2589,7 +2708,7 @@ $("cancelJob").addEventListener("click", async () => {
 $("demoButton").addEventListener("click", async () => {
   try {
     await openCase("demo");
-    showTab(false);
+    showTab();
   } catch (e) {
     toast(e.message, true);
   }
@@ -2631,22 +2750,66 @@ for (const button of document.querySelectorAll("[data-detail]"))
     }
     renderDetail();
   });
-$("candidatesTab").addEventListener("click", () => showTab(false));
-$("graphTab").addEventListener("click", () => {
-  showTab(true);
-  renderGraph();
-});
 $("includeUnconfirmed").addEventListener("change", renderGraph);
 $("includeDerived").addEventListener("change", renderGraph);
 $("saveReview").addEventListener("click", () => saveCollection().catch((e) => toast(e.message, true)));
+// Continuing saves any unsaved choices first, then opens the results.
+$("reviewContinue").addEventListener("click", async () => {
+  if (!state.view || state.job) return;
+  if (!state.view.cards.some((c) => candidateDecision(c) === "CONFIRM"))
+    return toast("Mark at least one page as yours first.");
+  $("reviewContinue").disabled = true;
+  try {
+    if (changed()) await saveCollection();
+    await showInlineReport(true);
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    $("reviewContinue").disabled = !!state.job;
+  }
+});
 $("deepSearch").addEventListener("click", openCollectionSearch);
-$("generateScenarios").addEventListener("click", () => {
-  const container = clear($("generatedScenarios"));
-  container.hidden = false;
-  container.append(node("h3", "", "Scenario preview"),
-    node("p", "muted", "Dummy preview. AI assessment coming soon."),
-    node("p", "", "An impersonated colleague asks you to sign in through an unfamiliar link."),
-    node("p", "", "Verify the request through a known contact and open the service directly."));
+$("generateScenarios").addEventListener("click", async () => {
+  const button = $("generateScenarios");
+  button.disabled = true;
+  try {
+    const id = state.view.id;
+    const result = await api(`/api/cases/${encodeURIComponent(id)}/scenarios`, { method: "POST", body: "{}" });
+    if (state.view?.id !== id) return;
+    state.output = result;
+    renderOutput(result);
+    persistWorkspace();
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+// The local model writes every example in one request; the cards fill in
+// when it is done, and the other menus stay usable meanwhile.
+$("writeExamples").addEventListener("click", async () => {
+  const button = $("writeExamples");
+  const id = state.view.id;
+  button.disabled = true;
+  button.textContent = "Writing examples… this can take several minutes";
+  setScenarioNote("The local model is writing an example for each scam that fits. You can open other menus while it works.");
+  try {
+    const written = await api(`/api/cases/${encodeURIComponent(id)}/narratives`, { method: "POST", body: "{}" });
+    if (state.view?.id !== id) return;
+    for (const m of state.view.briefing?.messages || []) {
+      const n = written.narratives?.[m.id];
+      if (n && m.possible) m.narrative = n;
+    }
+    renderBriefing();
+    renderScenarioPanel(written.written
+      ? `Examples written by a local model (${written.model}) from the details in this report. They are illustrations, not real messages, and may contain mistakes.`
+      : "The local model wrote no example that passed its checks. The scenarios above still stand.");
+  } catch (e) {
+    setScenarioNote("Examples could not be written: " + e.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Write example messages (local model)";
+  }
 });
 function setScenarioNote(text) {
   const box = clear($("generatedScenarios"));
@@ -2782,7 +2945,7 @@ async function saveCollection() {
     });
     state.original = new Map(state.draft);
     await openCase(view.id);
-    showTab(false);
+    showTab();
     toast(`${savedCandidates().length} candidates saved.`);
   } finally { updateDraftBar(); }
 }
@@ -2803,7 +2966,7 @@ function persistWorkspace() {
   try {
     localStorage.setItem("pmiyc.workspace.v1", JSON.stringify({
       caseId:state.view?.id || null, selected:state.selected, draft:[...state.draft], claims:[...state.claimDraft], facts:[...state.factDraft.values()],
-      query:$("resultQuery").value, filter:$("candidateFilter").value, graph:!$("graphView").hidden,
+      query:$("resultQuery").value, filter:$("candidateFilter").value,
       graphHidden:[...state.graphHidden], graphSelected:state.graphSelected,
       unconfirmed:$("includeUnconfirmed").checked, derived:$("includeDerived").checked,
       output:state.view ? !$("inlineReport").hidden : false, jobId:state.job?.id || null, story:state.story,
@@ -2835,7 +2998,7 @@ async function restoreWorkspace() {
       state.graphSelected = saved.graphSelected || null;
       $("includeUnconfirmed").checked = saved.unconfirmed ?? true;
       $("includeDerived").checked = saved.derived ?? true;
-      renderCandidates(); renderDetail(); renderGraph(); updateDraftBar(); showTab(!!saved.graph);
+      renderCandidates(); renderDetail(); renderGraph(); updateDraftBar(); showTab();
       if (saved.output && !changed()) await showInlineReport(true);
     } else if (!saved.caseId && saved.story?.values?.length === 3) {
       state.story = saved.story;
@@ -3128,141 +3291,166 @@ function renderEvidence(out) {
     ? `${matches} of ${total} details match`
     : `${total} details`;
 }
-// The Output's summary numbers, all read from data the page already holds.
-function renderKpis() {
-  const box = clear($("outputKpis"));
-  const b = state.view?.briefing || {};
-  const facts = state.view?.facts || [];
-  const out = state.output?.output;
-  const add = (label, value, note, extra, className = "") => {
-    const item = node("div", `kpi ${className}`.trim());
-    item.append(node("dt", "", label), node("dd", "kpi-value", String(value)));
-    if (extra) item.append(extra);
-    if (note) item.append(node("dd", "kpi-note", note));
-    box.append(item);
-  };
-  if (b.scored) {
-    const max = b.vector ? 10 : 100;
-    const share = Math.max(0, Math.min(1, Number(b.score) / max)) || 0;
-    const meter = node("dd", "meter");
-    meter.style?.setProperty("--share", `${(share * 100).toFixed(1)}%`);
-    meter.setAttribute("role", "img");
-    meter.setAttribute("aria-label", `Score ${b.score_text || b.score}`);
-    add("Exposure", b.level, `Score ${b.score_text || `${b.score} out of 100`}`, meter, `level-${b.level_key}`);
-  }
-  const profiles = out ? out.profiles.length : (state.view?.cards || []).filter((c) => c.decision === "CONFIRM").length;
-  add("Pages confirmed", profiles, "Saved as yours");
-  if (facts.length) {
-    const counted = facts.filter((f) => factFilterKey(f) === "counted").length;
-    const needs = facts.filter((f) => factFilterKey(f) === "needs").length;
-    add("Details counted", counted, `${facts.length - counted - needs} not counted`);
-    add("Need your answer", needs, needs ? "Under Check these details" : "Nothing to answer", null, needs ? "attention" : "");
-  }
-  if (state.output?.scenarios_generated) {
-    const messages = b.messages || [];
-    add("Scam messages", messages.filter((m) => m.possible).length, `of ${messages.length} could be written now`);
-  } else add("Scam messages", "—", "Not generated yet");
-  if (out) add("Evidence", out.observed.length + out.inferred.length, `${out.observed.length} observed · ${out.inferred.length} inferred`);
-  box.hidden = !box.children.length;
-}
-// Output sections in page order, for the table of contents.
-const OUTPUT_SECTIONS = [
-  ["outSummary", "Summary"],
-  ["briefFindingsBlock", "What gives you away"],
-  ["factsBlock", "Check these details"],
-  ["postsBlock", "What your posts reveal"],
-  ["outMessages", "Scam messages"],
-  ["briefStepsBlock", "What to do first"],
-  ["outEvidence", "Evidence"],
-  ["technicalDetails", "Technical details"],
+// Results are split into menus and one shows at a time, so the page never
+// carries every section at once. Each menu lists its sections in order; a
+// menu whose sections are all empty is left out.
+const OUTPUT_MENUS = [
+  ["overview", "Overview", ["outSummary"]],
+  ["fix", "Fix plan", ["briefStepsBlock"]],
+  ["why", "Why", ["briefFindingsBlock", "outScoreParts", "postsBlock"]],
+  ["scams", "Scam examples", ["outMessages"]],
+  ["map", "Map", ["outMap"]],
+  ["details", "Your details", ["factsBlock", "outEvidence"]],
+  ["more", "More", ["outSearchLog", "technicalDetails"]],
 ];
-function outputCounts() {
+function availableMenus() {
+  return OUTPUT_MENUS.filter(([, , ids]) => ids.some((id) => !$(id).hidden));
+}
+function factsNeedingAnswer() {
+  return (state.view?.facts || []).filter((f) => factFilterKey(f) === "needs").length;
+}
+// Small counts on the menu: what still needs an answer stands out.
+function outputBadges() {
   const b = state.view?.briefing || {};
-  const out = state.output?.output;
-  return {
-    briefFindingsBlock: (b.findings || []).length,
-    factsBlock: (state.view?.facts || []).length,
-    postsBlock: (state.view?.posts?.groups || []).reduce((n, g) => n + g.items.length, 0),
-    outMessages: state.output?.scenarios_generated ? (b.messages || []).length : "",
-    briefStepsBlock: (b.steps || []).length,
-    outEvidence: out ? out.observed.length + out.inferred.length : "",
-  };
-}
-function setActiveSection(id) {
-  for (const a of $("outputNav").querySelectorAll?.("a") || []) {
-    if (a.dataset.section === id) a.setAttribute("aria-current", "true");
-    else a.removeAttribute("aria-current");
+  const badges = {};
+  const needs = factsNeedingAnswer();
+  if (needs) badges.details = { n: needs, attention: true };
+  if (state.output?.scenarios_generated) {
+    const fit = (b.messages || []).filter((m) => m.possible).length;
+    if (fit) badges.scams = { n: fit };
   }
-}
-function jumpToSection(id) {
-  const target = $(id);
-  if (!target) return;
-  if (target.tagName === "DETAILS") target.open = true;
-  target.classList.remove("collapsed");
-  const toggle = target.querySelector?.(".out-toggle");
-  if (toggle) {
-    toggle.setAttribute("aria-expanded", "true");
-    toggle.textContent = "Hide";
-  }
-  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-  target.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "start" });
-  setActiveSection(id);
-}
-let outputObserver = null;
-const outputVisible = new Map();
-function watchOutputSections() {
-  if (typeof IntersectionObserver !== "function") return;
-  outputObserver?.disconnect();
-  outputVisible.clear();
-  outputObserver = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) outputVisible.set(e.target.id, e.isIntersecting);
-      const first = OUTPUT_SECTIONS.find(([id]) => outputVisible.get(id));
-      if (first) setActiveSection(first[0]);
-    },
-    { rootMargin: "-90px 0px -55% 0px" },
-  );
-  for (const [id] of OUTPUT_SECTIONS) if (!$(id).hidden) outputObserver.observe($(id));
+  if ((b.steps || []).length) badges.fix = { n: b.steps.length };
+  return badges;
 }
 function renderOutputNav() {
   const nav = clear($("outputNav"));
-  const selected = $("inlineReport").dataset.outputPage || "summary";
-  for (const [key, label] of [["summary", "Summary"], ["details", "Details"], ["scenario", "Scenario"]]) {
-    const button = node("button", "tab" + (selected === key ? " active" : ""), label);
+  const list = node("ul", "output-nav-list");
+  const menus = availableMenus();
+  if (!menus.some(([key]) => key === state.outputMenu)) state.outputMenu = menus[0]?.[0] || "overview";
+  const badges = outputBadges();
+  for (const [key, label] of menus) {
+    const button = node("button", "output-tab", label);
     button.type = "button";
-    button.setAttribute("aria-pressed", String(selected === key));
-    button.addEventListener("click", () => {
-      $("inlineReport").dataset.outputPage = key;
-      renderOutputNav();
-    });
-    nav.append(button);
+    button.dataset.menu = key;
+    if (key === state.outputMenu) button.setAttribute("aria-current", "page");
+    const badge = badges[key];
+    if (badge) button.append(node("span", `count-pill${badge.attention ? " attention" : ""}`, String(badge.n)));
+    button.addEventListener("click", () => showOutputMenu(key));
+    const item = node("li");
+    item.append(button);
+    list.append(item);
   }
-  $("inlineReport").dataset.outputPage = selected;
+  nav.append(list);
+  applyOutputMenu();
+}
+// Shows the chosen menu's sections, hides the rest, and offers the next
+// menu at the bottom so the results can still be read in order.
+function applyOutputMenu() {
+  const menus = availableMenus();
+  for (const [key, , ids] of OUTPUT_MENUS)
+    for (const id of ids) $(id).classList.toggle("menu-off", key !== state.outputMenu);
+  const at = menus.findIndex(([key]) => key === state.outputMenu);
+  const next = menus[at + 1];
+  const button = $("outputNext");
+  button.hidden = !next;
+  button.textContent = next ? `Next: ${next[1]} →` : "";
+  button.dataset.menu = next ? next[0] : "";
+}
+function showOutputMenu(key, sectionId) {
+  state.outputMenu = key;
+  renderOutputNav();
+  // The map is laid out while visible, so it fits the column it opens in.
+  if (key === "map" && state.view?.graph) renderGraph();
+  const target = sectionId ? $(sectionId) : $("inlineReport");
+  if (sectionId || (target.getBoundingClientRect?.().top ?? 0) < 0) {
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    target.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  }
+}
+$("outputNext").addEventListener("click", () => {
+  if ($("outputNext").dataset.menu) showOutputMenu($("outputNext").dataset.menu);
+});
+$("goFixPlan").addEventListener("click", () => showOutputMenu("fix"));
+// The score stays above every menu, small, so no menu loses its context.
+function renderScoreStrip() {
+  const strip = clear($("outScoreStrip"));
+  const b = state.view?.briefing || {};
+  if (b.scored && !changed()) {
+    strip.append(
+      node("span", `out-score level-${b.level_key}`, String(b.score_text || `${b.score} out of 100`).replace(" out of ", " / ")),
+      node("span", `badge level-${b.level_key}`, `${b.level} exposure`),
+    );
+  }
+  const confirmed = (state.view?.cards || []).filter((c) => c.decision === "CONFIRM").length;
+  if (confirmed) strip.append(node("span", "muted", `${confirmed} confirmed ${confirmed === 1 ? "page" : "pages"}`));
+  strip.hidden = !strip.children.length;
+}
+// The overview's shortcuts: one card per menu worth opening next.
+function renderOverviewCards() {
+  const box = clear($("outOverviewCards"));
+  const b = state.view?.briefing || {};
+  const card = (kicker, title, text, go, menu) => {
+    const button = node("button", "out-overview-card");
+    button.type = "button";
+    button.append(node("span", "eyebrow", kicker), node("strong", "", title));
+    if (text) button.append(node("span", "muted", text));
+    button.append(node("span", "out-overview-go", `${go} →`));
+    button.addEventListener("click", () => showOutputMenu(menu));
+    const item = node("li");
+    item.append(button);
+    box.append(item);
+  };
+  const top = (b.findings || [])[0];
+  if (top) card("Biggest cause", top.title, top.values, "See why", "why");
+  if (state.output?.scenarios_generated) {
+    const messages = b.messages || [];
+    const fit = messages.filter((m) => m.possible).length;
+    card("Scam examples", `${fit} of ${messages.length} scam types fit you`, "How a stranger could use your details, with warning signs.", "See examples", "scams");
+  } else card("Scam examples", "How could a scam use your details?", "See the kinds of message your details support, with warning signs.", "Generate scenarios", "scams");
+  const facts = state.view?.facts || [];
+  const needs = factsNeedingAnswer();
+  if (needs) card("Needs your answer", `${needs} ${needs === 1 ? "detail" : "details"} to check`, "Tell us if they are really about you; the score may change.", "Check details", "details");
+  else if (facts.length) card("Your details", `${facts.filter((f) => factFilterKey(f) === "counted").length} details counted`, "Mark anything that isn't yours.", "See details", "details");
+  box.hidden = !box.children.length;
+  $("goFixPlan").hidden = !(b.steps || []).length;
+}
+// Scenarios are made on request, in two steps: the quick ones come from the
+// rules and show at once; then a local model, if one is set up, can write an
+// example for each scam that fits, which takes minutes on a laptop.
+function renderScenarioPanel(note) {
+  const generated = !!state.output?.scenarios_generated;
+  const stale = !!state.output?.scenarios_stale;
+  const messages = state.view?.briefing?.messages || [];
+  $("scenarioStart").hidden = generated && !stale;
+  $("generateScenarios").textContent = stale ? "Update scenarios" : "Generate scenarios";
+  $("scenarioStartText").textContent = stale
+    ? "These scenarios were made by an earlier version of the app. Update them to match this snapshot."
+    : "We match the details you confirmed against common kinds of personal scam message and show the ones they support, with warning signs. This takes a second and uses no AI.";
+  const fit = messages.filter((m) => m.possible);
+  const written = fit.some((m) => m.narrative);
+  $("writeExamples").hidden = !generated || stale || !fit.length || written;
+  if (!generated) {
+    clear($("generatedScenarios")).hidden = true;
+    return;
+  }
+  setScenarioNote(note || (written
+    ? "Examples were written by a local model from the details in this report. They are illustrations, not real messages, and may contain mistakes."
+    : fit.length
+      ? "Want to see what such a message could say? A local model can write an example for each scam that fits. Nothing leaves this computer."
+      : "None of these scam types fits your public details yet."));
 }
 function renderOutputChrome() {
-  renderKpis();
+  renderScoreStrip();
+  renderOverviewCards();
+  if (state.output) renderScenarioPanel();
   renderOutputNav();
 }
 function renderOutput(result) {
   renderPES();
   renderEvidence(result.output);
   renderFacts();
-  const scenarios = clear($("generatedScenarios"));
-  scenarios.hidden = true;
   $("generateScenarios").hidden = false;
-  $("generateScenarios").textContent = "Preview Scenario";
   $("fullReportLink").href = reportURL();
-  const summary = clear($("profileSummary"));
-  const seen = new Set();
-  for (const fact of result.output.observed || []) {
-    const key = fact.category + ":" + fact.label;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const row = node("article", "output-fact");
-    row.append(node("span", "output-category", fact.category), node("strong", "", fact.label));
-    summary.append(row);
-  }
-  if (!seen.size) summary.append(node("p", "muted", "No confirmed details yet."));
   renderOutputChrome();
 }
 $("factQuery").addEventListener("input", renderFacts);

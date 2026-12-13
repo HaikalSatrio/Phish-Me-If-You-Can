@@ -301,7 +301,7 @@ footer { margin-top: 28px; font-size: .75rem; color: var(--muted); }
 </section>
 {{end}}
 
-{{if or .Steps .Outcome}}
+{{if or .Steps .Outcome .Stages}}
 <section id="steps">
   <h2>What to do first</h2>
   {{if .Steps}}<ol class="todo">
@@ -311,6 +311,9 @@ footer { margin-top: 28px; font-size: .75rem; color: var(--muted); }
     </div></li>{{end}}
   </ol>{{end}}
   {{if .Outcome}}<p class="callout outcome">{{.Outcome}}</p>{{end}}
+  {{if .Stages}}<h3>Or go one step at a time</h3>
+  <p class="small muted">The least to hide to bring your score down to each level.</p>
+  <ol class="todo">{{range .Stages}}<li><div class="todo-body"><p><strong>Down to {{.Level}} or lower:</strong> {{.Text}} <span class="kind">· {{.Details}} {{if eq .Details 1}}detail{{else}}details{{end}} · score {{.Score}}</span></p></div></li>{{end}}</ol>{{end}}
 </section>
 {{end}}
 {{end}}
@@ -443,6 +446,19 @@ footer { margin-top: 28px; font-size: .75rem; color: var(--muted); }
     <div class="card-head"><strong>{{.Title}}</strong><span class="state">PES {{$.Before}} → {{.After}}</span></div>
     <ol class="steps">{{range .Steps}}<li>{{.Value}} <small class="muted">· {{.Label}} · {{range $i, $w := .Where}}{{if $i}}; {{end}}{{$w}}{{end}}</small></li>{{end}}</ol>
     <small class="muted">{{.Summary}} · cost {{.Cost}}{{if .VectorAfter}} · <code>{{.VectorAfter}}</code>{{end}}{{if .SupportAfter}} · after: {{range $i, $s := .SupportAfter}}{{if $i}}, {{end}}{{$s}}{{end}}{{end}}</small>
+  </div>
+  {{end}}
+</div>
+{{end}}
+
+{{if .Targets}}
+<h3>Severity targets</h3>
+<p class="small muted">Each target is the minimum-cost set of fact categories whose removal brings PES below the floor of the next band up. It is a smaller first step than closing every scenario; scenarios may stay open.</p>
+<div class="cards">
+  {{range .Targets}}<div class="card">
+    <div class="card-head"><strong>{{.Title}}</strong><span class="state">PES {{$.Before}} → {{.After}}</span></div>
+    <ol class="steps">{{range .Steps}}<li>{{.Value}} <small class="muted">· {{.Label}} · {{range $i, $w := .Where}}{{if $i}}; {{end}}{{$w}}{{end}}</small></li>{{end}}</ol>
+    <small class="muted">{{.Summary}} · cost {{.Cost}}{{if .VectorAfter}} · <code>{{.VectorAfter}}</code>{{end}}</small>
   </div>
   {{end}}
 </div>
