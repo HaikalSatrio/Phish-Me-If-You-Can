@@ -1,6 +1,7 @@
 package scoring
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 
@@ -165,12 +166,46 @@ func captionClueKind(f domain.CaptionFact) string {
 // collected pages into clues of their profile, with the source as evidence.
 func captionClues(c domain.Case) []clues.Clue {
 	var out []clues.Clue
+	texts := map[string]string{}
+	for _, e := range c.Evidence {
+		texts[e.ID] = e.Value
+	}
 	for _, f := range c.CaptionFacts {
 		kind := captionClueKind(f)
 		if !f.Useful || kind == "" {
+			continue
+		}
+		if kind = checkedCaptionKind(kind, f, texts[f.EvidenceID]); kind == "" {
 			continue
 		}
 		out = append(out, clues.Clue{CandidateID: f.CandidateID, Kind: kind, Value: f.Value, Quote: f.Quote, Rule: "caption-" + f.Source, Scope: clues.ScopeProfile, EvidenceIDs: []string{f.EvidenceID}})
 	}
 	return out
 }
+
+// checkedCaptionKind corrects what a small model often gets wrong when it
+// sorts a caption: an event's organizer ("diselenggarakan oleh @techcomfest")
+// is not where the subject works or studies, a bare @account is no workplace,
+// and a campus named as a place ("from Binus University") is where they
+// study, not where they are. It returns "" to leave the reading out.
+func checkedCaptionKind(kind string, f domain.CaptionFact, source string) string {
+	value := strings.TrimSpace(f.Value)
+	switch kind {
+	case "workplace", "education", "organization_label":
+		if strings.HasPrefix(value, "@") && kind == "workplace" {
+			return ""
+		}
+		for _, text := range []string{source, f.Quote} {
+			if clues.Organizer(text, value) {
+				return ""
+			}
+		}
+	case "location_label":
+		if campusWord.MatchString(value) {
+			return "education"
+		}
+	}
+	return kind
+}
+
+var campusWord = regexp.MustCompile(`(?i)\b(universit\w*|institut\w*|college|politeknik|polytechnic|sekolah|school|fakultas|faculty|kampus|campus)\b`)

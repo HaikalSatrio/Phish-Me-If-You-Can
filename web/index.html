@@ -196,7 +196,7 @@
           </div>
           <aside id="caseDeeper" class="case-deeper" aria-labelledby="deeperTitle" hidden>
             <h3 id="deeperTitle">Find more about you</h3>
-            <p>Deep Search follows the pages you confirmed to more public pages, such as other accounts, emails in public commits, or posts. New pages come back to your list first; new details can raise your score.</p>
+            <p>Deep Search follows the pages you confirmed to more public pages, such as other accounts, emails in public commits, or posts. New pages come back to your list first; new details can raise your score. You can keep reading your results while it runs.</p>
             <button id="deepSearch" class="button primary" type="button" disabled>Deep Search (0)</button>
           </aside>
         </div>
@@ -213,6 +213,7 @@
             <nav id="outputNav" class="output-nav" aria-label="Results menu"></nav>
             <div class="output-main">
               <section id="outSummary" class="out-section out-summary" aria-labelledby="briefHeadline" hidden>
+                <ul id="outOverviewCards" class="out-overview-cards"></ul>
                 <div id="briefVerdict" class="brief-verdict">
                   <p id="briefLevel" class="brief-level"></p>
                   <h3 id="briefHeadline" class="brief-headline"></h3>
@@ -233,7 +234,6 @@
                     >
                   </p>
                 </div>
-                <ul id="outOverviewCards" class="out-overview-cards"></ul>
               </section>
 
               <section id="briefStepsBlock" class="out-section" aria-labelledby="stepsTitle" hidden>
@@ -503,6 +503,7 @@
                 <option value="CONFIRM">Confirmed</option>
                 <option value="REJECT">Rejected</option>
                 <option value="UNSURE">Unsure</option>
+                <option value="hidden">Not chosen</option>
               </select></label
             >
           </div>
@@ -525,6 +526,14 @@
           <div id="candidateView" class="candidate-layout">
             <section class="candidate-column" aria-label="Candidate list">
               <div id="candidateList"></div>
+              <form id="addAccountForm" class="add-account" novalidate>
+                <label for="addAccountUrl">Missing one of your accounts? Paste its link and it is added to your pages.</label>
+                <div class="add-account-row">
+                  <span id="addAccountIcon" class="avatar web" aria-hidden="true"></span>
+                  <input id="addAccountUrl" type="text" inputmode="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="https://www.instagram.com/yourname" />
+                  <button id="addAccountButton" class="button quiet" type="submit">Add</button>
+                </div>
+              </form>
               <div id="noCandidates" class="panel empty-panel" hidden>
                 <h3 id="candidateEmptyTitle">No candidates to review yet</h3>
                 <p id="candidateEmptyText">Check source diagnostics or try another public clue.</p>
@@ -562,9 +571,12 @@
             <p role="status" aria-live="polite">
               <span><strong id="reviewMine">0</strong> yours</span>
               <span><strong id="reviewNot">0</strong> not you</span>
-              <small>Your choices stay on this device and are saved when you continue. Pages you skip are not counted.</small>
+              <small>Your choices stay on this device and are saved when you continue or run Deep Search. Pages you skip are set aside under Not chosen and are not counted.</small>
             </p>
-            <button id="reviewContinue" class="button primary" type="button">See my results</button>
+            <div class="review-footer-actions">
+              <button id="reviewDeep" class="button quiet" type="button" title="Saves the pages you chose, then searches deeper from them">Deep Search</button>
+              <button id="reviewContinue" class="button primary" type="button">See my results</button>
+            </div>
           </div>
         </div>
       </section>

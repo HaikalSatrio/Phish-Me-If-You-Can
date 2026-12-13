@@ -810,9 +810,12 @@ function updateDraftBar() {
     : "Saved";
   $("saveReview").disabled = !count || !!state.job;
   const saved = state.view?.cards.filter((c) => c.decision === "CONFIRM") || [];
-  $("deepSearch").textContent = `Deep Search (${saved.length})`;
+  const mine = state.view?.cards.filter((c) => candidateDecision(c) === "CONFIRM") || [];
+  $("deepSearch").textContent = state.job ? "Searching…" : `Deep Search (${saved.length})`;
   // The sample's Deep Search replays prepared results without the network.
-  $("deepSearch").disabled = !saved.length || !!count || !!state.job;
+  $("deepSearch").disabled = !saved.length || !!state.job;
+  $("reviewDeep").textContent = state.job ? "Searching…" : mine.length ? `Deep Search (${mine.length})` : "Deep Search";
+  $("reviewDeep").disabled = !!state.job;
   $("openReport").setAttribute("aria-disabled", String(!saved.length || !!count));
   persistWorkspace();
 }
@@ -996,29 +999,59 @@ const CANDIDATE_GROUPS = [
   { key: "likely", label: "Likely you", hint: "Your name plus another clue you gave, or linked from a page you confirmed", bulk: "me" },
   { key: "possible", label: "Maybe", hint: "Your name or username, but nothing else confirms it yet" },
   { key: "unlikely", label: "Probably not you", hint: "Repeats neither your full name nor your other clues. Not counted unless you mark it", bulk: "not" },
+  { key: "hidden", label: "Not chosen", hint: "Pages you skipped or marked not you. Hidden so new results stand out; mark one as Me to bring it back" },
 ];
 const CANDIDATE_BATCH = 50;
 const CANDIDATE_CHIPS = [
   ["all", "All"],
   ["PENDING", "Not checked"],
   ["CONFIRM", "Mine"],
-  ["REJECT", "Not me"],
+  ["hidden", "Not chosen"],
 ];
+// Saved Not me and skipped pages fold away under Not chosen. The saved
+// decision decides, not the draft, so a row never jumps away on click.
+const SET_ASIDE = new Set(["REJECT", "UNSURE"]);
+function setAside(card) {
+  return SET_ASIDE.has(card.decision);
+}
 function candidateDecision(card) {
   return state.draft.get(card.candidate_id) || card.decision;
 }
 function candidateGroup(card) {
+  if (setAside(card)) return "hidden";
   const level = state.view.relevance?.[card.candidate_id]?.level;
   return CANDIDATE_GROUPS.some((g) => g.key === level) ? level : "possible";
 }
 function candidateLabel(card) {
   return card.name || card.title || host(card.url);
 }
-function candidateBadge(p) {
-  if (p === "web") return "WEB";
-  if (p === "instagram") return "IG";
-  if (p === "github") return "GH";
-  return (platforms[p] || p || "?").slice(0, 2).toUpperCase();
+// Each site's own mark, drawn small, so a row says where it lives at a
+// glance. Shapes are [tag, attributes]; "f" fills, the rest are outlines.
+const PLATFORM_ICONS = {
+  instagram: [["rect", { x: 3.5, y: 3.5, width: 17, height: 17, rx: 5 }], ["circle", { cx: 12, cy: 12, r: 3.8 }], ["circle", { cx: 16.9, cy: 7.1, r: 1.1, class: "f" }]],
+  github: [["path", { class: "f", transform: "translate(2 2) scale(1.25)", d: "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z" }]],
+  linkedin: [["rect", { x: 3.5, y: 3.5, width: 17, height: 17, rx: 3 }], ["path", { d: "M8.2 10.5V16.5M11.8 16.5V10.5M11.8 13.2c0-1.7 1-2.7 2.4-2.7s2.2.9 2.2 2.7v3.3" }], ["circle", { cx: 8.2, cy: 7.6, r: 1, class: "f" }]],
+  x: [["path", { d: "M5 4.5h3.6L19 19.5h-3.6zM18.6 4.5l-5.4 6.2M10.8 13.3l-5.4 6.2" }]],
+  facebook: [["circle", { cx: 12, cy: 12, r: 8.5 }], ["path", { d: "M14.6 8.4h-1.4c-1.1 0-1.9.8-1.9 1.9V20.5M9.2 13.2h5" }]],
+  youtube: [["rect", { x: 2.8, y: 5.8, width: 18.4, height: 12.4, rx: 4 }], ["path", { class: "f", d: "M10.3 9.3v5.4l4.6-2.7z" }]],
+  tiktok: [["path", { d: "M13.6 3.8v10.9a3.3 3.3 0 1 1-3.3-3.3M13.6 3.8c.4 2.4 1.9 3.9 4.6 4.1" }]],
+  reddit: [["ellipse", { cx: 12, cy: 14, rx: 7.5, ry: 5.5 }], ["path", { d: "M12 8.5l1.1-4.3 3.4.9M9.6 16.4c1.5.9 3.3.9 4.8 0" }], ["circle", { cx: 17.6, cy: 5.3, r: 1.3 }], ["circle", { cx: 9.4, cy: 13.4, r: 0.9, class: "f" }], ["circle", { cx: 14.6, cy: 13.4, r: 0.9, class: "f" }]],
+  pinterest: [["circle", { cx: 12, cy: 12, r: 8.5 }], ["path", { d: "M10.9 20.3l2-8.3M9.4 13.6c-.9-2.9 1.1-5.4 3.6-5.4 2.3 0 3.6 1.6 3.6 3.6 0 2.3-1.3 4.2-3.2 4.2-.9 0-1.6-.6-1.4-1.6" }]],
+  threads: [["path", { d: "M15.7 11.3c-.4-2-1.8-3-3.6-3-2.3 0-3.6 1.6-3.6 3.7s1.3 3.6 3.4 3.6c2.2 0 3.6-1.5 3.6-4.3 0-3.4-2.1-6-5.6-6S4 8 4 12s2.6 7.5 7.9 7.5c2.6 0 4.6-.9 5.8-2.6" }]],
+  bluesky: [["path", { class: "f", d: "M12 11.2C10.4 8 6.9 5 4.9 5 3.6 5 3 6 3 7.2c0 1 .5 4.1 1.1 4.8 1 1.1 2.6 1.3 3.9 1.1-2.6.5-3.4 2-2.1 3.4 2.4 2.5 4.6-.5 6.1-3.7 1.5 3.2 3.7 6.2 6.1 3.7 1.3-1.4.5-2.9-2.1-3.4 1.3.2 2.9 0 3.9-1.1.6-.7 1.1-3.8 1.1-4.8C21 6 20.4 5 19.1 5c-2 0-5.5 3-7.1 6.2z" }]],
+  devto: [["rect", { x: 2.8, y: 5.8, width: 18.4, height: 12.4, rx: 2.5 }], ["path", { d: "M6.6 9.5v5h1.2c1 0 1.6-.7 1.6-1.6v-1.8c0-.9-.6-1.6-1.6-1.6zM13.4 9.5h-2.2v5h2.2M11.2 12h1.9M14.6 9.5l1.4 5 1.4-5" }]],
+  web: [["circle", { cx: 12, cy: 12, r: 8.5 }], ["ellipse", { cx: 12, cy: 12, rx: 3.6, ry: 8.5 }], ["path", { d: "M3.5 12h17" }]],
+};
+function platformIcon(p) {
+  const icon = svgNode("svg", { viewBox: "0 0 24 24", "aria-hidden": "true", focusable: "false" });
+  for (const [tag, attrs] of PLATFORM_ICONS[p] || PLATFORM_ICONS.web) icon.append(svgNode(tag, attrs));
+  return icon;
+}
+function platformBadge(p, className = "avatar") {
+  const badge = node("span", `${className} ${p}`);
+  badge.title = platforms[p] || p;
+  badge.append(platformIcon(p));
+  return badge;
 }
 // One line of the candidate's own public text, so a row can be judged
 // without opening it.
@@ -1069,7 +1102,7 @@ function candidateRow(card) {
   const top = node("span", "candidate-line");
   top.append(
     node("strong", "", label),
-    node("span", "account-label", `${platforms[p] || p} · ${host(card.url)}`),
+    node("span", "account-label", host(card.url)),
   );
   if (decision !== state.original.get(card.candidate_id))
     top.append(node("span", "draft-mark", "not saved yet"));
@@ -1080,7 +1113,7 @@ function candidateRow(card) {
   const snippet = candidateSnippet(card);
   if (snippet) detail.append(node("span", "candidate-snippet", snippet));
   summary.append(top, detail);
-  open.append(node("span", "avatar " + p, candidateBadge(p)), summary);
+  open.append(platformBadge(p), summary);
   open.addEventListener("click", () => {
     state.selected = card.candidate_id;
     renderCandidates();
@@ -1100,7 +1133,7 @@ function renderCandidateGroup(list, group, cards, searching) {
   const section = node("section", "candidate-group");
   section.setAttribute("aria-label", group.label);
   const hasMine = cards.some((c) => candidateDecision(c) === "CONFIRM" || c.candidate_id === state.selected);
-  const open = state.groupOpen[group.key] ?? (searching || hasMine || group.key !== "unlikely");
+  const open = state.groupOpen[group.key] ?? (searching || hasMine || !["unlikely", "hidden"].includes(group.key));
   const head = node("div", "group-head");
   const toggle = node("button", "group-toggle");
   toggle.type = "button";
@@ -1150,13 +1183,20 @@ function renderCandidateGroup(list, group, cards, searching) {
   }
   list.append(section);
 }
+function candidateFilterMatch(card, filter) {
+  if (filter === "all") return true;
+  if (filter === "hidden") return setAside(card);
+  if (filter === "likely") return state.view.relevance?.[card.candidate_id]?.level === "likely";
+  return candidateDecision(card) === filter;
+}
 function renderCandidateChips() {
   const box = clear($("candidateChips"));
   const filter = $("candidateFilter").value;
   for (const [value, label] of CANDIDATE_CHIPS) {
+    const shown = shownCards();
     const count = value === "all"
-      ? state.view.cards.length
-      : state.view.cards.filter((c) => candidateDecision(c) === value).length;
+      ? shown.length
+      : shown.filter((c) => candidateFilterMatch(c, value)).length;
     const chip = node("button", "candidate-chip" + (filter === value ? " active" : ""));
     chip.type = "button";
     chip.setAttribute("aria-pressed", String(filter === value));
@@ -1172,7 +1212,7 @@ function renderCandidateChips() {
 // pages never makes the review look unfinished.
 function renderReviewGuide() {
   const cards = state.view.cards;
-  const worth = cards.filter((c) => candidateGroup(c) !== "unlikely");
+  const worth = cards.filter((c) => !["unlikely", "hidden"].includes(candidateGroup(c)));
   const checked = worth.filter((c) => candidateDecision(c) !== "PENDING").length;
   const likelyLeft = cards.filter((c) => candidateGroup(c) === "likely" && candidateDecision(c) === "PENDING").length;
   const maybeLeft = cards.filter((c) => candidateGroup(c) === "possible" && candidateDecision(c) === "PENDING").length;
@@ -1192,7 +1232,8 @@ function renderReviewGuide() {
   const mine = cards.filter((c) => candidateDecision(c) === "CONFIRM").length;
   $("reviewMine").textContent = mine;
   $("reviewNot").textContent = cards.filter((c) => candidateDecision(c) === "REJECT").length;
-  $("reviewContinue").disabled = !!state.job;
+  $("reviewContinue").disabled = false;
+  $("reviewContinue").title = state.job ? "Read the results of the pages you saved while this search runs" : "";
 }
 // The panel explains the selected row; the row itself holds Me / Not me.
 function renderDetailReasons() {
@@ -1204,6 +1245,14 @@ function renderDetailReasons() {
   for (const reason of list) reasons.append(node("li", "", reason));
   reasons.hidden = !list.length;
 }
+// Once one LinkedIn profile is marked as yours, other LinkedIn pages are
+// namesakes and stay out of the list. Chips and groups count the same rows.
+function shownCards() {
+  const confirmedLinkedIn = state.view.cards.some((card) =>
+    platform(card.url) === "linkedin" && candidateDecision(card) === "CONFIRM");
+  return state.view.cards.filter((card) => !confirmedLinkedIn ||
+    platform(card.url) !== "linkedin" || candidateDecision(card) === "CONFIRM");
+}
 function renderCandidates() {
   if (!state.view) return;
   const list = clear($("candidateList"));
@@ -1212,25 +1261,15 @@ function renderCandidates() {
   const query = $("resultQuery").value;
   // Saved decisions, not drafts, set the order, so rows do not jump on click.
   const order = (c) => (c.decision === "CONFIRM" ? 0 : 1);
-  const confirmedLinkedIn = state.view.cards.some((card) =>
-    platform(card.url) === "linkedin" && candidateDecision(card) === "CONFIRM");
-  const cards = state.view.cards
-    .filter((card) => !confirmedLinkedIn || platform(card.url) !== "linkedin" ||
-      candidateDecision(card) === "CONFIRM")
-    .filter((c) =>
-      filter === "all"
-        ? true
-        : filter === "likely"
-          ? relevance[c.candidate_id]?.level === "likely"
-          : candidateDecision(c) === filter,
-    )
+  const cards = shownCards()
+    .filter((c) => candidateFilterMatch(c, filter))
     .filter((c) => matchesResult(c, query, state.view))
     .map((c, i) => [c, i])
     .sort((a, b) => order(a[0]) - order(b[0]) || a[1] - b[1])
     .map(([c]) => c);
   $("noCandidates").hidden = !!cards.length;
   $("clearResultQuery").hidden = !query;
-  $("resultCount").textContent = `${cards.length} of ${state.view.cards.length} candidates`;
+  $("resultCount").textContent = `${cards.length} of ${shownCards().length} candidates`;
   $("candidateEmptyTitle").textContent = state.view.cards.length ? "No matching results" : "No candidates to review yet";
   $("candidateEmptyText").textContent = state.view.cards.length ? "Try another keyword or change the review filter." : "Check source diagnostics or try another public clue.";
   if (!cards.some((c) => c.candidate_id === state.selected)) {
@@ -1703,11 +1742,8 @@ async function startDeeperSearch() {
     const view = await api(`/api/cases/${encodeURIComponent(caseId)}/review`, {
       method: "POST",
       body: JSON.stringify({
-        decisions: state.view.cards.map((c) => ({
-          candidate_id: c.candidate_id,
-          decision: state.draft.get(c.candidate_id) || c.decision,
-        })),
-        reason: $("deeperReason").value.trim(),
+        decisions: reviewDecisions(),
+        reason: $("deeperReason").value.trim() || "Pages chosen by the person assessed before Deep Search.",
       }),
     });
     caseId = deeper.caseId = view.id;
@@ -2754,21 +2790,99 @@ $("includeUnconfirmed").addEventListener("change", renderGraph);
 $("includeDerived").addEventListener("change", renderGraph);
 $("saveReview").addEventListener("click", () => saveCollection().catch((e) => toast(e.message, true)));
 // Continuing saves any unsaved choices first, then opens the results.
+// While a search runs, the results of the saved pages stay open to read.
 $("reviewContinue").addEventListener("click", async () => {
-  if (!state.view || state.job) return;
+  if (!state.view) return;
+  if (state.job) {
+    if (!savedCandidates().length) return toast("Your results open once this search finishes.");
+    return showInlineReport(true).catch((e) => toast(e.message, true));
+  }
   if (!state.view.cards.some((c) => candidateDecision(c) === "CONFIRM"))
     return toast("Mark at least one page as yours first.");
   $("reviewContinue").disabled = true;
   try {
-    if (changed()) await saveCollection();
+    await saveCollection();
     await showInlineReport(true);
   } catch (e) {
     toast(e.message, true);
   } finally {
-    $("reviewContinue").disabled = !!state.job;
+    $("reviewContinue").disabled = false;
   }
 });
-$("deepSearch").addEventListener("click", openCollectionSearch);
+// Deep Search saves the pages chosen so far, then asks what to search for.
+// The results keep the same button beside the case title.
+async function deepSearchFromHere(button) {
+  if (!state.view || state.job) return;
+  if (!state.view.cards.some((c) => candidateDecision(c) === "CONFIRM"))
+    return toast("Mark at least one page as yours first.");
+  button.disabled = true;
+  try {
+    const inResults = !$("inlineReport").hidden;
+    const menu = state.outputMenu;
+    if (state.factDraft.size) await saveFactAnswers();
+    if (needsSave()) await saveCollection();
+    if (inResults && $("inlineReport").hidden) {
+      await showInlineReport(true);
+      showOutputMenu(menu);
+    }
+    openCollectionSearch();
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    updateDraftBar();
+  }
+}
+// An account the search missed joins the case as one of the subject's pages,
+// so the score counts it and Deep Search reads it. Unsaved choices on other
+// rows are kept.
+function accountGuess(value) {
+  const raw = value.trim();
+  if (!raw) return "web";
+  try {
+    return platform(raw.includes("://") ? raw : "https://" + raw);
+  } catch {
+    return "web";
+  }
+}
+function updateAccountIcon() {
+  const box = clear($("addAccountIcon"));
+  const p = accountGuess($("addAccountUrl").value);
+  box.className = `avatar ${p}`;
+  box.append(platformIcon(p));
+}
+$("addAccountUrl").addEventListener("input", updateAccountIcon);
+$("addAccountForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const value = $("addAccountUrl").value.trim();
+  if (!state.view || !value) return;
+  if (state.job) return toast("Add it when this search finishes.");
+  const button = $("addAccountButton");
+  button.disabled = true;
+  try {
+    const view = await api(`/api/cases/${encodeURIComponent(state.view.id)}/accounts`, {
+      method: "POST",
+      body: JSON.stringify({ url: value }),
+    });
+    const drafts = new Map(state.draft);
+    state.draft = new Map(state.original);
+    await openCase(view.id);
+    for (const [id, decision] of drafts)
+      if (id !== view.added && state.view.cards.some((c) => c.candidate_id === id)) state.draft.set(id, decision);
+    state.selected = view.added || state.selected;
+    $("addAccountUrl").value = "";
+    updateAccountIcon();
+    renderCandidates();
+    renderDetail();
+    updateDraftBar();
+    toast("Added to your pages. Deep Search will read it too.");
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+$("deepSearch").addEventListener("click", () => deepSearchFromHere($("deepSearch")));
+$("reviewDeep").addEventListener("click", () => deepSearchFromHere($("reviewDeep")));
 $("generateScenarios").addEventListener("click", async () => {
   const button = $("generateScenarios");
   button.disabled = true;
@@ -2817,22 +2931,23 @@ function setScenarioNote(text) {
   box.append(node("p", "muted", text));
 }
 $("saveFacts").addEventListener("click", () => $("factDialog").showModal());
+async function saveFactAnswers(reason = "Checked by the person assessed.") {
+  if (!state.view || !state.factDraft.size) return;
+  const view = await api(`/api/cases/${state.view.id}/facts`, {
+    method: "POST",
+    body: JSON.stringify({ decisions: [...state.factDraft.values()], reason }),
+  });
+  state.factDraft.clear();
+  await openCase(view.id);
+}
 $("factForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = event.submitter;
   button.disabled = true;
   try {
     const count = state.factDraft.size;
-    const view = await api(`/api/cases/${state.view.id}/facts`, {
-      method: "POST",
-      body: JSON.stringify({
-        decisions: [...state.factDraft.values()],
-        reason: $("factReason").value.trim(),
-      }),
-    });
+    await saveFactAnswers($("factReason").value.trim());
     $("factDialog").close();
-    state.factDraft.clear();
-    await openCase(view.id);
     toast(`Answers saved as a new snapshot (${plural(count, "detail")} updated).`);
   } catch (e) {
     toast(e.message, true);
@@ -2935,13 +3050,24 @@ async function init() {
 function savedCandidates() {
   return state.view?.cards.filter((c) => c.decision === "CONFIRM") || [];
 }
+// What a save records: pages left unchecked become Not chosen (UNSURE),
+// which never counts, so the next round lists only pages that are new.
+function reviewDecisions() {
+  return state.view.cards.map((c) => {
+    const decision = state.draft.get(c.candidate_id) || c.decision;
+    return { candidate_id: c.candidate_id, decision: decision === "PENDING" ? "UNSURE" : decision };
+  });
+}
+function needsSave() {
+  return !!state.view && (changed() > 0 || state.view.cards.some((c) => (state.draft.get(c.candidate_id) || c.decision) === "PENDING"));
+}
 async function saveCollection() {
-  if (!state.view || !changed()) return;
+  if (!state.view || !needsSave()) return;
   $("saveReview").disabled = true;
   try {
     const view = await api(`/api/cases/${encodeURIComponent(state.view.id)}/review`, {
       method: "POST",
-      body: JSON.stringify({decisions: state.view.cards.map((c) => ({candidate_id:c.candidate_id, decision:state.draft.get(c.candidate_id) || c.decision})), reason:"Candidate selection updated using Save."}),
+      body: JSON.stringify({decisions: reviewDecisions(), reason:"Pages chosen by the person assessed; pages left unchecked are set aside."}),
     });
     state.original = new Map(state.draft);
     await openCase(view.id);
@@ -3294,13 +3420,15 @@ function renderEvidence(out) {
 // Results are split into menus and one shows at a time, so the page never
 // carries every section at once. Each menu lists its sections in order; a
 // menu whose sections are all empty is left out.
+// Overview shows a short profile; Your details holds every detail to check
+// before the fix plan acts on them.
 const OUTPUT_MENUS = [
   ["overview", "Overview", ["outSummary"]],
+  ["details", "Your details", ["factsBlock", "outEvidence"]],
   ["fix", "Fix plan", ["briefStepsBlock"]],
   ["why", "Why", ["briefFindingsBlock", "outScoreParts", "postsBlock"]],
   ["scams", "Scam examples", ["outMessages"]],
   ["map", "Map", ["outMap"]],
-  ["details", "Your details", ["factsBlock", "outEvidence"]],
   ["more", "More", ["outSearchLog", "technicalDetails"]],
 ];
 function availableMenus() {
@@ -3385,34 +3513,129 @@ function renderScoreStrip() {
   if (confirmed) strip.append(node("span", "muted", `${confirmed} confirmed ${confirmed === 1 ? "page" : "pages"}`));
   strip.hidden = !strip.children.length;
 }
-// The overview's shortcuts: one card per menu worth opening next.
+// The overview's profile: who the pages say you are, in a few short rows.
+// Only details you haven't rejected are used; contacts found away from your
+// own profile wait for your answer, so they are left out here.
+const GLANCE_ROWS = [
+  ["Work", ["employment", "workplace", "occupation", "role", "public_office", "organization_label"]],
+  ["Study", ["education"]],
+  ["Lives in", ["location", "location_label"]],
+  ["Born", ["birth_info"]],
+  ["Hobbies", ["hobby", "community"]],
+  ["Groups", ["membership"]],
+  ["Events", ["public_event", "event_label"]],
+  ["People", ["personal_relationship", "professional_relationship"]],
+  ["Contact", ["email", "phone", "messaging_account"]],
+];
+const GLANCE_LIMIT = 4;
+const CAMPUS = /\b(universit\w*|institut\w*|college|politeknik|polytechnic|sekolah|school|fakultas|faculty|kampus|campus)\b/i;
+function glanceValues(categories) {
+  const seen = new Set();
+  const out = [];
+  for (const f of state.view?.facts || []) {
+    if (!categories.includes(f.category) || ["not_mine", "needs_confirmation"].includes(f.status)) continue;
+    const value = String(f.value || "").trim();
+    const key = value.toLowerCase();
+    if (!value || seen.has(key) || value.startsWith("@") && categories[0] !== "email") continue;
+    if (categories.includes("location") && CAMPUS.test(value)) continue;
+    seen.add(key);
+    out.push(value);
+  }
+  return out;
+}
+function glanceName() {
+  const confirmed = (state.view?.cards || []).filter((c) => c.decision === "CONFIRM");
+  const names = confirmed
+    .map((c) => (c.name || "").trim())
+    .filter((n) => n && !n.startsWith("@") && n.split(/\s+/).length >= 2 && n.split(/\s+/).length <= 5 && !/[|:!?]/.test(n));
+  names.sort((a, b) => b.length - a.length);
+  return names[0] || confirmed.find((c) => c.name && !c.name.startsWith("@"))?.name || state.view?.title || "";
+}
+function glanceLine(p) {
+  const role = (p?.occupations || []).map((o) => o.role).find(Boolean);
+  const work = (p?.employment || []).map((e) => e.organization).find(Boolean) || glanceValues(GLANCE_ROWS[0][1])[0];
+  const study = (p?.education || []).map((e) => e.organization).find(Boolean) || glanceValues(["education"])[0];
+  const place = glanceValues(["location", "location_label"])[0];
+  const parts = [];
+  // A student's role belongs with the school, not with a club on the same page.
+  const student = /\b(student|mahasiswa|mahasiswi|undergraduate|pelajar|siswa|alumni|graduate)\b/i.test(role || "");
+  if (role && student && study) parts.push(`${role} at ${study}`);
+  else if (role && (work || study)) parts.push(`${role} at ${work || study}`);
+  else if (role) parts.push(role);
+  else if (work) parts.push(`Works at ${work}`);
+  else if (study) parts.push(`Studies at ${study}`);
+  if (role && work && study && !parts[0].includes(study)) parts.push(`studied at ${study}`);
+  else if (role && student && work && !parts[0].includes(work)) parts.push(`active in ${work}`);
+  if (place) parts.push(`based in ${place}`);
+  if (!parts.length) return "";
+  const text = parts.join(", ");
+  return text[0].toUpperCase() + text.slice(1) + ".";
+}
 function renderOverviewCards() {
   const box = clear($("outOverviewCards"));
+  const p = state.view?.profile || {};
+  const card = node("li", "glance-card");
+  const head = node("div", "glance-head");
+  head.append(node("p", "eyebrow", "YOU, FROM YOUR PUBLIC PAGES"), node("h4", "glance-name", glanceName()));
+  const line = glanceLine(p);
+  if (line) head.append(node("p", "glance-line", line));
+  card.append(head);
+  const rows = node("dl", "glance-rows");
+  for (const [label, categories] of GLANCE_ROWS) {
+    let values = glanceValues(categories);
+    if (label === "Work") values = [...new Set([...(p.occupations || []).map((o) => o.role).filter(Boolean), ...(p.employment || []).map((e) => e.organization).filter(Boolean), ...values])];
+    if (label === "Study") values = [...new Set([...(p.education || []).map((e) => e.organization).filter(Boolean), ...values])];
+    // One school written two ways ("BINUS University", "Binus University")
+    // is listed once.
+    values = values.filter((v, i) => values.findIndex((w) => w.toLowerCase() === v.toLowerCase()) === i);
+    if (!values.length) continue;
+    const row = node("div", "glance-row");
+    const shown = values.slice(0, GLANCE_LIMIT).join(", ");
+    const more = values.length > GLANCE_LIMIT ? ` and ${values.length - GLANCE_LIMIT} more` : "";
+    row.append(node("dt", "", label), node("dd", "", shown + more));
+    rows.append(row);
+  }
+  const accounts = (state.view?.cards || []).filter((c) => c.decision === "CONFIRM");
+  if (accounts.length) {
+    const row = node("div", "glance-row");
+    const list = node("dd", "glance-accounts");
+    // Profiles first; posts and pages that only mention you are counted.
+    const profiles = accounts.filter((c) => !/\/(p|reel|reels|posts|status|groups|watch|stories|shorts|videos?)(\/|\?|$)/.test(c.url) && platform(c.url) !== "web");
+    const seenHost = new Set();
+    for (const c of profiles) {
+      const key = c.url.toLowerCase().replace(/\/+$/, "");
+      if (seenHost.has(key)) continue;
+      seenHost.add(key);
+      const link = safeLink(c.url);
+      link.textContent = "";
+      link.className = "glance-account";
+      const p2 = platform(c.url);
+      // A handle such as @haikal-satrio-49366b26b reads worse than the name.
+      let handle = deeperHandle(c);
+      if (!handle || /\d{4,}/.test(handle)) handle = (c.name && !/[|:]/.test(c.name) ? c.name : "") || handle || host(c.url);
+      link.append(platformBadge(p2, "glance-icon"), node("span", "", handle));
+      link.title = `${platforms[p2] || host(c.url)} · ${c.url}`;
+      list.append(link);
+    }
+    const others = accounts.length - seenHost.size;
+    if (others > 0) list.append(node("span", "muted glance-more", `+ ${others} ${others === 1 ? "post or page that mentions" : "posts or pages that mention"} you`));
+    row.append(node("dt", "", "Accounts"), list);
+    rows.append(row);
+  }
+  if (rows.children.length) card.append(rows);
+  const go = node("button", "text-button glance-go", "See all your details →");
+  go.type = "button";
+  go.addEventListener("click", () => showOutputMenu("details"));
+  card.append(go);
+  box.append(card);
+  box.hidden = !rows.children.length && !line;
   const b = state.view?.briefing || {};
-  const card = (kicker, title, text, go, menu) => {
-    const button = node("button", "out-overview-card");
-    button.type = "button";
-    button.append(node("span", "eyebrow", kicker), node("strong", "", title));
-    if (text) button.append(node("span", "muted", text));
-    button.append(node("span", "out-overview-go", `${go} →`));
-    button.addEventListener("click", () => showOutputMenu(menu));
-    const item = node("li");
-    item.append(button);
-    box.append(item);
-  };
-  const top = (b.findings || [])[0];
-  if (top) card("Biggest cause", top.title, top.values, "See why", "why");
-  if (state.output?.scenarios_generated) {
-    const messages = b.messages || [];
-    const fit = messages.filter((m) => m.possible).length;
-    card("Scam examples", `${fit} of ${messages.length} scam types fit you`, "How a stranger could use your details, with warning signs.", "See examples", "scams");
-  } else card("Scam examples", "How could a scam use your details?", "See the kinds of message your details support, with warning signs.", "Generate scenarios", "scams");
-  const facts = state.view?.facts || [];
-  const needs = factsNeedingAnswer();
-  if (needs) card("Needs your answer", `${needs} ${needs === 1 ? "detail" : "details"} to check`, "Tell us if they are really about you; the score may change.", "Check details", "details");
-  else if (facts.length) card("Your details", `${facts.filter((f) => factFilterKey(f) === "counted").length} details counted`, "Mark anything that isn't yours.", "See details", "details");
-  box.hidden = !box.children.length;
   $("goFixPlan").hidden = !(b.steps || []).length;
+}
+// The username a confirmed profile shows, from the server's clues for it.
+function deeperHandle(card) {
+  const clue = state.view?.deeper_clues?.[card.candidate_id];
+  return clue?.username ? "@" + clue.username : "";
 }
 // Scenarios are made on request, in two steps: the quick ones come from the
 // rules and show at once; then a local model, if one is set up, can write an

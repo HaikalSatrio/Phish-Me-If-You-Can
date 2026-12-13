@@ -326,7 +326,7 @@ test("candidates are grouped by relevance and the unlikely group starts folded",
   assert.equal(ui.element("reviewMine").textContent, 2);
   assert.equal(ui.element("reviewProgressText").textContent, "2 of 3 pages worth checking are done");
   const chips = ui.element("candidateChips").children;
-  assert.deepEqual(chips.map(c => c.children[0].textContent + " " + c.children[1].textContent), ["All 4","Not checked 2","Mine 2","Not me 0"]);
+  assert.deepEqual(chips.map(c => c.children[0].textContent + " " + c.children[1].textContent), ["All 4","Not checked 2","Mine 2","Not chosen 0"]);
   ui.element("candidateList").children[2].children[0].children[0].events.click[0]();
   assert.equal(ui.element("candidateList").children[2].children[1].children.length, 1, "unlikely group opens on click");
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
@@ -369,12 +369,14 @@ test("results show one menu at a time, skip empty menus and offer the next one",
   ui.element("briefStepsBlock").hidden = true;
   ui.read("renderOutputNav()");
   const tabs = () => ui.element("outputNav").children[0].children.map((item) => item.children[0]);
-  assert.deepEqual(tabs().map((t) => t.dataset.menu), ["overview","why","scams","map","details","more"]);
+  assert.deepEqual(tabs().map((t) => t.dataset.menu), ["overview","details","why","scams","map","more"]);
   assert.equal(tabs()[0].attrs["aria-current"], "page");
-  assert.equal(tabs()[4].children.at(-1).textContent, "1");
+  assert.equal(tabs()[1].children.at(-1).textContent, "1");
   const visible = () => sections.filter((id) => !ui.element(id).classList.off);
   assert.deepEqual(visible(), ["outSummary"]);
-  assert.equal(ui.element("outputNext").textContent, "Next: Why →");
+  assert.equal(ui.element("outputNext").textContent, "Next: Your details →");
+  ui.element("outputNext").events.click[0]();
+  assert.deepEqual(visible(), ["factsBlock","outEvidence"]);
   ui.element("outputNext").events.click[0]();
   assert.deepEqual(visible(), ["briefFindingsBlock","outScoreParts","postsBlock"]);
   tabs().at(-1).events.click[0]();
@@ -671,4 +673,73 @@ test("Output detail filters keep every detail reachable", () => {
   ui.element("factQuery").value = "nothing";
   ui.read("renderFacts()");
   assert.equal(ui.element("factEmpty").hidden, false);
+});
+test("saving sets unchecked pages aside, and set-aside pages fold under Not chosen", async () => {
+  const ui = setup();
+  const id="aaaaaaaaaaaaaaaaaaaaaaaa", nextId="bbbbbbbbbbbbbbbbbbbbbbbb";
+  const cards=[{candidate_id:"a",name:"Mira Example",url:"https://www.instagram.com/mira",decision:"PENDING"},{candidate_id:"b",name:"Mira B",url:"https://example.org/b",decision:"PENDING"},{candidate_id:"c",name:"Mira C",url:"https://example.org/c",decision:"PENDING"}];
+  const saved={id:nextId,title:"Mira",cards:[{...cards[0],decision:"CONFIRM"},{...cards[1],decision:"UNSURE"},{...cards[2],decision:"REJECT"}],relevance:{},snapshot:{candidates:[],evidence:[],search:{}},graph:{nodes:[],edges:[]},confirmed_graph:{nodes:[],edges:[]},questions:[]};
+  ui.responses.set(`/api/cases/${id}/review`,saved);
+  ui.responses.set(`/api/cases/${nextId}`,saved);
+  ui.responses.set("/api/cases",{cases:[]});
+  let body;
+  ui.read(`state.view=${JSON.stringify({id,title:"Mira",cards,relevance:{},snapshot:{candidates:[],evidence:[],search:{}},graph:{nodes:[],edges:[]},confirmed_graph:{nodes:[],edges:[]}})};state.draft=new Map(state.view.cards.map(c=>[c.candidate_id,c.decision]));state.original=new Map(state.draft);state.draft.set("a","CONFIRM");state.draft.set("c","REJECT");`);
+  ui.read(`const realFetch=fetch; fetch=(url,options)=>{ if(url.endsWith("/review")) globalThis.reviewBody=options.body; return realFetch(url,options); };`);
+  await ui.read("saveCollection()");
+  body = JSON.parse(ui.read("globalThis.reviewBody"));
+  assert.deepEqual(body.decisions.map((d)=>d.decision), ["CONFIRM","UNSURE","REJECT"]);
+  ui.element("candidateFilter").value = "all";
+  ui.read("renderCandidates()");
+  const groups = ui.element("candidateList").children;
+  assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["Maybe","Not chosen"]);
+  assert.equal(groups[1].children.length, 1, "Not chosen starts folded");
+  assert.match(groups[1].children[0].children[0].children[1].children[1].textContent, /\(2\)/);
+  const chips = ui.element("candidateChips").children;
+  assert.equal(chips[3].children[0].textContent + " " + chips[3].children[1].textContent, "Not chosen 2");
+});
+
+test("Deep Search beside See my results saves the choices first, and results stay open while it runs", async () => {
+  const ui = setup();
+  const id="aaaaaaaaaaaaaaaaaaaaaaaa", nextId="bbbbbbbbbbbbbbbbbbbbbbbb";
+  const saved={id:nextId,title:"Mira",cards:[{candidate_id:"a",name:"Mira Example",url:"https://github.com/mira",decision:"CONFIRM"}],relevance:{},snapshot:{candidates:[],evidence:[],search:{}},graph:{nodes:[],edges:[]},confirmed_graph:{nodes:[],edges:[]},questions:[],deeper_clues:{a:{name:"Mira Example",username:"mira",platform:"github"}}};
+  ui.responses.set(`/api/cases/${id}/review`,saved);
+  ui.responses.set(`/api/cases/${nextId}`,saved);
+  ui.responses.set("/api/cases",{cases:[]});
+  ui.responses.set(`/api/cases/${nextId}/output`,{output:{profiles:[],confidence:{level:"Low",score:25,basis:[],limitation:""},observed:[],inferred:[],correlations:[],exposures:[]},scenarios_generated:false});
+  ui.read(`state.view={...${JSON.stringify(saved)},id:"${id}",cards:[{candidate_id:"a",name:"Mira Example",url:"https://github.com/mira",decision:"PENDING"}]};state.original.set("a","PENDING");state.draft.set("a","CONFIRM");`);
+  await ui.element("reviewDeep").events.click[0]();
+  assert.equal(ui.read("state.view.id"), nextId);
+  assert.equal(ui.element("deeperDialog").open, true);
+  assert.equal(ui.read("state.pending.deepen.candidateIds.join(',')"), "a");
+  assert.equal(ui.element("deeperReason").required, false);
+  // A search is running: the saved pages' results can still be read.
+  ui.read(`state.job={id:"job1"};updateDraftBar();`);
+  assert.equal(ui.element("reviewDeep").disabled, true);
+  assert.equal(ui.element("reviewContinue").disabled, false);
+  await ui.element("reviewContinue").events.click[0]();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(ui.element("inlineReport").hidden, false);
+  assert.equal(ui.requests.filter((u) => u.endsWith("/review")).length, 1);
+});
+
+test("the overview shows a short profile with each account's own icon", () => {
+  const ui = setup();
+  ui.read(`state.view=${JSON.stringify({id:"case",title:"mira",cards:[
+    {candidate_id:"a",name:"Mira Example",url:"https://www.instagram.com/mira.example/",decision:"CONFIRM"},
+    {candidate_id:"b",name:"Mira",url:"https://github.com/miraex",decision:"CONFIRM"},
+    {candidate_id:"c",name:"A post",url:"https://www.instagram.com/p/X1/",decision:"CONFIRM"},
+    {candidate_id:"d",name:"Someone Else",url:"https://other.example/",decision:"UNSURE"}],
+    profile:{occupations:[{role:"Data student"}],education:[{organization:"Orbit University"}],employment:[]},
+    deeper_clues:{a:{username:"mira.example",platform:"instagram"},b:{username:"miraex",platform:"github"}},
+    facts:[{category:"location",value:"Bandung",status:"counted"},{category:"location",value:"Orbit University",status:"counted"},{category:"hobby",value:"Climbing",status:"counted"},{category:"hobby",value:"Chess",status:"not_mine"},{category:"email",value:"x@example.org",status:"needs_confirmation"},{category:"education",value:"orbit university",status:"counted"}],
+    briefing:{steps:[]},snapshot:{}})};`);
+  ui.read("renderOverviewCards()");
+  const card = ui.element("outOverviewCards").children[0];
+  const [head, rows] = card.children;
+  assert.equal(head.children[1].textContent, "Mira Example");
+  assert.equal(head.children[2].textContent, "Data student at Orbit University, based in Bandung.");
+  const text = rows.children.map((r) => r.children[0].textContent + ": " + (r.children[1].textContent || r.children[1].children.map((c) => c.children?.[1]?.textContent || c.textContent).join(" | ")));
+  assert.deepEqual(text, ["Work: Data student","Study: Orbit University","Lives in: Bandung","Hobbies: Climbing","Accounts: @mira.example | @miraex | + 1 post or page that mentions you"]);
+  const icon = rows.children.at(-1).children[1].children[0].children[0];
+  assert.equal(icon.className, "glance-icon instagram");
 });

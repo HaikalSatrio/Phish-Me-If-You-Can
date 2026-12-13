@@ -197,3 +197,29 @@ func TestUsefulCaptionDetailsBecomeProfileClues(t *testing.T) {
 		t.Fatalf("caption clues = %v", got)
 	}
 }
+
+// A small model reads an event's organizer as a workplace and a campus as a
+// place; the score must not count those readings as the subject's.
+func TestCaptionOrganizersAreNotTheSubjectsWork(t *testing.T) {
+	post := "Saya siap menjadi bagian dari HOLOGY 9.0 yang diselenggarakan oleh Fakultas Ilmu Komputer Universitas Brawijaya. Kompetisi oleh @techcomfest. I'm Haikal from Binus University."
+	fact := func(kind, value string) domain.CaptionFact {
+		return domain.CaptionFact{ID: "cap-" + value, CandidateID: "ig", EvidenceID: "ig-post", Kind: kind, Value: value, Quote: value, Useful: true, Source: domain.CaptionFromModel}
+	}
+	c := domain.Case{
+		Evidence:     []domain.Evidence{{ID: "ig-post", CandidateID: "ig", Type: "instagram_post", Value: post}},
+		CaptionFacts: []domain.CaptionFact{fact("workplace", "Fakultas Ilmu Komputer Universitas Brawijaya"), fact("workplace", "@techcomfest"), fact("place", "Binus University"), fact("workplace", "Kedai Kopi Contoh")},
+	}
+	got := map[string]string{}
+	for _, cl := range captionClues(c) {
+		got[cl.Value] = cl.Kind
+	}
+	want := map[string]string{"Binus University": "education", "Kedai Kopi Contoh": "workplace"}
+	if len(got) != len(want) {
+		t.Fatalf("clues %v, want %v", got, want)
+	}
+	for value, kind := range want {
+		if got[value] != kind {
+			t.Errorf("%s: %q, want %q", value, got[value], kind)
+		}
+	}
+}

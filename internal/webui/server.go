@@ -79,6 +79,9 @@ type Job struct {
 }
 
 type View struct {
+	// Added names the candidate a POST to /accounts added or marked as the
+	// subject's own.
+	Added          string                `json:"added,omitempty"`
 	ScoreHistory   string                `json:"score_history,omitempty"`
 	ID             string                `json:"id"`
 	Demo           bool                  `json:"demo"`
@@ -194,6 +197,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/cases/{id}/review", s.review)
 	mux.HandleFunc("POST /api/cases/{id}/relations", s.reviewRelations)
 	mux.HandleFunc("POST /api/cases/{id}/facts", s.reviewFacts)
+	mux.HandleFunc("POST /api/cases/{id}/accounts", s.addAccounts)
 	mux.HandleFunc("POST /api/cases/{id}/deepen", s.deepen)
 	mux.HandleFunc("POST /api/import", s.importCase)
 	mux.HandleFunc("POST /api/search", s.startSearch)

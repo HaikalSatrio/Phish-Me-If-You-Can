@@ -81,7 +81,11 @@ const (
 )
 
 var (
-	segmentSplit = regexp.MustCompile(`\s+[|·•–—-]\s+|\s*\|\s*|\.\s+|\.{3}|…|!\s+|:\s+|\[|\]|\n`)
+	// templateBlank is a bracketed blank in a caption template: "[Nama
+	// Kamu]", "[Universitas Kamu]", "[isi nama tim kalian]", "[Cabang Lomba]",
+	// "[Your Name]".
+	templateBlank = regexp.MustCompile(`(?i)\[[^\[\]]{0,40}\b(kamu|kalian|anda|isi|tulis|pilih|cabang|your|insert|enter|nama tim|team name|xxx)\b[^\[\]]{0,40}\]`)
+	segmentSplit  = regexp.MustCompile(`\s+[|·•–—-]\s+|\s*\|\s*|\.\s+|\.{3}|…|!\s+|:\s+|\[|\]|\n`)
 	// "Cyber Security Student at BINUS University", "CTF Player @ PETIR".
 	roleAt = regexp.MustCompile(`^(.{2,60}?)\s+(?:at|di|@)\s+(.{2,80})$`)
 	// "BINUS University", "Gadjah Mada University of ...", "UNIVERSITY OF X".
@@ -234,6 +238,33 @@ var rankNumber = regexp.MustCompile(`(?i)^#?\d{1,2}(?:st|nd|rd|th)?$`)
 
 func venue(prefix string) bool {
 	return venueLead.MatchString(prefix) && !studentLead.MatchString(prefix)
+}
+
+// organizerLead ends just before the organizer of an event: "TECHCOMFEST
+// 2026 ... diselenggarakan oleh", "an annual event organized by". The
+// organizer runs the event; the subject only took part, so it is neither
+// where they study or work nor where they are.
+var organizerLead = regexp.MustCompile(`(?i)\b(?:organi[sz]ed|hosted|held|presented|powered|sponsored|run)\s+by\s+(?:the\s+)?$|\b(?:diselenggarakan|diadakan|dipersembahkan|diinisiasi|digelar)\s+oleh\s+$|\b(?:penyelenggara|persembahan)\s*:?\s*$`)
+
+// Organizer reports whether value appears in text right after words that
+// name it as an event's organizer.
+func Organizer(text, value string) bool {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return false
+	}
+	lower, v := strings.ToLower(text), strings.ToLower(value)
+	for from := 0; ; {
+		i := strings.Index(lower[from:], v)
+		if i < 0 {
+			return false
+		}
+		i += from
+		if organizerLead.MatchString(lower[:i]) {
+			return true
+		}
+		from = i + len(v)
+	}
 }
 
 var schoolWord = regexp.MustCompile(`(?i)\b(universit\w*|institut\w*|college|politeknik|polytechnic|academy|akademi|sekolah|school|fakultas|faculty|pesantren|sdn?|smpn?|sman?|smkn?|mtsn?|sdit|smpit|smait)\b`)
@@ -577,6 +608,9 @@ func hasUpper(s string) bool {
 // short parts ("iFEST UAJY 2025") readable with their surroundings.
 func segments(text string) [][2]string {
 	var out [][2]string
+	// Caption templates leave blanks such as "[Nama Kamu]" or "[Cabang
+	// Lomba]" for the poster to fill in; they describe nobody.
+	text = templateBlank.ReplaceAllString(text, " | ")
 	for _, raw := range segmentSplit.Split(text, -1) {
 		seg := strings.TrimSpace(raw)
 		if seg == "" {
@@ -604,13 +638,16 @@ func (x *extractor) context(candidate, evidenceID, text, scope string) {
 		seg, q := sq[0], sq[1]
 		for _, re := range []*regexp.Regexp{orgSuffix, orgPrefix} {
 			for _, loc := range re.FindAllStringIndex(seg, -1) {
+				if organizerLead.MatchString(seg[:loc[0]]) {
+					continue
+				}
 				x.addOrg(candidate, seg[loc[0]:loc[1]], q, evidenceID, scope, venue(seg[:loc[0]]))
 			}
 		}
 		for _, re := range schoolPatterns {
 			for _, loc := range re.FindAllStringIndex(seg, -1) {
 				v := trimStops(seg[loc[0]:loc[1]])
-				if len(strings.Fields(v)) < 2 {
+				if len(strings.Fields(v)) < 2 || organizerLead.MatchString(seg[:loc[0]]) {
 					continue
 				}
 				if venue(seg[:loc[0]]) {

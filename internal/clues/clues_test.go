@@ -209,7 +209,13 @@ func TestCaptionsAndHandles(t *testing.T) {
 	)
 	cl := Extract(c)
 	want(t, cl, "education", "Orbit University", ScopeProfile)
-	want(t, cl, "education", "Fakultas Ilmu Komputer Universitas Brawijaya", ScopePage)
+	// The event's organizer is not where the subject studies, and the
+	// template blanks "[Nama Kamu]" and "[Universitas Kamu]" name nobody.
+	for _, c := range cl {
+		if strings.Contains(c.Value, "Brawijaya") || strings.Contains(c.Value, "Kamu") {
+			t.Errorf("organizer or template blank read as a detail: %s %q (%s)", c.Kind, c.Value, c.Rule)
+		}
+	}
 	want(t, cl, "membership", "Ini lomba apa ya", ScopeProfile)
 	want(t, cl, "event_label", "TECHFEST 2026", ScopeProfile)
 	want(t, cl, "hashtag", "techfest2026", "")
