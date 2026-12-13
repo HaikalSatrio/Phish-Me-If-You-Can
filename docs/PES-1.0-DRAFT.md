@@ -77,7 +77,7 @@ Count the context categories present:
 
 ### 3.5 Scenario Readiness (SR): how ready is a specific attack scenario?
 
-Scenarios and prerequisites follow the scenario catalog in the specification (see §9). Support is the fraction of prerequisites met.
+Scenarios and prerequisites follow the scenario catalog in the specification (see §9). Support is the fraction of *story* prerequisites met. The `channel` prerequisite is a gate, not a point of support: an unmet channel (no email, phone, messaging account, or direct-message account) closes the scenario at 0%, while a met channel adds nothing and leaves the story to stand on its own facts. This is why a scenario never reaches Partial on a city and a message route alone.
 
 | Value | Code | Choose when | Constant |
 |---|---|---|---|

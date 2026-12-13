@@ -19,8 +19,10 @@ func sum(list []domain.Attribution) float64 {
 
 func near(a, b, tolerance float64) bool { return math.Abs(a-b) <= tolerance }
 
-// The channel prerequisite means "reachable by any contact channel", so a
-// phone or messaging account satisfies it even when no email is public.
+// The channel prerequisite is a gate, not a point of support: an unmet
+// channel closes the scenario outright, while a met channel adds nothing. A
+// phone or messaging account satisfies the gate even when no email is public,
+// but the story still has to stand on its own facts.
 func TestChannelPrerequisiteCountsAnyContact(t *testing.T) {
 	p := domain.Policy{
 		Version:       "v",
@@ -36,24 +38,35 @@ func TestChannelPrerequisiteCountsAnyContact(t *testing.T) {
 	}
 	g := newGame(players, p)
 
+	// The hobby alone is met, but no channel reaches the person, so the
+	// scenario is closed rather than half open.
 	hobby := g.empty()
 	hobby.add(0)
-	if got := hobby.support(0); got != 0.5 {
-		t.Fatalf("channel should be unmet without any contact: %v", got)
+	if got := hobby.support(0); got != 0 {
+		t.Fatalf("a closed channel should close the scenario: %v", got)
 	}
 
+	// A phone opens the gate; the hobby then carries the whole story.
 	phone := g.empty()
 	phone.add(0)
 	phone.add(1)
 	if got := phone.support(0); got != 1.0 {
-		t.Fatalf("channel should be met by a phone alone: %v", got)
+		t.Fatalf("a met channel plus the story fact should be complete: %v", got)
 	}
 
 	dm := g.empty()
 	dm.add(0)
 	dm.add(2)
 	if got := dm.support(0); got != 1.0 {
-		t.Fatalf("channel should be met by a messaging account alone: %v", got)
+		t.Fatalf("a messaging account should open the gate: %v", got)
+	}
+
+	// A reachable person with no story fact is not a scenario at all: the
+	// channel gets the message nowhere without a pretext to write on.
+	contact := g.empty()
+	contact.add(1)
+	if got := contact.support(0); got != 0 {
+		t.Fatalf("channel alone should not satisfy a story prerequisite: %v", got)
 	}
 }
 

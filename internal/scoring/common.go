@@ -22,6 +22,31 @@ const ChannelToken = "channel"
 // settings close it.
 const DirectMessageCategory = "direct_message"
 
+// scenarioSupport is the share of a scenario's story prerequisites that is
+// public, and zero while no channel exists at all.
+//
+// The channel is a gate, not a point of support. Counting it in the
+// denominator used to mean one public detail plus a direct message read as
+// two thirds of a scene: a person whose only public fact was a city had an
+// open courier pretext, and the narrator then wrote a story from a single
+// value. A message still needs a way to arrive, so an unmet channel closes the
+// scenario outright; a met channel adds nothing, so the story has to stand on
+// its own facts. A policy that lists the channel alone is complete whenever
+// the person is reachable.
+func scenarioSupport(met, total int, channelMet bool) float64 {
+	if !channelMet {
+		return 0
+	}
+	if total == 0 {
+		return 1
+	}
+	return float64(met) / float64(total)
+}
+
+// storyPrerequisite reports whether a prerequisite names a fact that carries
+// the pretext, as opposed to the channel that delivers it.
+func storyPrerequisite(t string) bool { return t != ChannelToken }
+
 // outletPage is the text of one encyclopedia or news page that names the
 // subject, folded the way clue values are.
 type outletPage struct {

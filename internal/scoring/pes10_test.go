@@ -211,7 +211,8 @@ func TestFailedSourceKeepsALowerBoundScore(t *testing.T) {
 }
 
 // The DM that sets CC:P also carries a scenario's message; a site without
-// direct messages does not.
+// direct messages does not. Hiding the email cannot close a scenario the DM
+// still carries, because the channel is a gate and the story facts decide.
 func TestDirectMessagesMeetTheScenarioChannel(t *testing.T) {
 	p := policy10(t)
 	support := func(r domain.Report, id string) domain.Scenario {
@@ -233,21 +234,21 @@ func TestDirectMessagesMeetTheScenarioChannel(t *testing.T) {
 	}
 	gh := score(t, case10([]domain.Candidate{account("gh", "https://github.com/kevinexample")},
 		fact("hobby", "gh", "hobby", "CTF"), fact("event", "gh", "public_event", "Orbit CTF 2026")), p)
-	if s := support(gh, "community_event"); s.Support == 1 || strings.Contains(strings.Join(s.Met, ","), DirectMessageCategory) {
-		t.Fatalf("a site without messages met the channel: %+v", s)
+	if s := support(gh, "community_event"); s.Support != 0 || strings.Contains(strings.Join(s.Met, ","), DirectMessageCategory) {
+		t.Fatalf("a site without messages opened the channel: %+v", s)
 	}
-	// Hiding the email cannot close a scenario the DM still carries.
+	// A reachable person whose story facts are only partly public is not a
+	// complete scene, and hiding the email cannot close a scenario the DM
+	// still carries.
 	withMail := score(t, case10([]domain.Candidate{account("ig", "https://www.instagram.com/kevin.example/")},
 		fact("hobby", "ig", "hobby", "CTF"), fact("event", "ig", "public_event", "Orbit CTF 2026"), fact("mail", "ig", "email", "kevin@example.org")), p)
-	// With the channel always met, community_event closes only when both the
-	// hobby and the event are hidden.
 	if len(withMail.Remediation.Options) == 0 {
 		t.Fatal("no remediation option")
 	}
+	threshold := p.Remediation.ScenarioThreshold
 	for _, o := range withMail.Remediation.Options {
-		cats := "," + strings.Join(o.Categories, ",") + ","
-		if !strings.Contains(cats, ",hobby,") || !strings.Contains(cats, ",public_event,") {
-			t.Errorf("option %v claims to close community_event while the DM stays open", o.Categories)
+		if s, ok := o.Support["community_event"]; ok && s >= threshold-1e-9 {
+			t.Errorf("option %v leaves community_event open at %.2f", o.Categories, s)
 		}
 	}
 }

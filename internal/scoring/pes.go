@@ -286,38 +286,40 @@ func Calculate(c domain.Case, p domain.Policy) (domain.Report, error) {
 			dm = dm || a.messaging
 		}
 	}
-	best := domain.Dimension{EvidenceIDs: []string{}, Explanation: "Maximum fraction of satisfied prerequisites among configured scenario classes; partial support does not establish feasibility."}
+	best := domain.Dimension{EvidenceIDs: []string{}, Explanation: "Maximum fraction of satisfied story prerequisites among configured scenario classes; the message channel must also be open. Partial support does not establish feasibility."}
 	for _, id := range scenarioIDs {
 		s := domain.Scenario{ID: id, Met: []string{}, Missing: []string{}, EvidenceIDs: []string{}}
+		metStory, totalStory, channelMet := 0, 0, false
 		for _, t := range p.Scenarios[id] {
 			if t == ChannelToken {
 				// The channel prerequisite is met by any public contact
 				// channel; list the ones present, or the channel as missing.
-				met := false
 				for _, contact := range p.ContactTypes {
 					if len(byType[contact]) > 0 {
-						met = true
+						channelMet = true
 						s.Met = append(s.Met, contact)
 						s.EvidenceIDs = append(s.EvidenceIDs, byType[contact]...)
 					}
 				}
 				if dm {
-					met = true
+					channelMet = true
 					s.Met = append(s.Met, DirectMessageCategory)
 				}
-				if !met {
+				if !channelMet {
 					s.Missing = append(s.Missing, t)
 				}
 				continue
 			}
+			totalStory++
 			if len(byType[t]) == 0 {
 				s.Missing = append(s.Missing, t)
 			} else {
+				metStory++
 				s.Met = append(s.Met, t)
 				s.EvidenceIDs = append(s.EvidenceIDs, byType[t]...)
 			}
 		}
-		s.Support = 1 - float64(len(s.Missing))/float64(len(p.Scenarios[id]))
+		s.Support = scenarioSupport(metStory, totalStory, channelMet)
 		if s.Support > best.Value {
 			best.Value = s.Support
 			best.EvidenceIDs = s.EvidenceIDs

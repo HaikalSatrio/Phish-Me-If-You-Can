@@ -79,7 +79,7 @@
     ]
   },
   "remediation": {
-    "scenario_threshold": 0.5,
+    "scenario_threshold": 0.67,
     "default_cost": 1,
     "costs": {
       "username": 3,

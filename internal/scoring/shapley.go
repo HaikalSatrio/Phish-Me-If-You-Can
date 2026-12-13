@@ -174,22 +174,26 @@ func (c *coalition) value() float64 {
 	return total / c.g.weightSum * 100
 }
 
-// support is the fraction of scenario i's prerequisites the coalition meets.
-// The channel prerequisite counts as met when any contact category, or under
-// PES 1.0 an own account with direct messages, is present.
+// support is the fraction of scenario i's story prerequisites the coalition
+// meets. The channel prerequisite is a gate, not a point of support: an unmet
+// channel (no contact category, and no own account with direct messages under
+// PES 1.0) closes the scenario outright, while a met channel adds nothing and
+// leaves the story to stand on its own facts. A policy that lists only the
+// channel is complete whenever the person is reachable.
 func (c *coalition) support(i int) float64 {
 	s := c.g.scenarios[i]
-	met := 0
+	met, total, channel := 0, 0, false
 	for _, k := range s {
 		if k == channelIndex {
-			if c.hasContact() {
-				met++
-			}
-		} else if c.count[k] > 0 {
+			channel = c.hasContact()
+			continue
+		}
+		total++
+		if c.count[k] > 0 {
 			met++
 		}
 	}
-	return float64(met) / float64(len(s))
+	return scenarioSupport(met, total, channel)
 }
 
 // hasContact reports whether any contact category has a fact in the coalition,

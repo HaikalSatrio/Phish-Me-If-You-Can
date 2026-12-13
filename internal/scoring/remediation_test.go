@@ -7,9 +7,10 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 )
 
-// Closing a channel prerequisite hides every present contact category, not
-// just one, because the person stays reachable while any channel remains.
-func TestRemediationClosesChannelOnlyWhenAllContactsHidden(t *testing.T) {
+// Closing the story prerequisites closes a scenario, and so does closing every
+// contact when the story facts remain: the channel is a gate, so either side
+// of it can shut the scenario.
+func TestRemediationClosesEitherTheStoryOrTheChannel(t *testing.T) {
 	p := domain.Policy{
 		Version:       "v",
 		Weights:       map[string]float64{"discoverability": 1, "linkability": 1, "contactability": 1, "context_richness": 1, "scenario_support": 1},
@@ -29,14 +30,22 @@ func TestRemediationClosesChannelOnlyWhenAllContactsHidden(t *testing.T) {
 	if m == nil || len(m.Options) == 0 {
 		t.Fatal("expected a remediation option")
 	}
+	sawStory, sawChannel := false, false
 	for _, o := range m.Options {
 		hidden := map[string]bool{}
 		for _, cat := range o.Categories {
 			hidden[cat] = true
 		}
-		if !hidden["email"] || !hidden["phone"] || !hidden["hobby"] {
-			t.Fatalf("cut does not close every channel: %+v", o.Categories)
+		story := hidden["hobby"]
+		channel := hidden["email"] && hidden["phone"]
+		if !story && !channel {
+			t.Fatalf("cut does not close the scenario: %+v", o.Categories)
 		}
+		sawStory = sawStory || story
+		sawChannel = sawChannel || channel
+	}
+	if !sawStory || !sawChannel {
+		t.Fatalf("expected both a story cut and a channel cut: story=%v channel=%v", sawStory, sawChannel)
 	}
 }
 

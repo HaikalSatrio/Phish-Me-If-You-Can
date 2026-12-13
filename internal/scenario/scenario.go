@@ -111,20 +111,34 @@ type Fact struct {
 }
 
 // hookCategories names the fact categories that make a scenario specific, in
-// priority order. The first category that is public is required in the story:
-// a community-event pretext must name the person's hobby when it is known,
-// not just the event everyone can see.
+// priority order. The first category is required: a pretext that cannot name
+// its own hook is not about this person yet. A community-event story must name
+// the person's hobby when it is known, a courier story must name an identifier
+// before a city, and a personal-trust story must name someone close. A bare
+// location is never a hook on its own: "an attacker pretending to be someone
+// from Bekasi" is a story about a place, not about the subject.
 var hookCategories = map[string][]string{
 	"work_related_request":   {"workplace", "professional_relationship"},
-	"personal_trust_request": {"personal_relationship", "location"},
+	"personal_trust_request": {"personal_relationship"},
 	"community_event":        {"hobby", "public_event"},
 	"campus_request":         {"education", "public_event"},
-	"marketplace_request":    {"hobby", "location"},
-	"courier_parcel":         {"location", "identifier"},
+	"marketplace_request":    {"hobby"},
+	"courier_parcel":         {"identifier", "location"},
 	"job_recruiter":          {"workplace", "role"},
-	"account_security":       {"identifier", "location"},
+	"account_security":       {"identifier"},
 	"it_helpdesk":            {"workplace", "professional_relationship"},
 	"reunion_alumni":         {"education", "location"},
+}
+
+// requiredHook is the single category a scenario cannot be narrated without:
+// the strongest entry in hookCategories. A scenario whose required hook is not
+// public is skipped before any model call, so the narrator is never handed a
+// scene it can only pad from the channel or the city.
+func requiredHook(id string) string {
+	if hooks := hookCategories[id]; len(hooks) > 0 {
+		return hooks[0]
+	}
+	return ""
 }
 
 // contextCategories names the categories that should anchor the second half
@@ -191,6 +205,10 @@ type Trace struct {
 	Note           string `json:"note,omitempty"`
 	Generated      int    `json:"generated"`
 	Dropped        int    `json:"dropped"`
+	// Skipped counts open scenarios that were never sent to the model
+	// because their required hook is not public. They are not failures: a
+	// story built from a city and a message channel would be fiction.
+	Skipped        int    `json:"skipped,omitempty"`
 	Ungrounded     int    `json:"ungrounded,omitempty"`
 	Unpersonalized int    `json:"unpersonalized,omitempty"`
 	// SelectionCalls counts the ranking requests made before writing, and
@@ -682,6 +700,63 @@ func describesDeliveredMessage(text, subject string) bool {
 	return claimsStem(text, subject, messageStems)
 }
 
+// locativePrepositions introduce a place claim: "Haikal at Bekasi", "he lives
+// in Orbit City", "like someone from Bandung". A location fact says where a
+// page put the person, not where they are now, so the story may say an
+// attacker could mention the place, never that the subject is there.
+var locativePrepositions = []string{"at", "in", "from", "near", "around", "based"}
+
+// claimsSubjectLocation reports whether the story places the subject
+// physically at a supplied location, inside the subject's own clause window.
+// Real narrator output — "An attacker could approach Haikal at Bekasi" — put a
+// stranger's claim into the report as a fact about where the person lives.
+// The preposition has to sit between the subject mention and the value, so
+// "an attacker from Bekasi could approach Haikal" stays allowed.
+func claimsSubjectLocation(text, subject string, ids []string, facts map[string]Fact) bool {
+	if subject == "" {
+		return false
+	}
+	clauses := subjectClauses(text, subject)
+	if len(clauses) == 0 {
+		return false
+	}
+	locations := []string{}
+	for _, id := range ids {
+		f := facts[id]
+		if f.Category != "location" && f.Category != "location_label" {
+			continue
+		}
+		if fold(f.Value) != "" {
+			locations = append(locations, fold(f.Value))
+		}
+	}
+	if len(locations) == 0 {
+		return false
+	}
+	for _, clause := range clauses {
+		seenPrep := false
+		for _, w := range clause {
+			token := normToken(w)
+			if !seenPrep {
+				for _, p := range locativePrepositions {
+					if token == p {
+						seenPrep = true
+						break
+					}
+				}
+				continue
+			}
+			joined := " " + token
+			for _, loc := range locations {
+				if strings.Contains(loc, joined) || mentionsExact(loc, token) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // namedAttackerPattern catches a fabricated identity for the attacker. The
 // attacker is a role - "a teaching assistant", "a Red Campus committee member" -
 // never a named person: a supplied name would assert that a real individual
@@ -746,19 +821,6 @@ func sharedAccounts(a, b string) int {
 		}
 	}
 	return n
-}
-
-func inferFacts(text string, ids []string, facts map[string]Fact, max int) []string {
-	out := []string{}
-	for _, id := range ids {
-		if mentionsValue(text, facts[id].Value) {
-			out = append(out, id)
-			if len(out) == max {
-				break
-			}
-		}
-	}
-	return out
 }
 
 // mentionsExact requires the whole supplied value, not one generic word from
@@ -1025,6 +1087,10 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 	}
 	wireScenarios := []wireScenario{}
 	focusIDs := map[string][]string{}
+	// promptIDs holds the fact ids each scenario actually received. A gate
+	// must judge the story against what the writer was allowed to see, not
+	// against the wider focus pool it never got.
+	promptIDs := map[string][]string{}
 	hookIDs := map[string][]string{}
 	secondIDs := map[string][]string{}
 
@@ -1056,6 +1122,24 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 		hookSet := map[string]bool{}
 		for _, c := range hookCategories[s.ID] {
 			hookSet[c] = true
+		}
+		// A scenario that cannot name its own hook is not about this person.
+		// Skipping it here keeps the narrator from padding a scene from the
+		// channel or the city, which is how "an attacker pretending to be
+		// someone from Bekasi" reached a report. Scenarios without a mapping
+		// (custom policies) keep the old behaviour and are never skipped.
+		if hook := requiredHook(s.ID); hook != "" {
+			hasHook := false
+			for _, c := range s.MetCategories {
+				if c == hook {
+					hasHook = true
+					break
+				}
+			}
+			if !hasHook {
+				trace.Skipped++
+				continue
+			}
 		}
 		// Use the strongest available hook: the person's actual hobby before
 		// the event, their university before the event, their workplace
@@ -1245,7 +1329,16 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 		if len(promptFacts) == 0 {
 			promptFacts = focus
 		}
+		promptIDs[s.ID] = nil
+		for _, w := range promptFacts {
+			promptIDs[s.ID] = append(promptIDs[s.ID], w.ID)
+		}
 		wireScenarios = append(wireScenarios, wireScenario{ID: s.ID, Name: s.Name, Met: s.Met, Missing: s.Missing, RequiredHook: hookValues, RequiredSecond: secondValues, RoleHint: roleHints[s.ID], Facts: promptFacts})
+	}
+	if len(wireScenarios) == 0 {
+		trace.Status, trace.Note = "EMPTY", "no open scenario names a public hook worth narrating"
+		trace.DurationMS = time.Since(start).Milliseconds()
+		return map[string]Narrative{}, trace
 	}
 	batchByID := map[string]wireScenario{}
 	for _, ws := range wireScenarios {
@@ -1365,8 +1458,16 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 			return clean, nil, "missing", ""
 		}
 		focus := focusIDs[n.ID]
+		// The gates judge the story against the facts the writer was actually
+		// given, not against the wider focus pool. A platform named in a fact
+		// that never reached the model cannot license naming it, and a fact
+		// the writer never saw cannot legitimately appear in its prose.
+		scope := promptIDs[n.ID]
+		if len(scope) == 0 {
+			scope = focus
+		}
 		focusSet := map[string]bool{}
-		for _, id := range focus {
+		for _, id := range scope {
 			focusSet[id] = true
 		}
 		// Remove an example that cites a fact from another scenario; keep the
@@ -1427,31 +1528,34 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 			}
 		}
 		text := clean.Summary + " " + clean.PersonalizedExample + " " + clean.WhyBelievable + " " + strings.Join(clean.AttackerExamples, " ")
-		if unsupportedPlatform(text, focus, factData) {
+		if unsupportedPlatform(text, scope, factData) {
 			return clean, used, "platform", "The story named a social network or messaging platform that is not in the supplied facts. Do not name any platform."
 		}
-		if unsupportedEventClaim(text, focus, factData) {
+		if unsupportedEventClaim(text, scope, factData) {
 			return clean, used, "event_claim", "The story used competition, tournament, festival or similar words without a supplied event or interest value that supports them."
 		}
-		if unsupportedParticipation(text, subject, focus, factData) {
+		if unsupportedParticipation(text, subject, scope, factData) {
 			return clean, used, "participation", "The story claimed the subject joined, attended or took part in something. A page that mentions someone is not proof they did. Describe only what an attacker could claim, and never what the subject actually did."
 		}
 		if describesDeliveredMessage(text, subject) {
 			return clean, used, "delivered", "The story narrated a message as already received by the subject. Describe the attack an attacker could attempt, never a message that arrived."
 		}
+		if claimsSubjectLocation(text, subject, scope, factData) {
+			return clean, used, "location_claim", "The story placed the subject at a supplied location as if it were their home or current whereabouts. A page mentioning a place is not proof the person is there. Say an attacker could mention the place instead."
+		}
 		if inventsAttackerIdentity(text) {
 			return clean, used, "attacker_name", "The story named the attacker. An attacker is a role, never a real person: a supplied name would assert that a specific individual attempted a crime."
 		}
-		if concatenatedName(text, focus, factData) {
+		if concatenatedName(text, scope, factData) {
 			return clean, used, "concatenated", "The story glued an organisation and an event into one name. Keep each exact value in its own phrase."
 		}
 		if subject != "" && !mentionsSubject(clean.PersonalizedExample, subject) {
 			return clean, used, "unpersonalized", "The personalized_example does not name the subject. Name " + subject + " in it."
 		}
-		exact := inferExactFacts(clean.PersonalizedExample, focus, factData, 3)
+		exact := inferExactFacts(clean.PersonalizedExample, scope, factData, 3)
 		needed := 2
-		if len(focus) < needed {
-			needed = len(focus)
+		if len(scope) < needed {
+			needed = len(scope)
 		}
 		if len(exact) < needed {
 			return clean, used, "unpersonalized", "The personalized_example must copy at least two exact fact values from this scenario. Copy the values exactly as written."
@@ -1466,19 +1570,21 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 			return clean, used, "facts_used", "facts_used listed no supplied fact id. Return the ids of the facts you relied on."
 		}
 		if !mentionsAny(text, used, factData) {
-			if inferred := inferFacts(text, focus, factData, 3); len(inferred) > 0 {
+			if inferred := inferExactFacts(text, scope, factData, 3); len(inferred) > 0 {
 				used = inferred
 			} else {
 				return clean, used, "facts_used", "The narrative names no supplied fact value. Use the exact supplied values."
 			}
 		}
-		// Cite every exact fact the narrative named, not only the required
-		// anchors, so "Facts used" matches the story.
+		// Cite every fact the narrative named exactly, not only the required
+		// anchors, so "Facts used" matches the story. Exact matching matters:
+		// a single shared word used to credit a whole multi-word value, so
+		// "Cyber Security Community" was listed whenever "security" appeared.
 		usedSet = map[string]bool{}
 		for _, id := range used {
 			usedSet[id] = true
 		}
-		for _, id := range inferExactFacts(text, focus, factData, 6) {
+		for _, id := range inferExactFacts(text, scope, factData, 6) {
 			if !usedSet[id] {
 				used = append(used, id)
 				usedSet[id] = true
@@ -1535,7 +1641,7 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 			// required hook/second value exactly is not grounded in the
 			// supplied facts. Everything else fails on personalisation.
 			switch reason {
-			case "platform", "event_claim", "concatenated", "contaminated", "participation", "delivered", "attacker_name", "hook", "second", "facts_used":
+			case "platform", "event_claim", "concatenated", "contaminated", "participation", "delivered", "location_claim", "attacker_name", "hook", "second", "facts_used":
 				trace.Ungrounded++
 			default:
 				trace.Unpersonalized++
