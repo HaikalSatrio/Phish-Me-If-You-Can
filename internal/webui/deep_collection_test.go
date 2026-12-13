@@ -154,6 +154,51 @@ func TestCollectionSupportsMoreThanEightSavedAccountsAndResumesPendingPages(t *t
 	}
 }
 
+func TestUnitClueReplacesACompanySpellingWhenTheListIsFull(t *testing.T) {
+	// Pages spell Binus out in several ways, and each spelling used to take
+	// one of the four organization slots. Typing a program then failed the
+	// whole Deep Search with "at most four distinct organization clues".
+	base := []string{"bina nusantara", "binus university", "binus", "Bina Nusantara University"}
+	got, err := withUnitClue(base, "School of Computing", "binus")
+	if err != nil {
+		t.Fatalf("unit clue refused: %v", err)
+	}
+	joined := strings.ToLower(strings.Join(got, "|"))
+	if joined != "bina nusantara|binus university|bina nusantara university|school of computing" {
+		t.Fatalf("unit clue not placed in a full list: %v", got)
+	}
+	// A clue already present is not added twice, and a list with room takes
+	// the unit as it is.
+	if again, err := withUnitClue(got, "school of computing", "binus"); err != nil || strings.Join(again, "|") != strings.Join(got, "|") {
+		t.Fatalf("duplicate unit: %v %v", again, err)
+	}
+	if small, err := withUnitClue([]string{"bina nusantara"}, "School of Computing", "binus"); err != nil || len(small) != 2 {
+		t.Fatalf("room not used: %v %v", small, err)
+	}
+}
+
+func TestCollectionInputDoesNotSpendASlotOnTheCompanySpelling(t *testing.T) {
+	c := domain.Case{Search: &domain.SearchSession{Name: "Haikal", Company: "binus",
+		Organizations: []string{"bina nusantara", "binus university"}}, Candidates: []domain.Candidate{
+		{ID: "a", Decision: "CONFIRM", ProfileURL: "https://www.instagram.com/haikal_satrio/"},
+	}, Evidence: []domain.Evidence{
+		{ID: "e1", CandidateID: "a", Type: "organization", Value: "Bina Nusantara University", Status: "OBSERVED", Sources: []domain.Source{{URL: "https://www.instagram.com/haikal_satrio/"}}},
+	}}
+	in, _, err := collectionInput(c, []string{"a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, org := range in.Organizations {
+		if strings.EqualFold(org, "binus") {
+			t.Fatalf("company spelling spent a slot: %v", in.Organizations)
+		}
+	}
+	// The operator's program still fits, which is what Deep Search needs.
+	if _, err := withUnitClue(in.Organizations, "School of Computing", in.Company); err != nil {
+		t.Fatalf("unit clue refused after %v: %v", in.Organizations, err)
+	}
+}
+
 func TestCollectionInputAddsCompanySiteAndSpelling(t *testing.T) {
 	c := domain.Case{Search: &domain.SearchSession{Name: "Haikal", Company: "binus"}, Candidates: []domain.Candidate{
 		{ID: "a", Decision: "CONFIRM", DisplayName: "Haikal Satrio Dewandaru", ProfileURL: "https://www.instagram.com/haikal_satrio/"},

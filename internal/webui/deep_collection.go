@@ -34,6 +34,74 @@ func mergeOrganizations(base []string, extra ...string) []string {
 	return out
 }
 
+// addOrganization records one organization clue when there is room for it. The
+// search runs one query per clue, so a repeated spelling would spend budget on
+// a query nobody needs.
+func addOrganization(list *[]string, seen map[string]bool, value string) {
+	value = strings.Join(strings.Fields(value), " ")
+	if value == "" || seen[strings.ToLower(value)] || len(*list) >= 4 {
+		return
+	}
+	seen[strings.ToLower(value)] = true
+	*list = append(*list, value)
+}
+
+// representedAffiliation reports whether the clues already spell out the
+// company, such as "Bina Nusantara" for "binus". The company is always one of
+// the search clues, so its own spelling does not need a second organization
+// slot: the alias merge fills the fuller spelling when there is room.
+func representedAffiliation(clues []string, company string) bool {
+	if strings.TrimSpace(company) == "" {
+		return false
+	}
+	for _, clue := range clues {
+		if strings.EqualFold(strings.Join(strings.Fields(clue), " "), strings.Join(strings.Fields(company), " ")) {
+			return true
+		}
+		if collector.AffiliationMatches(company, clue) {
+			return true
+		}
+	}
+	return false
+}
+
+// withUnitClue adds the role, department or program the operator typed to the
+// organization clues. A company that pages spell out in several ways can fill
+// all four slots with one institution, so in a full list the operator's own
+// clue replaces a spelling of that company instead of failing the search.
+func withUnitClue(base []string, unit, company string) ([]string, error) {
+	if strings.TrimSpace(unit) == "" {
+		return base, nil
+	}
+	for _, value := range base {
+		if strings.EqualFold(strings.Join(strings.Fields(value), " "), strings.Join(strings.Fields(unit), " ")) {
+			return base, nil
+		}
+	}
+	if len(base) < 4 {
+		return domain.NormalizeOrganizations(append(append([]string(nil), base...), unit))
+	}
+	// The bare company spelling is the cheapest to drop: the company clue is
+	// already searched on its own.
+	drop := -1
+	for i := len(base) - 1; i >= 0; i-- {
+		if strings.EqualFold(strings.Join(strings.Fields(base[i]), " "), strings.Join(strings.Fields(company), " ")) {
+			drop = i
+			break
+		}
+	}
+	for i := len(base) - 1; i >= 0 && drop < 0; i-- {
+		if representedAffiliation(base[i:i+1], company) {
+			drop = i
+		}
+	}
+	if drop < 0 {
+		return domain.NormalizeOrganizations(append(append([]string(nil), base...), unit))
+	}
+	orgs := append(append([]string(nil), base[:drop]...), base[drop+1:]...)
+	return domain.NormalizeOrganizations(append(orgs, unit))
+}
+
 func collectionInput(c domain.Case, requested []string) (search.Input, []string, error) {
 	in := search.Input{Provider: "web", DiscoverAccounts: true, Focused: true}
 	if c.Search != nil {
@@ -75,11 +143,13 @@ func collectionInput(c domain.Case, requested []string) (search.Input, []string,
 		if in.Location == "" {
 			in.Location = part.Location
 		}
-		for _, org := range append(part.Organizations, part.Company) {
-			if org != "" && !organizations[strings.ToLower(org)] && len(in.Organizations) < 4 {
-				organizations[strings.ToLower(org)] = true
-				in.Organizations = append(in.Organizations, org)
-			}
+		for _, org := range part.Organizations {
+			addOrganization(&in.Organizations, organizations, org)
+		}
+		// The company is a search clue in its own right; a second slot for the
+		// same spelling would cost a query.
+		if !representedAffiliation(in.Organizations, part.Company) {
+			addOrganization(&in.Organizations, organizations, part.Company)
 		}
 	}
 	if len(ids) == 0 {
@@ -194,7 +264,7 @@ func (s *Server) deepenCollection(w http.ResponseWriter, input deepenRequest, c 
 			problem(w, 422, err.Error())
 			return
 		}
-		in.Organizations, err = domain.NormalizeOrganizations(append(in.Organizations, unit))
+		in.Organizations, err = withUnitClue(in.Organizations, unit, in.Company)
 		if err != nil {
 			problem(w, 422, err.Error())
 			return

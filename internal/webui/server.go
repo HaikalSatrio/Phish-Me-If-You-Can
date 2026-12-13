@@ -874,7 +874,7 @@ func (s *Server) deepen(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if unit != "" && !strings.EqualFold(unit, in.Company) {
-			if in.Organizations, err = domain.NormalizeOrganizations(append(in.Organizations, unit)); err != nil {
+			if in.Organizations, err = withUnitClue(in.Organizations, unit, in.Company); err != nil {
 				problem(w, 422, err.Error())
 				return
 			}
