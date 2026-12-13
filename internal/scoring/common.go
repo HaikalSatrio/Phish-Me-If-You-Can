@@ -7,6 +7,7 @@ import (
 	"unicode"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/clues"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/curation"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/pagekind"
 )
@@ -200,24 +201,29 @@ func captionClues(c domain.Case) []clues.Clue {
 	for _, e := range c.Evidence {
 		texts[e.ID] = e.Value
 	}
-	for _, f := range c.CaptionFacts {
-		kind := captionClueKind(f)
-		if !f.Useful || kind == "" {
+	for _, raw := range c.CaptionFacts {
+		if !raw.Useful {
 			continue
 		}
-		if kind = checkedCaptionKind(kind, f, texts[f.EvidenceID]); kind == "" {
-			continue
-		}
-		value := f.Value
-		if kind == "place_visited" || kind == "location_label" {
-			// A location tag often names the account before the place
-			// ("@shop Green Lake City"); the mention is not the place.
-			value = clues.StripLeadingHandles(value)
-			if strings.IndexFunc(value, unicode.IsLetter) < 0 {
+		for _, f := range curation.Facts(raw) {
+			kind := captionClueKind(f)
+			if kind == "" || !curation.Curated(f) {
 				continue
 			}
+			if kind = checkedCaptionKind(kind, f, texts[f.EvidenceID]); kind == "" {
+				continue
+			}
+			value := f.Value
+			if kind == "place_visited" || kind == "location_label" {
+				// A location tag often names the account before the place
+				// ("@shop Green Lake City"); the mention is not the place.
+				value = clues.StripLeadingHandles(value)
+				if strings.IndexFunc(value, unicode.IsLetter) < 0 {
+					continue
+				}
+			}
+			out = append(out, clues.Clue{CandidateID: f.CandidateID, Kind: kind, Value: value, Quote: f.Quote, Rule: "caption-" + f.Source, Scope: clues.ScopeProfile, EvidenceIDs: []string{f.EvidenceID}})
 		}
-		out = append(out, clues.Clue{CandidateID: f.CandidateID, Kind: kind, Value: value, Quote: f.Quote, Rule: "caption-" + f.Source, Scope: clues.ScopeProfile, EvidenceIDs: []string{f.EvidenceID}})
 	}
 	return out
 }

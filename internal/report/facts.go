@@ -2,7 +2,9 @@ package report
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
+	"strings"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 )
@@ -45,8 +47,8 @@ func ReviewFacts(c domain.Case, r domain.Report) []FactRow {
 		if value == "" {
 			return
 		}
-		key := domain.FactKey(cat, value)
-		if status == "counted" && answers[key] == "MINE" {
+		key := cat + "|" + factGroupKey(cat, value)
+		if status == "counted" && answers[domain.FactKey(cat, value)] == "MINE" {
 			status = "mine"
 		}
 		i, ok := index[key]
@@ -85,4 +87,41 @@ func ReviewFacts(c domain.Case, r domain.Report) []FactRow {
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return factOrder[rows[i].Status] < factOrder[rows[j].Status] })
 	return rows
+}
+
+// orgCategories are the kinds of value where one organisation is written
+// several ways: "Bina Nusantara University", "Universitas Bina Nusantara" and
+// "Universitas Bina Nusantara (Binus)" are one place to answer about. Other
+// categories keep the exact-value key.
+var orgCategories = map[string]bool{
+	"education": true, "workplace": true, "employment": true,
+	"organization_label": true, "membership": true, "school": true,
+}
+
+var (
+	trailingAlias  = regexp.MustCompile(`\s*\([^()]*\)\s*$`)
+	universityWord = regexp.MustCompile(`(?i)\buniversity\b`)
+)
+
+// factGroupKey merges the spellings of one organisation into a single row so
+// the subject answers once, while FactKey still identifies the exact value a
+// stored decision was given for.
+func factGroupKey(cat, value string) string {
+	if !orgCategories[cat] {
+		return domain.FactKey(cat, value)
+	}
+	v := strings.TrimSpace(trailingAlias.ReplaceAllString(value, ""))
+	v = universityWord.ReplaceAllString(v, "universitas")
+	words := strings.Fields(strings.ToLower(v))
+	sort.Strings(words)
+	return cat + "|" + strings.Join(words, " ")
+}
+
+// dedupeKey collapses the spellings of one organisation to one entry while
+// keeping the bucket's own rule for phone numbers and email aliases.
+func dedupeKey(cat, value string, b bucket) string {
+	if orgCategories[cat] {
+		return factGroupKey(cat, value)
+	}
+	return b.dedupe(value)
 }

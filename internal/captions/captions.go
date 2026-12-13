@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/clues"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/curation"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 )
 
@@ -171,25 +172,30 @@ func Topics(facts []domain.CaptionFact, max int) []string {
 	}
 	byValue := map[string]*topic{}
 	var order []string
-	for _, f := range facts {
-		if !f.Useful || utf8.RuneCountInString(f.Value) < 3 || utf8.RuneCountInString(f.Value) > 100 {
+	for _, raw := range facts {
+		if !raw.Useful {
 			continue
 		}
-		if f.Kind == domain.CaptionPerson {
-			if !topicPerson(f) {
+		for _, f := range curation.Facts(raw) {
+			if !curation.Curated(f) || utf8.RuneCountInString(f.Value) < 3 || utf8.RuneCountInString(f.Value) > 100 {
 				continue
 			}
-		} else if !topicKinds[f.Kind] {
-			continue
+			if f.Kind == domain.CaptionPerson {
+				if !topicPerson(f) {
+					continue
+				}
+			} else if !topicKinds[f.Kind] {
+				continue
+			}
+			key := clues.Fold(f.Value)
+			t, ok := byValue[key]
+			if !ok {
+				t = &topic{value: strings.TrimSpace(f.Value), posts: map[string]bool{}}
+				byValue[key] = t
+				order = append(order, key)
+			}
+			t.posts[f.PostURL] = true
 		}
-		key := clues.Fold(f.Value)
-		t, ok := byValue[key]
-		if !ok {
-			t = &topic{value: strings.TrimSpace(f.Value), posts: map[string]bool{}}
-			byValue[key] = t
-			order = append(order, key)
-		}
-		t.posts[f.PostURL] = true
 	}
 	sort.SliceStable(order, func(i, j int) bool { return len(byValue[order[i]].posts) > len(byValue[order[j]].posts) })
 	var out []string

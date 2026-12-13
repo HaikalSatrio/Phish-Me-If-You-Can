@@ -347,3 +347,53 @@ func TestWithoutHashtagsKeepsPlainWords(t *testing.T) {
 		}
 	}
 }
+
+// One organisation written several ways is one row to answer about, while its
+// faculty stays a separate row and other categories keep their exact key.
+func TestOneOrganisationIsOneReviewRow(t *testing.T) {
+	base := factGroupKey("education", "Bina Nusantara University")
+	for _, v := range []string{"Universitas Bina Nusantara", "Universitas Bina Nusantara (Binus)"} {
+		if got := factGroupKey("education", v); got != base {
+			t.Errorf("%q groups as %q, want %q", v, got, base)
+		}
+	}
+	if factGroupKey("education", "School of Computer Science") == base {
+		t.Error("a faculty and its university became one row")
+	}
+	if factGroupKey("location", "Jakarta") != domain.FactKey("location", "Jakarta") {
+		t.Error("a location should keep its exact key")
+	}
+}
+
+// The scenario hooks and remediation steps also show one school once, however
+// its name was spelled on the pages.
+func TestOneOrganisationIsOneHookAndOneStep(t *testing.T) {
+	a := &domain.Attributions{Facts: []domain.Attribution{
+		{Category: "education", Value: "Bina Nusantara University", CandidateID: "x"},
+		{Category: "education", Value: "Universitas Bina Nusantara", CandidateID: "y"},
+	}}
+	if got := keyFacts(domain.Scenario{Met: []string{"education"}}, a); len(got) != 1 {
+		t.Fatalf("scenario hooks: %v", got)
+	}
+	o := domain.RemediationOption{Actions: []domain.RemediationStep{
+		{Category: "education", Value: "Bina Nusantara University", CandidateID: "x"},
+		{Category: "education", Value: "Universitas Bina Nusantara", CandidateID: "y"},
+	}}
+	opt := cutOption(o, true, func(id string) string { return id }, true)
+	if len(opt.Steps) != 1 || len(opt.Steps[0].Where) != 2 {
+		t.Fatalf("remediation steps: %+v", opt.Steps)
+	}
+}
+
+// The plain-language finding lists one school, not each spelling, while other
+// buckets keep their own dedupe rule.
+func TestOneOrganisationIsOneFindingValue(t *testing.T) {
+	study := bucketFor("education")
+	if dedupeKey("education", "Bina Nusantara University", study) != dedupeKey("education", "Universitas Bina Nusantara", study) {
+		t.Error("two spellings of one school were listed twice")
+	}
+	phone := bucketFor("phone")
+	if dedupeKey("phone", "+62 812-3456-7890", phone) != dedupeKey("phone", "081234567890", phone) {
+		t.Error("the phone rule stopped matching one number written two ways")
+	}
+}

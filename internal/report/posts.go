@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/curation"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 )
 
@@ -72,14 +73,7 @@ func Posts(c domain.Case) *PostReading {
 		posts map[string]bool
 	}
 	groups := map[string]map[string]*entry{}
-	for _, f := range c.CaptionFacts {
-		if !confirmed[f.CandidateID] {
-			continue
-		}
-		if !f.Useful {
-			out.Unused++
-			continue
-		}
+	absorb := func(f domain.CaptionFact) {
 		// The owner's own name, read from a caption such as "I'm Haikal
 		// Satrio Dewandaru", is identity material used to widen the next
 		// search, not a person close to them. Show it on its own so the
@@ -106,6 +100,22 @@ func Posts(c domain.Case) *PostReading {
 			e.item.Relation, e.item.Use, e.item.Quote = f.Relation, f.Use, f.Quote
 		}
 		e.posts[f.PostURL] = true
+	}
+	for _, raw := range c.CaptionFacts {
+		if !confirmed[raw.CandidateID] {
+			continue
+		}
+		if !raw.Useful {
+			out.Unused++
+			continue
+		}
+		for _, f := range curation.Facts(raw) {
+			if !curation.Curated(f) {
+				out.Unused++
+				continue
+			}
+			absorb(f)
+		}
 	}
 	for _, kind := range append([]string{identityKind}, domain.CaptionKinds...) {
 		entries := groups[kind]

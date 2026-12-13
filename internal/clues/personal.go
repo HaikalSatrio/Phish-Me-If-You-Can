@@ -80,28 +80,28 @@ var hobbyLexicon = []struct {
 	{"Trading card games", regexp.MustCompile(`(?i)\btcg\b|trading card|kartu koleksi|yu-?gi-?oh|one piece card|\bopcg\b|magic the gathering|\bmtg\b`)},
 	{"Board games", regexp.MustCompile(`(?i)\bboard\s?games?\b|\bboardgame\b`)},
 	{"Anime & manga", regexp.MustCompile(`(?i)\banime\b|\bmanga\b|\bcosplay|\bwibu\b|\bweeb\b`)},
-	{"Video games", regexp.MustCompile(`(?i)\bgaming\b|\bgamer\b|\besports?\b|mobile legends|\bmlbb\b|valorant|\bdota\b|minecraft|genshin|\bpubg\b|free fire|roblox|playstation|nintendo`)},
+	{"Video games", regexp.MustCompile(`(?i)\bgaming\b|\bgamer\b|\besports?\b|mobile legends|\bmlbb\b|valorant|\bdota\b|minecraft|genshin|\bpubg\b|free fire|roblox|\bbeat\s?saber\b`)},
 	{"Football / futsal", regexp.MustCompile(`(?i)\bfutsal\b|sepak\s?bola|\bfootball\b|\bsoccer\b`)},
 	{"Basketball", regexp.MustCompile(`(?i)\bbasket(?:ball)?\b`)},
 	{"Badminton", regexp.MustCompile(`(?i)\bbadminton\b|bulu\s?tangkis`)},
 	{"Volleyball", regexp.MustCompile(`(?i)\bvoli\b|\bvolley`)},
 	{"Swimming", regexp.MustCompile(`(?i)\brenang\b|\bswimming\b|\bakuatik\b|\baquatic`)},
-	{"Running", regexp.MustCompile(`(?i)\bmarathon\b|\bmaraton\b|\bfun\s?run\b|\brunning\b|\bpelari\b`)},
+	{"Running", regexp.MustCompile(`(?i)\bmarathon\b|\bmaraton\b|\bfun\s?run\b|\brunning\s+(?:club|community|group|race|class|event)\b|\bpelari\b|\blari\b`)},
 	{"Cycling", regexp.MustCompile(`(?i)\bbersepeda\b|\bcycling\b|\bgowes\b|\bsepeda\b`)},
 	{"Gym / fitness", regexp.MustCompile(`(?i)\bgym\b|\bfitness\b|\bworkout\b`)},
 	{"Hiking", regexp.MustCompile(`(?i)\bhiking\b|\bmendaki\b|\bpendaki(?:an)?\b|\bnaik gunung\b`)},
-	{"Photography", regexp.MustCompile(`(?i)\bfotografi\b|\bphotography\b|\bphotographer\b|\bfotografer\b`)},
+	{"Photography", regexp.MustCompile(`(?i)\bfotografi\b|\bphotography\b`)},
 	{"Music", regexp.MustCompile(`(?i)\bmusik\b|\bmusic\b|\bgitar\b|\bguitar\b|\bpiano\b|\bdrummer\b|\bchoir\b|paduan suara|\bvokal\b|\bvocal\b|\bband\b`)},
-	{"Dance", regexp.MustCompile(`(?i)\bdance\b|\bdancer\b|\bmenari\b|\btari\b`)},
+	{"Dance", regexp.MustCompile(`(?i)\bdance\b|\bdancer\b|\bmenari\b|\btari\b|\bkoreo(?:grafi)?\b`)},
 	{"Chess", regexp.MustCompile(`(?i)\bcatur\b|\bchess\b`)},
-	{"Cooking & baking", regexp.MustCompile(`(?i)\bmemasak\b|\bcooking\b|\bbaking\b|\bkuliner\b`)},
+	{"Cooking & baking", regexp.MustCompile(`(?i)\bmasak\b|\bmemasak\b|\bcooking\b|\bbaking\b|\bkuliner\b`)},
 	{"Travel", regexp.MustCompile(`(?i)\btraveling\b|\btravelling\b|\btraveler\b|\bjalan-jalan\b|\bbackpacker\b`)},
 	{"Reading & writing", regexp.MustCompile(`(?i)\bmembaca\b|\bbook\s?club\b|\bbookworm\b|\bmenulis\b|\bblogger\b`)},
 	{"Collecting", regexp.MustCompile(`(?i)\bcollector\b|\bkolektor\b|\bdiecast\b|hot\s?wheels|\bgundam\b|\blego\b|\bfunko\b`)},
 	{"Automotive", regexp.MustCompile(`(?i)\botomotif\b|\bautomotive\b|\bmodifikasi\b|\bklub motor\b|\bklub mobil\b`)},
 	{"Fishing", regexp.MustCompile(`(?i)\bmancing\b|\bmemancing\b|\bfishing\b`)},
 	{"K-pop", regexp.MustCompile(`(?i)\bk-?pop\b|\bkpopers?\b`)},
-	{"Security competitions (CTF)", regexp.MustCompile(`(?i)\bctf\b|capture the flag|bug bounty|\bhackathon\b`)},
+	{"Security competitions (CTF)", regexp.MustCompile(`(?i)\bctf\b|capture the flag|bug bounty|\bhackathon\b|\bhack(?:ing|er)\b`)},
 	{"Pets", regexp.MustCompile(`(?i)\bkucing\b|\banabul\b|\bcat lover\b|\bdog lover\b|\bpecinta (?:kucing|anjing)\b`)},
 }
 
@@ -368,9 +368,25 @@ func hobbyLabel(text string) string {
 	return ""
 }
 
+// KnownHobby reports whether a value names a hobby the lexicon knows. It lets
+// a caption reading be checked against the same vocabulary the rules use.
+func KnownHobby(value string) bool {
+	return hobbyLabel(value) != ""
+}
+
+var hashtag = regexp.MustCompile(`#[\p{L}\p{N}_]+`)
+
+// A shop or theme park named after a game ("Pokemon Center") is a place a post
+// was made at, not evidence that the owner collects or plays it.
+var namedVenue = regexp.MustCompile(`(?i)\bpok[eé]mon\s+center\b|\bnintendo\s+world\b`)
+
 func (x *extractor) hobbies(candidate, evidenceID, text, q, scope string) {
+	// Hashtags are labels, not statements: "#photography" under a photo
+	// credited to someone else does not make photography the owner's hobby.
+	prose := hashtag.ReplaceAllString(text, " ")
+	prose = namedVenue.ReplaceAllString(prose, " ")
 	for _, h := range hobbyLexicon {
-		if h.re.MatchString(text) {
+		if h.re.MatchString(prose) {
 			x.add(candidate, "hobby", h.label, q, "hobby-lexicon", evidenceID, scope)
 		}
 	}

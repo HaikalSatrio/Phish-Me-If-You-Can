@@ -63,11 +63,11 @@ func (p emailPlaces) onPage(candidateID, value string) bool {
 
 // add records one attributed fact. Values and pages that only Git commits
 // show are kept apart, so the page steps do not name them.
-func (t *findingTotals) add(candidateID, value string, emails emailPlaces) {
+func (t *findingTotals) add(category, candidateID, value string, emails emailPlaces) {
 	if t.seen == nil {
 		t.seen, t.idSeen, t.pageSeen, t.pageIDSeen = map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	}
-	k := t.bucket.dedupe(value)
+	k := dedupeKey(category, value, t.bucket)
 	if !t.seen[k] {
 		t.seen[k] = true
 		t.values = append(t.values, value)

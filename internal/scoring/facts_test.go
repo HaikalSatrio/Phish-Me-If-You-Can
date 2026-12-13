@@ -185,7 +185,7 @@ func TestUsefulCaptionDetailsBecomeProfileClues(t *testing.T) {
 	fact := func(kind, value string, useful bool) domain.CaptionFact {
 		return domain.CaptionFact{ID: "cap-" + value, CandidateID: "ig", EvidenceID: "ig-post", PostURL: "https://www.instagram.com/p/K1/", Kind: kind, Value: value, Quote: "latihan " + value, Useful: useful, Source: domain.CaptionFromModel}
 	}
-	c := domain.Case{CaptionFacts: []domain.CaptionFact{fact("hobby", "panjat tebing", true), fact("workplace", "Kedai Kopi Contoh", true), fact("hobby", "rebahan", false), fact("place", "Senayan", true)}}
+	c := domain.Case{CaptionFacts: []domain.CaptionFact{fact("hobby", "memancing", true), fact("workplace", "Kedai Kopi Contoh", true), fact("hobby", "rebahan", false), fact("place", "Senayan", true)}}
 	got := map[string]string{}
 	for _, cl := range captionClues(c) {
 		if cl.Rule != "caption-model" || cl.Scope != "profile" || len(cl.EvidenceIDs) != 1 || cl.EvidenceIDs[0] != "ig-post" {
@@ -193,7 +193,7 @@ func TestUsefulCaptionDetailsBecomeProfileClues(t *testing.T) {
 		}
 		got[cl.Value] = cl.Kind
 	}
-	if len(got) != 3 || got["panjat tebing"] != "hobby" || got["Kedai Kopi Contoh"] != "workplace" || got["Senayan"] != "place_visited" {
+	if len(got) != 3 || got["memancing"] != "hobby" || got["Kedai Kopi Contoh"] != "workplace" || got["Senayan"] != "place_visited" {
 		t.Fatalf("caption clues = %v", got)
 	}
 }

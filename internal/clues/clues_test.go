@@ -410,3 +410,15 @@ func TestConfirmedPostsAreNotTheSubjectsProfile(t *testing.T) {
 		}
 	}
 }
+
+// One university written with its alias and its faculty is one school: the
+// parenthetical is dropped and the faculty does not become a second clue.
+func TestOneSchoolOneEducationClue(t *testing.T) {
+	c := caseFor("Mira Example Putri", []domain.Candidate{{ID: "li", Decision: "CONFIRM"}},
+		ev("s", "li", "search_snippet", "Mira Example Putri · Pendidikan: Universitas Bina Nusantara (Binus) · School of Computer Science"),
+	)
+	cl := Extract(c)
+	want(t, cl, "education", "Universitas Bina Nusantara", ScopeProfile)
+	none(t, cl, "education", "Universitas Bina Nusantara (Binus)")
+	none(t, cl, "education", "School of Computer Science")
+}

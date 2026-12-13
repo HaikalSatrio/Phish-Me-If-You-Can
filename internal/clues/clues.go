@@ -269,6 +269,19 @@ func Organizer(text, value string) bool {
 
 var schoolWord = regexp.MustCompile(`(?i)\b(universit\w*|institut\w*|college|politeknik|polytechnic|academy|akademi|sekolah|school|fakultas|faculty|pesantren|sdn?|smpn?|sman?|smkn?|mtsn?|sdit|smpit|smait)\b`)
 
+// A trailing parenthetical is an alias ("Universitas Bina Nusantara (Binus)"),
+// not part of the name.
+var trailingAlias = regexp.MustCompile(`\s*\([^()]*\)\s*$`)
+
+// A caption often writes "Nara , Japan"; the comma belongs to the word before.
+var spaceBeforePunct = regexp.MustCompile(`\s+([,.;:!?])`)
+
+var orgKinds = map[string]bool{"education": true, "workplace": true, "organization_label": true}
+
+// A unit ("School of Computer Science", "Fakultas Ilmu Komputer") belongs to
+// the institution rather than naming a second one.
+var unitName = regexp.MustCompile(`(?i)^(school|faculty|college|department|division|program|fakultas|departemen|divisi|program\s+studi|program\s+of)\b`)
+
 // Role mailboxes describe an organization, not the person.
 var genericMailbox = map[string]bool{
 	"info": true, "admin": true, "contact": true, "kontak": true, "support": true, "help": true, "noreply": true,
@@ -351,7 +364,7 @@ func Extract(c domain.Case) []Clue {
 			}
 		}
 	}
-	x.out = dropLongerOrgs(x.out)
+	x.out = dropUnitNames(dropLongerOrgs(x.out))
 	sort.SliceStable(x.out, func(i, j int) bool {
 		a, b := x.out[i], x.out[j]
 		if a.CandidateID != b.CandidateID {
@@ -528,6 +541,7 @@ func clean(s string) string {
 
 func trimValue(s string) string {
 	s = strings.Join(strings.Fields(s), " ")
+	s = spaceBeforePunct.ReplaceAllString(s, "$1")
 	s = strings.Trim(s, " .,;:!?\"'[]{}-–—|·")
 	// Keep a closing bracket that ends an abbreviation: "Aquatic (IOAC)".
 	for {
@@ -559,6 +573,9 @@ func (x *extractor) add(candidate, kind, value, q, rule, evidenceID, scope strin
 		return
 	}
 	value = trimValue(value)
+	if orgKinds[kind] {
+		value = strings.TrimSpace(trailingAlias.ReplaceAllString(value, ""))
+	}
 	if len([]rune(value)) < 2 || len([]rune(value)) > 90 {
 		return
 	}
@@ -921,6 +938,27 @@ func dropLongerOrgs(in []Clue) []Clue {
 			}
 		}
 		if !longer {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// dropUnitNames removes "School of Computer Science" when the same candidate
+// also has the university it belongs to: the unit only repeats the faculty.
+func dropUnitNames(in []Clue) []Clue {
+	out := in[:0]
+	for _, a := range in {
+		dup := false
+		if a.Kind == "education" && unitName.MatchString(strings.TrimSpace(a.Value)) {
+			for _, b := range in {
+				if b.CandidateID == a.CandidateID && b.Kind == "education" && !unitName.MatchString(strings.TrimSpace(b.Value)) {
+					dup = true
+					break
+				}
+			}
+		}
+		if !dup {
 			out = append(out, a)
 		}
 	}

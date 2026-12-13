@@ -430,7 +430,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 				order = append(order, bk.key)
 			}
 			t.score += f.Shapley
-			t.add(f.CandidateID, value, emails)
+			t.add(f.Category, f.CandidateID, value, emails)
 		}
 	}
 	sort.SliceStable(order, func(i, j int) bool { return totals[order[i]].score > totals[order[j]].score })
@@ -520,7 +520,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 				bucketOrder = append(bucketOrder, bk.key)
 			}
 			if value := clean(a.Value); value != "" {
-				t.add(a.CandidateID, value, emails)
+				t.add(a.Category, a.CandidateID, value, emails)
 			}
 		}
 		for _, key := range bucketOrder {
@@ -615,7 +615,7 @@ func unscoredFindings(facts []domain.Attribution, cards map[string]identity.Revi
 			totals[bk.key] = t
 			order = append(order, bk.key)
 		}
-		t.add(f.CandidateID, value, emails)
+		t.add(f.Category, f.CandidateID, value, emails)
 	}
 	// No Shapley values exist without a score, so rank direct contact first
 	// and keep the natural bucket order after that.
@@ -719,7 +719,7 @@ func messages(r domain.Report, facts []domain.Attribution, threshold float64) (o
 			seen := map[string]bool{}
 			for _, f := range facts {
 				value := clean(f.Value)
-				k := f.Category + "|" + bucketFor(f.Category).dedupe(value)
+				k := f.Category + "|" + dedupeKey(f.Category, value, bucketFor(f.Category))
 				if !met[f.Category] || value == "" || seen[k] || len(hooks) == 3 {
 					continue
 				}

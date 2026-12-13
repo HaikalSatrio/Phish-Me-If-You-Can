@@ -76,7 +76,7 @@ var categories = map[string]string{
 	"membership": "Team / membership", "organization_label": "Organization",
 	"public_office": "Public office", "location": "Location", "location_label": "Location",
 	"place_visited": "Place in a post",
-	"event_label": "Event", "public_event": "Event", "hashtag": "Hashtag",
+	"event_label":   "Event", "public_event": "Event", "hashtag": "Hashtag",
 	"mention": "Account mention", "post": "Post", "hobby": "Hobby / interest",
 	"workplace": "Workplace", "professional_relationship": "Professional relationship",
 	"personal_relationship": "Personal relationship",
@@ -146,7 +146,7 @@ func keyFacts(s domain.Scenario, a *domain.Attributions) []string {
 		if !met[f.Category] || value == "" {
 			continue
 		}
-		key := f.Category + "|" + strings.ToLower(value)
+		key := f.Category + "|" + factGroupKey(f.Category, value)
 		if seen[key] {
 			continue
 		}
@@ -171,7 +171,7 @@ func cutOption(o domain.RemediationOption, best bool, name func(string) string, 
 	// The same value on several pages is one thing to hide.
 	index := map[string]int{}
 	for _, a := range o.Actions {
-		key := a.Category + "|" + strings.ToLower(a.Value)
+		key := a.Category + "|" + factGroupKey(a.Category, clean(a.Value))
 		k, ok := index[key]
 		if !ok {
 			k = len(x.Steps)
@@ -637,8 +637,9 @@ func build(in Input) view {
 				labels = append(labels, label)
 			}
 			// One row per value. The same interest on nine accounts is one
-			// thing to understand, not nine near-identical lines.
-			key := label + "|" + strings.ToLower(value)
+			// thing to understand, not nine near-identical lines; the same
+			// school written several ways is also one row.
+			key := f.Category + "|" + factGroupKey(f.Category, value)
 			if hit, ok := index[key]; ok {
 				item := &hit.group.Facts[hit.at]
 				item.score += f.Shapley
