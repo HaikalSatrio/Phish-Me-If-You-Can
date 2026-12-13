@@ -35,3 +35,17 @@ func TestOrganizationsAreBoundedAndDoNotMutateInput(t *testing.T) {
 		}
 	}
 }
+
+// A bare "person" tag is not a family tie, while a stated child is.
+func TestRelationClassMatchesWholeWords(t *testing.T) {
+	for rel, want := range map[string]string{
+		"person": "", "relationship": "", "photographer": "", "influencer": "",
+		"child": "personal", "son": "personal", "anak": "personal", "partner": "personal",
+		"best friend": "personal", "supervisor": "professional", "rekan kerja": "professional",
+		"friends": "personal", "close friends": "personal",
+	} {
+		if got := RelationClass(rel); got != want {
+			t.Errorf("RelationClass(%q) = %q, want %q", rel, got, want)
+		}
+	}
+}

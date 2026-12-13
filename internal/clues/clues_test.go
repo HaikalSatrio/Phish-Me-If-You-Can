@@ -138,6 +138,35 @@ func TestNoiseFilters(t *testing.T) {
 	}
 }
 
+// A bare "Born :" label is not a birth date: posts label a lost tumbler that
+// way, and Wikipedia pages label fictional characters. Only a real four-digit
+// year for a living person counts.
+func TestBirthDateNeedsARealPerson(t *testing.T) {
+	c := testCase(
+		ev("e1", "c", "profile_description", "RIP my new baby tumbler. Born : Kyoto, 18 May 23. Known as lost item : 24 May 23"),
+		ev("e2", "a", "page_text", "List of Mira Example Putri: The Secret of Blue Water characters. Mira Example Putri is a fictional character. Born : May 31, 1875. Species : Atlantean"),
+		ev("e3", "c", "page_description", "Tanggal Lahir: 27 Oktober 1992 · Jabatan: Wakil Ketua"),
+		ev("e4", "c", "profile_description", "Born : 19/07/1990"),
+	)
+	cl := Extract(c)
+	want(t, cl, "birth_info", "27 Oktober 1992", ScopeProfile)
+	want(t, cl, "birth_info", "19/07/1990", ScopeProfile)
+	none(t, cl, "birth_info", "Kyoto, 18 May 23")
+	none(t, cl, "birth_info", "May 31, 1875")
+}
+
+// A trip mentioned in prose is a genuine interest; the lexicon reads "trip"
+// and "travel", not only the "-ing" forms.
+func TestTravelHobbyFromProse(t *testing.T) {
+	c := caseFor("Mira Example Putri",
+		[]domain.Candidate{{ID: "ig", Decision: "CONFIRM"}},
+		ev("p1", "ig", "instagram_post", `{"caption":"My Kyoto Trip 14-19 May 2023 in 11 sec"}`),
+		ev("p2", "ig", "instagram_post", `{"caption":"My short trip recap, one more city visited"}`),
+	)
+	cl := Extract(c)
+	want(t, cl, "hobby", "Travel", ScopeProfile)
+}
+
 // Personal details of other people on a page that only mentions the subject
 // must not be attributed to the subject; the context of the page may be.
 func TestPageScopeKeepsOnlyContext(t *testing.T) {

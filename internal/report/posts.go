@@ -2,8 +2,10 @@ package report
 
 import (
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/curation"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
@@ -53,6 +55,44 @@ var postTitles = map[string]string{
 // maxPostItems keeps each group readable; the snapshot keeps every detail.
 const maxPostItems = 8
 
+// personRelationRank orders the words a caption uses for a person. Family ties
+// are the most specific, then a partner, then a friend, then a bare tag: when
+// the same person is described twice ("Asher" as a partner from one outing and
+// as a child from "Asher didn't get the memo"), the more specific one wins.
+func personRelationRank(relation string) int {
+	if relation == "" {
+		return -1
+	}
+	switch {
+	case familyRelation.MatchString(relation):
+		return 3
+	case partnerRelation.MatchString(relation):
+		return 2
+	case friendRelation.MatchString(relation):
+		return 1
+	}
+	return 0
+}
+
+var (
+	// Whole words only: a bare "person" tag is not a "son".
+	familyRelation  = regexp.MustCompile(`(?i)\b(?:child(?:ren)?|sons?|daughters?|bab(?:y|ies)|anak|putra|putri|bayi|parents?|mothers?|fathers?|moms?|dads?|ibu|ayah|ortu|siblings?|brothers?|sisters?|kakak|adik)\b`)
+	partnerRelation = regexp.MustCompile(`(?i)\b(?:partners?|spouses?|husbands?|wives|wife|boyfriends?|girlfriends?|suami|istri|pacar)\b`)
+	friendRelation  = regexp.MustCompile(`(?i)\b(?:friends?|best ?friends?|teman|sahabat|colleagues?|co-?workers?)\b`)
+)
+
+// personLetters reduces a name or an @handle to lowercase letters, so "Asher"
+// and "@asherhikaru" can be compared as the same person.
+func personLetters(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 // identityKind groups a self-stated name, which is identity material rather
 // than a detail about someone close to the subject.
 const identityKind = "identity"
@@ -95,8 +135,13 @@ func Posts(c domain.Case) *PostReading {
 			e = &entry{item: PostItem{Value: f.Value, Relation: f.Relation, Use: f.Use, Quote: f.Quote, URL: f.PostURL, Date: date}, posts: map[string]bool{}}
 			groups[kind][key] = e
 		}
-		// A model reading says more than a bare tag; prefer its words.
-		if f.Source == domain.CaptionFromModel && e.item.Use == "" {
+		// A model reading says more than a bare tag; prefer its words. For a
+		// person, a more specific relation wins even when the words differ:
+		// the family tie outranks a partner guess made from one outing.
+		switch {
+		case kind == domain.CaptionPerson && f.Relation != "" && personRelationRank(f.Relation) > personRelationRank(e.item.Relation):
+			e.item.Relation, e.item.Use, e.item.Quote = f.Relation, f.Use, f.Quote
+		case f.Source == domain.CaptionFromModel && e.item.Use == "":
 			e.item.Relation, e.item.Use, e.item.Quote = f.Relation, f.Use, f.Quote
 		}
 		e.posts[f.PostURL] = true
@@ -117,10 +162,53 @@ func Posts(c domain.Case) *PostReading {
 			absorb(f)
 		}
 	}
+	// One person named both ways in the posts ("Asher" and "@asherhikaru") is
+	// one row: fold the handle into the name it spells out and keep the more
+	// specific relation.
+	mergeHandles := func(entries map[string]*entry) {
+		named := map[string]*entry{}
+		for key, e := range entries {
+			if strings.HasPrefix(key, "@") {
+				continue
+			}
+			if n := personLetters(e.item.Value); len(n) >= 4 {
+				named[n] = e
+			}
+		}
+		for key, e := range entries {
+			if !strings.HasPrefix(key, "@") {
+				continue
+			}
+			h := personLetters(key)
+			match := ""
+			for name := range named {
+				if strings.HasPrefix(h, name) && len(name) > len(match) {
+					match = name
+				}
+			}
+			if match == "" {
+				continue
+			}
+			target := named[match]
+			for url := range e.posts {
+				target.posts[url] = true
+			}
+			if personRelationRank(e.item.Relation) > personRelationRank(target.item.Relation) {
+				target.item.Relation, target.item.Use, target.item.Quote = e.item.Relation, e.item.Use, e.item.Quote
+			}
+			if !strings.Contains(strings.ToLower(target.item.Value), strings.ToLower(e.item.Value)) {
+				target.item.Value += " (" + e.item.Value + ")"
+			}
+			delete(entries, key)
+		}
+	}
 	for _, kind := range append([]string{identityKind}, domain.CaptionKinds...) {
 		entries := groups[kind]
 		if len(entries) == 0 {
 			continue
+		}
+		if kind == domain.CaptionPerson {
+			mergeHandles(entries)
 		}
 		title := postTitles[kind]
 		if kind == identityKind {

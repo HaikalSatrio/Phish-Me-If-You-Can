@@ -2,7 +2,9 @@ package clues
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -95,7 +97,7 @@ var hobbyLexicon = []struct {
 	{"Dance", regexp.MustCompile(`(?i)\bdance\b|\bdancer\b|\bmenari\b|\btari\b|\bkoreo(?:grafi)?\b`)},
 	{"Chess", regexp.MustCompile(`(?i)\bcatur\b|\bchess\b`)},
 	{"Cooking & baking", regexp.MustCompile(`(?i)\bmasak\b|\bmemasak\b|\bcooking\b|\bbaking\b|\bkuliner\b`)},
-	{"Travel", regexp.MustCompile(`(?i)\btraveling\b|\btravelling\b|\btraveler\b|\bjalan-jalan\b|\bbackpacker\b`)},
+	{"Travel", regexp.MustCompile(`(?i)\btravel(?:s|ed|ing|ling|led|er|ers)?\b|\btrips?\b|jalan-jalan|backpacker|city visited`)},
 	{"Reading & writing", regexp.MustCompile(`(?i)\bmembaca\b|\bbook\s?club\b|\bbookworm\b|\bmenulis\b|\bblogger\b`)},
 	{"Collecting", regexp.MustCompile(`(?i)\bcollector\b|\bkolektor\b|\bdiecast\b|hot\s?wheels|\bgundam\b|\blego\b|\bfunko\b`)},
 	{"Automotive", regexp.MustCompile(`(?i)\botomotif\b|\bautomotive\b|\bmodifikasi\b|\bklub motor\b|\bklub mobil\b`)},
@@ -285,6 +287,31 @@ func roster(s string) bool {
 	return letters >= 20 && upper*4 >= letters*3
 }
 
+var (
+	// A birth detail needs a four-digit year: a caption can label anything
+	// "born" ("Born : Kyoto, 18 May 23" for a lost tumbler).
+	birthYear = regexp.MustCompile(`\b(?:1[89]\d{2}|20\d{2})\b`)
+	// Wording around a "Born :" label that marks a labelled object or a
+	// fictional character rather than the subject.
+	birthNoise = regexp.MustCompile(`(?i)\btumblers?\b|\bbottles?\b|\bflasks?\b|\blost items?\b|\bfictional\b|\bcharacters?\b|\bspecies\b|\bvoiced by\b|\bepisodes?\b|\bseries\b|\bnovels?\b|\bcomics?\b|\banime\b|\bmanga\b|\bmovie\b|\bvideo games?\b`)
+)
+
+// birthDate accepts a labelled birth detail only when the value reads as a
+// date a living person could have been born on and nothing around it marks an
+// object or a work of fiction: a lost tumbler's "birth" or a character's
+// fictional birthday is not the subject's.
+func birthDate(value, context string) bool {
+	m := birthYear.FindString(value)
+	if m == "" {
+		return false
+	}
+	year, err := strconv.Atoi(m)
+	if err != nil || year < 1930 || year > time.Now().Year() {
+		return false
+	}
+	return !birthNoise.MatchString(context)
+}
+
 func (x *extractor) labeled(candidate, evidenceID, text, scope string) {
 	for _, m := range labeledField.FindAllStringSubmatchIndex(text, -1) {
 		key := strings.ToLower(strings.Join(strings.Fields(text[m[2]:m[3]]), " "))
@@ -321,6 +348,10 @@ func (x *extractor) labeled(candidate, evidenceID, text, scope string) {
 			v := StripLeadingHandles(value)
 			if hasLetter(v) {
 				x.add(candidate, "place_visited", trimValue(v), q, "labeled-field", evidenceID, scope)
+			}
+		case "birth_info":
+			if v := trimValue(value); birthDate(v, q) {
+				x.add(candidate, kind, v, q, "labeled-field", evidenceID, scope)
 			}
 		default:
 			x.add(candidate, kind, trimValue(value), q, "labeled-field", evidenceID, scope)

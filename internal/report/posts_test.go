@@ -40,6 +40,36 @@ func TestPostsKeepsTheOwnersOwnNameOutOfPeopleCloseToYou(t *testing.T) {
 	}
 }
 
+// A person described both as a partner and as a child keeps the family tie,
+// and the handle that spells the same name is one row, not two.
+func TestPostsPrefersTheFamilyRelationAndFoldsTheHandle(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
+	c.CaptionFacts = []domain.CaptionFact{
+		{ID: "f1", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Asher", Relation: "partner", Use: "scammer could pretend to be Asher", Useful: true, Source: domain.CaptionFromModel, PostURL: "p1"},
+		{ID: "f2", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Asher", Relation: "child", Use: "scammer could pretend to be Asher's parent", Useful: true, Source: domain.CaptionFromModel, PostURL: "p2"},
+		{ID: "f3", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "@asherhikaru", Relation: "person", Useful: true, Source: domain.CaptionFromModel, PostURL: "p3"},
+		{ID: "f4", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "@b_ivana", Relation: "person", Useful: true, Source: domain.CaptionFromModel, PostURL: "p4"},
+	}
+	p := Posts(c)
+	var people *PostGroup
+	for i := range p.Groups {
+		if p.Groups[i].Kind == domain.CaptionPerson {
+			people = &p.Groups[i]
+		}
+	}
+	if people == nil {
+		t.Fatalf("no people group: %+v", p.Groups)
+	}
+	if len(people.Items) != 2 {
+		t.Fatalf("people: %+v", people.Items)
+	}
+	first := people.Items[0]
+	if first.Value != "Asher (@asherhikaru)" || first.Relation != "child" ||
+		first.Use != "scammer could pretend to be Asher's parent" || first.Posts != 3 {
+		t.Fatalf("the one Asher row: %+v", first)
+	}
+}
+
 // The read counts are kept across all profiles, so the status sums each kind
 // of reading into one sentence and asks for another Deep Search only once.
 func TestReadingStatusSumsReadsAcrossProfiles(t *testing.T) {

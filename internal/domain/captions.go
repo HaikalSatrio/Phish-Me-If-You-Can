@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // SelfRelation reports whether a caption person fact's relation marks it as
 // the account owner themself rather than someone close to them. A caption
@@ -98,6 +101,13 @@ type CaptionRead struct {
 	ReadEvidence []string `json:"read_evidence,omitempty"`
 }
 
+// Relation words are matched as whole words: "person" is a bare tag, not a
+// "son".
+var (
+	professionalRelation = regexp.MustCompile(`(?i)\b(?:boss(?:es)?|managers?|supervisors?|employers?|colleagues?|co-?workers?|teammates?|team mates?|clients?|customers?|mentors?|coach(?:es)?|lecturers?|professors?|teachers?|atasan|rekan kerja|teman kerja|klien|dosen|pembimbing|manajer|recruiters?|interviewers?)\b`)
+	personalRelation     = regexp.MustCompile(`(?i)\b(?:friends?|best ?friends?|sisters?|brothers?|siblings?|mothers?|moms?|fathers?|dads?|parents?|family|boyfriends?|girlfriends?|partners?|wives|wife|husbands?|cousins?|nieces?|nephews?|grandmothers?|grandfathers?|teman|sahabat|kakak|adik|ibu|ayah|ortu|keluarga|pacar|keponakan|sepupu|cucu|child(?:ren)?|sons?|daughters?|bab(?:y|ies)|anak|putra|putri|bayi)\b`)
+)
+
 // RelationClass names whether a person fact's relation to the subject is
 // professional or personal, so the scoring policy and the report can route it
 // to the right scenario category. It returns "" for a relation that names
@@ -107,27 +117,11 @@ func RelationClass(relation string) string {
 	if r == "" || SelfRelation(r) {
 		return ""
 	}
-	professional := []string{
-		"boss", "manager", "supervisor", "employer", "colleague", "coworker", "co-worker",
-		"teammate", "team mate", "client", "customer", "mentor", "coach", "lecturer",
-		"professor", "teacher", "atasan", "rekan kerja", "teman kerja", "klien",
-		"dosen", "pembimbing", "manajer", "recruiter", "interviewer",
+	if professionalRelation.MatchString(r) {
+		return "professional"
 	}
-	personal := []string{
-		"friend", "best friend", "bestfriend", "sister", "brother", "sibling", "mother", "mom",
-		"father", "dad", "parent", "family", "boyfriend", "girlfriend", "partner", "wife", "husband",
-		"cousin", "niece", "nephew", "grandmother", "grandfather", "teman", "sahabat", "kakak",
-		"adik", "ibu", "ayah", "ortu", "keluarga", "pacar", "keponakan", "sepupu", "cucu",
-	}
-	for _, w := range professional {
-		if strings.Contains(r, w) {
-			return "professional"
-		}
-	}
-	for _, w := range personal {
-		if strings.Contains(r, w) {
-			return "personal"
-		}
+	if personalRelation.MatchString(r) {
+		return "personal"
 	}
 	return ""
 }
