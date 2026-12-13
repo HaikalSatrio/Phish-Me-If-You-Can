@@ -332,6 +332,28 @@ test("candidates are grouped by relevance and the unlikely group starts folded",
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
 });
 
+test("your own LinkedIn posts stay listed once a profile is confirmed", () => {
+  const ui = setup();
+  const cards = [
+    {candidate_id:"profile",name:"Haikal Satrio",url:"https://id.linkedin.com/in/haikal-satrio-49366b26b",decision:"CONFIRM"},
+    {candidate_id:"post",name:"TASK 3",url:"https://www.linkedin.com/posts/haikal-satrio-49366b26b_task-3-activity-1",decision:"PENDING"},
+    {candidate_id:"namesake",name:"Haikal Goffar",url:"https://www.linkedin.com/in/haikal-goffar-a48826171",decision:"PENDING"},
+  ];
+  ui.read(`state.view=${JSON.stringify({id:"case",cards,relevance:{},snapshot:{evidence:[]}})};state.draft=new Map(state.view.cards.map(c=>[c.candidate_id,c.decision]));state.original=new Map(state.draft);`);
+  assert.equal(ui.read("shownCards().map(c=>c.candidate_id).join(',')"), "profile,post");
+  // Another person's profile still folds away once a different one is yours.
+  ui.read('state.draft.set("profile","PENDING");state.draft.set("namesake","CONFIRM")');
+  assert.equal(ui.read("shownCards().map(c=>c.candidate_id).join(',')"), "namesake");
+  // A skipped post on your own account still surfaces instead of folding
+  // under Not chosen; a skipped stranger's page stays folded.
+  ui.read('state.view.relevance={post:{level:"likely",owned:true,reasons:["Same account as a page you marked as yours"]}};' +
+    'state.view.cards.find(c=>c.candidate_id==="post").decision="UNSURE";' +
+    'state.view.cards.find(c=>c.candidate_id==="namesake").decision="UNSURE";' +
+    'state.draft.set("profile","CONFIRM");state.draft.set("post","UNSURE");state.draft.set("namesake","UNSURE")');
+  assert.equal(ui.read("candidateGroup(state.view.cards.find(c=>c.candidate_id==='post'))"), "likely");
+  assert.equal(ui.read("candidateGroup(state.view.cards.find(c=>c.candidate_id==='namesake'))"), "hidden");
+});
+
 test("long groups render in batches of fifty", () => {
   const ui = setup();
   const cards = Array.from({length:120}, (_, i) => ({candidate_id:"c"+i,name:"Mira "+i,url:"https://example.org/"+i,decision:"PENDING"}));

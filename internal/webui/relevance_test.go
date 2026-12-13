@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
@@ -83,6 +84,43 @@ func TestPartOfALongNameMakesAProfileWorthChecking(t *testing.T) {
 	// Two words of a two-word name are the whole name: no partial match.
 	if partialName(" | mira | ", "Mira Example") != "" {
 		t.Error("partial match for a two-word name")
+	}
+}
+
+func TestConfirmedPagesAndTheirOwnPostsStayVisible(t *testing.T) {
+	c := domain.Case{Search: &domain.SearchSession{Name: "Haikal", Company: "Binus"}, Candidates: []domain.Candidate{
+		{ID: "profile", ProfileURL: "https://id.linkedin.com/in/haikal-satrio-49366b26b", Label: "Haikal Satrio - Undergraduate Cyber Security Student", Decision: "CONFIRM"},
+		{ID: "post", ProfileURL: "https://www.linkedin.com/posts/haikal-satrio-49366b26b_task-3-activity-7386042039051702272-KdsQ", Label: "TASK 3 | Haikal Satrio - LinkedIn", Decision: "PENDING"},
+		{ID: "github", ProfileURL: "https://github.com/haikalsatrio?tab=repositories", Label: "HaikalSatrio / Repositories", Decision: "PENDING"},
+		{ID: "namesake", ProfileURL: "https://www.linkedin.com/in/haikal-goffar-a48826171", Label: "Haikal Goffar - Student", Decision: "PENDING"},
+		{ID: "facebook", ProfileURL: "https://www.facebook.com/haikal.dewandaru/", Label: "Haikal Satrio Dewandaru - Facebook", Decision: "PENDING"},
+		{ID: "news", ProfileURL: "https://news.example/haikal-award", Label: "Haikal Satrio wins a campus award", Decision: "PENDING"},
+	}}
+	got := relevance(c)
+	for id, want := range map[string]string{
+		"profile": "likely", "post": "likely", "github": "possible",
+		"namesake": "possible", "facebook": "possible", "news": "unlikely",
+	} {
+		if got[id].Level != want {
+			t.Errorf("%s: level %q, want %q (%v)", id, got[id].Level, want, got[id].Reasons)
+		}
+	}
+	// A page marked as yours is yours whatever its text says, and a page on
+	// one of its accounts is the same account.
+	c.Candidates = append(c.Candidates,
+		domain.Candidate{ID: "notes", ProfileURL: "https://github.com/haikalsatrio/NodeTrust", Label: "Notes on CTF tools", Decision: "CONFIRM"},
+		domain.Candidate{ID: "repo", ProfileURL: "https://github.com/haikalsatrio?tab=repositories", Label: "Repositories", Decision: "PENDING"})
+	got = relevance(c)
+	if got["notes"].Level != "likely" || !strings.Contains(strings.Join(got["notes"].Reasons, " "), "You marked this page as yours") {
+		t.Errorf("notes: %+v", got["notes"])
+	}
+	if got["repo"].Level != "likely" || !strings.Contains(strings.Join(got["repo"].Reasons, " "), "Same account as a page you marked as yours") {
+		t.Errorf("repo: %+v", got["repo"])
+	}
+	// A one-word name inside another person's full name is not lifted by text
+	// alone: only the account handle or a confirmed page may do that.
+	if got["news"].Level != "unlikely" {
+		t.Errorf("news: level %q (%v)", got["news"].Level, got["news"].Reasons)
 	}
 }
 

@@ -16,6 +16,10 @@ import (
 type Relevance struct {
 	Level   string   `json:"level"`
 	Reasons []string `json:"reasons"`
+	// Owned marks a page that is the subject's by their own decision or by
+	// being on the same account as one of their pages. A skipped page that is
+	// owned still surfaces, because it is not someone else's page.
+	Owned bool `json:"owned,omitempty"`
 }
 
 // Words such as "University" or "Program" appear on many unrelated pages, so
@@ -103,18 +107,34 @@ func relevance(c domain.Case) map[string]Relevance {
 		raw[e.CandidateID] = append(raw[e.CandidateID], e.Value)
 	}
 	name = collector.MatchName(name)
+	oneWord := len(strings.Fields(name)) == 1
+	nameKey := letters(name)
+	// The accounts of the pages the subject already marked as theirs. A page
+	// on the same account, such as a LinkedIn post by a confirmed profile,
+	// belongs to them too; other people's pages keep their group.
+	ownHandles := confirmedHandles(c)
 	for _, p := range c.Candidates {
 		haystack := text[p.ID].String()
 		r := Relevance{Reasons: []string{}}
 		named := name != "" && hasPhrase(haystack, name)
-		if named && len(strings.Fields(name)) == 1 {
+		if named && oneWord {
 			named = mentionsOneWordName(raw[p.ID], name)
 		}
+		handle := pageHandle(p.ProfileURL, p.Username)
 		partial := ""
 		if named {
 			r.Reasons = append(r.Reasons, "Mentions the name "+name)
 		} else if partial = partialName(haystack, name); partial != "" {
 			r.Reasons = append(r.Reasons, "Mentions part of the name: "+partial)
+		} else if oneWord && handle != "" && len(nameKey) >= 4 && strings.Contains(handle, nameKey) {
+			// instagram.com/haikal_satrio or facebook.com/haikal.dewandaru
+			// names the account after the searched first name itself.
+			partial = handle
+			if shown := strings.TrimSpace(strings.TrimPrefix(p.Username, "@")); shown != "" {
+				r.Reasons = append(r.Reasons, "Username "+shown+" contains "+name)
+			} else {
+				r.Reasons = append(r.Reasons, "The account handle contains "+name)
+			}
 		}
 		context := false
 		seen := map[string]bool{}
@@ -148,16 +168,24 @@ func relevance(c domain.Case) map[string]Relevance {
 			context = true
 			r.Reasons = append(r.Reasons, "Linked from a confirmed page")
 		}
-		if !named && len(strings.Fields(name)) == 1 {
+		if !named && oneWord {
 			if full, ok := profile.NameFromTitle(p.ProfileURL, p.Label); ok && strings.HasPrefix(words(full), words(name)+" ") {
 				named = true
 				r.Reasons = append(r.Reasons, "Profile title expands the supplied first name to "+full+"; ownership still needs review")
 			}
 		}
-		// A page the subject added through the review form is theirs by
-		// their own word.
-		if p.DiscoveryBasis == addedBasis {
-			named, context = true, true
+		// A page the subject marked as theirs is theirs by their own word,
+		// whatever text the page repeats. A page on one of the same accounts,
+		// such as a post by a confirmed profile, belongs to them as well.
+		switch {
+		case p.Decision == "CONFIRM":
+			named, context, r.Owned = true, true, true
+			r.Reasons = append([]string{"You marked this page as yours"}, r.Reasons...)
+		case handle != "" && ownHandles[handle]:
+			named, context, r.Owned = true, true, true
+			r.Reasons = append([]string{"Same account as a page you marked as yours"}, r.Reasons...)
+		case p.DiscoveryBasis == addedBasis:
+			named, context, r.Owned = true, true, true
 			r.Reasons = append([]string{"You added this page as yours"}, r.Reasons...)
 		}
 		switch {
@@ -173,6 +201,24 @@ func relevance(c domain.Case) map[string]Relevance {
 			r.Reasons = append(r.Reasons, "Repeats neither the full name nor the context clues")
 		}
 		out[p.ID] = r
+	}
+	return out
+}
+
+// confirmedHandles collects the accounts of the pages the subject marked as
+// theirs, in the form pageHandle gives: "haikalsatrio" for
+// github.com/haikalsatrio, and "haikalsatrio49366b26b" for both
+// linkedin.com/in/haikal-satrio-49366b26b and its /posts/ pages. Short
+// handles are left out so a common abbreviation cannot vouch for a page.
+func confirmedHandles(c domain.Case) map[string]bool {
+	out := map[string]bool{}
+	for _, p := range c.Candidates {
+		if p.Decision != "CONFIRM" {
+			continue
+		}
+		if h := pageHandle(p.ProfileURL, p.Username); len(h) >= 4 {
+			out[h] = true
+		}
 	}
 	return out
 }

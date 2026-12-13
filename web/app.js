@@ -1018,8 +1018,12 @@ function candidateDecision(card) {
   return state.draft.get(card.candidate_id) || card.decision;
 }
 function candidateGroup(card) {
-  if (setAside(card)) return "hidden";
-  const level = state.view.relevance?.[card.candidate_id]?.level;
+  const relevance = state.view.relevance?.[card.candidate_id];
+  // A page you explicitly set aside folds away. A page you only skipped
+  // stays in its group when it is yours by decision or by account, such as a
+  // post by a profile you confirmed: skipping it once should not lose it.
+  if (setAside(card) && !(card.decision === "UNSURE" && relevance?.owned)) return "hidden";
+  const level = relevance?.level;
   return CANDIDATE_GROUPS.some((g) => g.key === level) ? level : "possible";
 }
 function candidateLabel(card) {
@@ -1185,7 +1189,7 @@ function renderCandidateGroup(list, group, cards, searching) {
 }
 function candidateFilterMatch(card, filter) {
   if (filter === "all") return true;
-  if (filter === "hidden") return setAside(card);
+  if (filter === "hidden") return candidateGroup(card) === "hidden";
   if (filter === "likely") return state.view.relevance?.[card.candidate_id]?.level === "likely";
   return candidateDecision(card) === filter;
 }
@@ -1245,13 +1249,30 @@ function renderDetailReasons() {
   for (const reason of list) reasons.append(node("li", "", reason));
   reasons.hidden = !list.length;
 }
-// Once one LinkedIn profile is marked as yours, other LinkedIn pages are
-// namesakes and stay out of the list. Chips and groups count the same rows.
+// The account a LinkedIn address belongs to: "mira-example" for
+// linkedin.com/in/mira-example and for its posts, which keep the same handle
+// in /posts/mira-example_.... A post by your own account is not a namesake.
+function linkedInHandle(value) {
+  try {
+    const parts = new URL(value).pathname.split("/").filter(Boolean);
+    if (parts[0] === "in" && parts[1]) return parts[1].toLowerCase();
+    if (parts[0] === "posts" && parts[1]) return parts[1].split("_")[0].toLowerCase();
+  } catch {}
+  return "";
+}
+// Once one LinkedIn profile is marked as yours, other LinkedIn profiles are
+// namesakes and stay out of the list. Your own posts and pages by that same
+// account stay in. Chips and groups count the same rows.
 function shownCards() {
-  const confirmedLinkedIn = state.view.cards.some((card) =>
-    platform(card.url) === "linkedin" && candidateDecision(card) === "CONFIRM");
-  return state.view.cards.filter((card) => !confirmedLinkedIn ||
-    platform(card.url) !== "linkedin" || candidateDecision(card) === "CONFIRM");
+  const mine = new Set(state.view.cards
+    .filter((card) => platform(card.url) === "linkedin" && candidateDecision(card) === "CONFIRM")
+    .map((card) => linkedInHandle(card.url))
+    .filter(Boolean));
+  if (!mine.size) return state.view.cards;
+  return state.view.cards.filter((card) =>
+    platform(card.url) !== "linkedin" ||
+    candidateDecision(card) === "CONFIRM" ||
+    mine.has(linkedInHandle(card.url)));
 }
 function renderCandidates() {
   if (!state.view) return;
