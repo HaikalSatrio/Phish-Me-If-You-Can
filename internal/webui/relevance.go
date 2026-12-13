@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"sort"
 	"strings"
 	"unicode"
 
@@ -103,6 +104,11 @@ func relevance(c domain.Case) map[string]Relevance {
 		raw[e.CandidateID] = append(raw[e.CandidateID], e.Value)
 	}
 	name = collector.MatchName(name)
+	oneWord := len(strings.Fields(name)) == 1
+	// The full names ("Haikal Satrio" for a search on "Haikal") and
+	// usernames of the pages marked as the subject's. They only ever lift a
+	// page: a page that shows another name keeps its group.
+	ownNames, ownHandles := confirmedIdentity(c, raw, name)
 	for _, p := range c.Candidates {
 		haystack := text[p.ID].String()
 		r := Relevance{Reasons: []string{}}
@@ -111,12 +117,43 @@ func relevance(c domain.Case) map[string]Relevance {
 			named = mentionsOneWordName(raw[p.ID], name)
 		}
 		partial := ""
+		handle := pageHandle(p.ProfileURL, p.Username)
 		if named {
 			r.Reasons = append(r.Reasons, "Mentions the name "+name)
 		} else if partial = partialName(haystack, name); partial != "" {
 			r.Reasons = append(r.Reasons, "Mentions part of the name: "+partial)
+		} else if oneWord && hasPhrase(haystack, name) {
+			// "Haikal Satrio" for a search on "Haikal" may be the subject's
+			// own full name, so it is worth a look rather than set aside.
+			partial = name
+			if longer := longerName(raw[p.ID], name); longer != "" {
+				partial = longer
+				r.Reasons = append(r.Reasons, "Mentions "+name+" as part of a longer name: "+longer)
+			} else {
+				r.Reasons = append(r.Reasons, "Mentions "+name+" next to other names")
+			}
+		} else if key := letters(name); oneWord && handle != "" && len(key) >= 4 && strings.Contains(handle, key) {
+			partial = handle
+			r.Reasons = append(r.Reasons, "Username "+handle+" contains "+name)
 		}
 		context := false
+		if p.Decision != "CONFIRM" {
+			own := ""
+			for _, full := range ownNames {
+				if hasPhrase(haystack, full) || handle != "" && strings.Contains(handle, letters(full)) {
+					own = full
+					break
+				}
+			}
+			switch {
+			case own != "":
+				named, context = true, true
+				r.Reasons = append(r.Reasons, "Same full name as a page you marked as you: "+own)
+			case handle != "" && ownHandles[handle]:
+				named, context = true, true
+				r.Reasons = append(r.Reasons, "Same username as a page you marked as you")
+			}
+		}
 		seen := map[string]bool{}
 		for _, clue := range clues {
 			if strings.TrimSpace(clue) == "" {
@@ -273,4 +310,106 @@ func pageKey(raw string) string {
 	raw = strings.ToLower(strings.TrimSpace(raw))
 	raw = strings.TrimPrefix(strings.TrimPrefix(raw, "https://"), "http://")
 	return strings.TrimSuffix(strings.TrimPrefix(raw, "www."), "/")
+}
+
+// notNames are capitalized words that often follow a first name at the start
+// of a sentence ("Haikal Saya ...", "Haikal Is ...") without being a surname.
+var notNames = map[string]bool{
+	"saya": true, "aku": true, "kami": true, "kita": true, "ini": true, "itu": true, "yang": true, "adalah": true,
+	"merupakan": true, "juga": true, "sudah": true, "telah": true, "akan": true, "sedang": true, "is": true, "was": true,
+	"has": true, "will": true, "here": true, "who": true, "university": true, "universitas": true, "college": true,
+	"school": true, "sekolah": true, "linkedin": true, "instagram": true, "facebook": true, "github": true,
+}
+
+// confirmedIdentity collects the full names and usernames of the pages the
+// subject marked as theirs. A name must have at least two words and differ
+// from the searched name, so a first name alone never vouches for a page.
+func confirmedIdentity(c domain.Case, raw map[string][]string, name string) ([]string, map[string]bool) {
+	var names []string
+	seen := map[string]bool{words(name): true}
+	handles := map[string]bool{}
+	add := func(full string) {
+		full = strings.TrimSpace(full)
+		key := words(full)
+		if len(strings.Fields(key)) < 2 || len(strings.Fields(key)) > 4 || seen[key] || !profile.DisplayName(full) || pageTitle(strings.Fields(key)) {
+			return
+		}
+		if name != "" && !strings.Contains(" "+key+" ", " "+strings.Fields(words(name))[0]+" ") {
+			return
+		}
+		seen[key] = true
+		names = append(names, full)
+	}
+	for _, p := range c.Candidates {
+		if p.Decision != "CONFIRM" {
+			continue
+		}
+		if h := pageHandle(p.ProfileURL, p.Username); len(h) >= 4 {
+			handles[h] = true
+		}
+		if name == "" {
+			continue
+		}
+		add(p.DisplayName)
+		if full, ok := profile.NameFromTitle(p.ProfileURL, p.Label); ok {
+			add(full)
+		}
+		if len(strings.Fields(name)) == 1 {
+			add(longerName(raw[p.ID], name))
+		}
+	}
+	// Longer names first, so "Haikal Satrio Dewandaru" is named before
+	// "Haikal Satrio" when a page shows both.
+	sort.SliceStable(names, func(i, j int) bool { return len(names[i]) > len(names[j]) })
+	return names, handles
+}
+
+// longerName returns the name a one-word name starts on a page, such as
+// "Haikal Satrio" or "SHOLAHUDDIN MUHAMMAD ATHAR" for "Haikal" or
+// "Sholahuddin", or "".
+func longerName(values []string, name string) string {
+	for _, value := range values {
+		tokens := strings.Fields(value)
+		for i, token := range tokens {
+			core := strings.TrimFunc(token, func(r rune) bool { return !unicode.IsLetter(r) })
+			if !strings.EqualFold(core, name) || !unicode.IsLetter([]rune(token)[len([]rune(token))-1]) {
+				continue
+			}
+			out := []string{core}
+			// A short value written all in lower case ("haikal andrean - Google
+			// Scholar") names a person in lower case too, one word at most.
+			lower := core == strings.ToLower(core) && len(tokens) <= 8
+			for _, next := range tokens[i+1:] {
+				word := strings.TrimFunc(next, func(r rune) bool { return !unicode.IsLetter(r) })
+				r := []rune(word)
+				if len(r) < 2 || nameNeighbors[strings.ToLower(word)] || notNames[strings.ToLower(word)] || len(out) == 4 {
+					break
+				}
+				if !unicode.IsUpper(r[0]) && !(lower && len(out) == 1 && len(r) >= 3 && word == strings.ToLower(word)) {
+					break
+				}
+				out = append(out, word)
+				if word != next {
+					break
+				}
+			}
+			if len(out) > 1 {
+				return strings.Join(out, " ")
+			}
+		}
+	}
+	return ""
+}
+
+// pageTitle reports a "name" that is really a page or channel title, such
+// as "Msbreewc Official Youtube Channel" or "Msbreewc Wiki".
+func pageTitle(key []string) bool {
+	for _, w := range key {
+		switch w {
+		case "official", "channel", "youtube", "tiktok", "instagram", "facebook", "wiki", "bio", "biography", "biodata",
+			"profile", "profil", "page", "account", "fanpage", "fans", "store", "shop", "official's", "birthday", "star", "this":
+			return true
+		}
+	}
+	return false
 }
