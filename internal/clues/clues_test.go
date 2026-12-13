@@ -308,6 +308,37 @@ func TestDeterministicOrder(t *testing.T) {
 	}
 }
 
+// A place pinned in a post caption is where the post was made, not where the
+// subject lives. Only an explicit living statement becomes a residence.
+func TestPinnedPlaceIsNotResidence(t *testing.T) {
+	c := testCase(
+		ev("ig", "c", "instagram_post", `{"caption":"Holiday ke Japan 📍 Nara, Japan"}`),
+		ev("ig2", "c", "instagram_post", `{"caption":"My short trip recap 📍 Singapore Oct 23"}`),
+		ev("ig3", "c", "instagram_post", `{"caption":"Makan enak 📍 @furaidon.id Green Lake City, Tangerang"}`),
+		ev("ig4", "c", "instagram_post", `{"caption":"Enak 📍@kimukatsuid"}`),
+	)
+	cl := Extract(c)
+	want(t, cl, "place_visited", "Nara, Japan", ScopeProfile)
+	none(t, cl, "location", "Nara, Japan")
+	want(t, cl, "place_visited", "Singapore Oct 23", ScopeProfile)
+	none(t, cl, "location", "Singapore Oct 23")
+	none(t, cl, "location", "Singapore")
+	// The mention before a place is not part of it; a bare mention is no place.
+	want(t, cl, "place_visited", "Green Lake City, Tangerang", ScopeProfile)
+	none(t, cl, "place_visited", "@kimukatsuid")
+}
+
+// A stated home is still a residence, even in a post.
+func TestStatedResidenceIsLocation(t *testing.T) {
+	c := testCase(
+		ev("ig", "c", "instagram_post", `{"caption":"Tinggal di Bekasi sekarang"}`),
+		ev("ig2", "c", "instagram_post", `{"caption":"Lokasi: Depok"}`),
+	)
+	cl := Extract(c)
+	want(t, cl, "location", "Bekasi", ScopeProfile)
+	want(t, cl, "location", "Depok", ScopeProfile)
+}
+
 // A university that hosts an event is where the subject competed, not where
 // they study; student words keep the affiliation.
 func TestEventVenueIsNotEducation(t *testing.T) {

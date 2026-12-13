@@ -193,8 +193,41 @@ func TestUsefulCaptionDetailsBecomeProfileClues(t *testing.T) {
 		}
 		got[cl.Value] = cl.Kind
 	}
-	if len(got) != 3 || got["panjat tebing"] != "hobby" || got["Kedai Kopi Contoh"] != "workplace" || got["Senayan"] != "location_label" {
+	if len(got) != 3 || got["panjat tebing"] != "hobby" || got["Kedai Kopi Contoh"] != "workplace" || got["Senayan"] != "place_visited" {
 		t.Fatalf("caption clues = %v", got)
+	}
+}
+
+// A place read from a caption is a residence only when the text says the
+// subject lives there; a trip, a shop or a post's location tag is somewhere
+// they visited.
+func TestCaptionPlaceIsResidenceOnlyWhenStated(t *testing.T) {
+	fact := func(value, relation string) domain.CaptionFact {
+		return domain.CaptionFact{ID: "cap-" + value, CandidateID: "ig", EvidenceID: "ig-post", Kind: domain.CaptionPlace, Value: value, Relation: relation, Quote: value, Useful: true, Source: domain.CaptionFromModel}
+	}
+	c := domain.Case{CaptionFacts: []domain.CaptionFact{
+		fact("Nara, Japan", "visited"),
+		fact("Secret Sushi, Jakarta", "tagged as the post's location"),
+		fact("Tokyo", "place"),
+		fact("Bekasi", "lives in"),
+	}}
+	got := map[string]string{}
+	for _, cl := range captionClues(c) {
+		got[cl.Value] = cl.Kind
+	}
+	want := map[string]string{
+		"Nara, Japan":           "place_visited",
+		"Secret Sushi, Jakarta": "place_visited",
+		"Tokyo":                 "place_visited",
+		"Bekasi":                "location_label",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("clues %v, want %v", got, want)
+	}
+	for value, kind := range want {
+		if got[value] != kind {
+			t.Errorf("%s: %q, want %q", value, got[value], kind)
+		}
 	}
 }
 

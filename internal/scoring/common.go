@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/clues"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
@@ -159,9 +160,10 @@ func postPlatform(t string) bool {
 
 // captionClueKind maps a caption fact kind to the clue kind the policy scores.
 // A person counts as a professional or a personal relationship from the
-// relation the text states; a place is a location; an organization is a
-// workplace label. Plans and routines have no scoring category yet: they stay
-// for the report, the follow-up search and the narrator.
+// relation the text states; a place is a residence only when the text says the
+// subject lives there, otherwise it is somewhere they visited; an organization
+// is a workplace label. Plans and routines have no scoring category yet: they
+// stay for the report, the follow-up search and the narrator.
 func captionClueKind(f domain.CaptionFact) string {
 	switch f.Kind {
 	case domain.CaptionPerson:
@@ -172,7 +174,10 @@ func captionClueKind(f domain.CaptionFact) string {
 			return "personal_relationship"
 		}
 	case domain.CaptionPlace:
-		return "location_label"
+		if residenceRelation.MatchString(f.Relation) {
+			return "location_label"
+		}
+		return "place_visited"
 	case domain.CaptionOrganization:
 		return "organization_label"
 	case domain.CaptionEvent:
@@ -203,7 +208,16 @@ func captionClues(c domain.Case) []clues.Clue {
 		if kind = checkedCaptionKind(kind, f, texts[f.EvidenceID]); kind == "" {
 			continue
 		}
-		out = append(out, clues.Clue{CandidateID: f.CandidateID, Kind: kind, Value: f.Value, Quote: f.Quote, Rule: "caption-" + f.Source, Scope: clues.ScopeProfile, EvidenceIDs: []string{f.EvidenceID}})
+		value := f.Value
+		if kind == "place_visited" || kind == "location_label" {
+			// A location tag often names the account before the place
+			// ("@shop Green Lake City"); the mention is not the place.
+			value = clues.StripLeadingHandles(value)
+			if strings.IndexFunc(value, unicode.IsLetter) < 0 {
+				continue
+			}
+		}
+		out = append(out, clues.Clue{CandidateID: f.CandidateID, Kind: kind, Value: value, Quote: f.Quote, Rule: "caption-" + f.Source, Scope: clues.ScopeProfile, EvidenceIDs: []string{f.EvidenceID}})
 	}
 	return out
 }
@@ -225,7 +239,7 @@ func checkedCaptionKind(kind string, f domain.CaptionFact, source string) string
 				return ""
 			}
 		}
-	case "location_label":
+	case "location_label", "place_visited":
 		if campusWord.MatchString(value) {
 			return "education"
 		}
@@ -234,3 +248,8 @@ func checkedCaptionKind(kind string, f domain.CaptionFact, source string) string
 }
 
 var campusWord = regexp.MustCompile(`(?i)\b(universit\w*|institut\w*|college|politeknik|polytechnic|sekolah|school|fakultas|faculty|kampus|campus)\b`)
+
+// residenceRelation is a caption's stated tie between the subject and a place:
+// only where they live or are based counts as their location. A trip, a meal,
+// a shop or a post's location tag is somewhere they went, not their home.
+var residenceRelation = regexp.MustCompile(`(?i)\b(liv(?:e|es|ed|ing)|tinggal|domisili|berdomisili|based|hometown|kota asal|alamat|address|berasal|resid(?:e|es|ing|ence))\b`)

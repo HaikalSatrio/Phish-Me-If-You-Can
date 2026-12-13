@@ -17,7 +17,10 @@ var schoolPatterns = []*regexp.Regexp{
 
 // "Lokasi: Bekasi", "Pendidikan: SMAN 8", "Hobi: futsal, catur". Keys are
 // matched in Indonesian and English; values end at the next separator.
-var labeledField = regexp.MustCompile(`(?i)\b(pendidikan|education|pengalaman|experience|lokasi|location|domisili|alamat|address|hometown|kota asal|hobi|hobby|hobbies|interests?|minat dan hobi|sekolah|school|kampus|campus|bekerja di|works? at|tempat kerja|pekerjaan|occupation|jabatan|position|ttl|tempat,? tanggal lahir|tanggal lahir|lahir|born|birthday|nim|npm|nrp)\s*[:：]\s*([^·|\n•;]{2,90})`)
+// "tempat" is last in the alternation so "tempat kerja" and
+// "tempat, tanggal lahir" win before it: a bare "Tempat:" is a place the post
+// pinned, not where the subject lives.
+var labeledField = regexp.MustCompile(`(?i)\b(pendidikan|education|pengalaman|experience|lokasi|location|domisili|alamat|address|hometown|kota asal|hobi|hobby|hobbies|interests?|minat dan hobi|sekolah|school|kampus|campus|bekerja di|works? at|tempat kerja|pekerjaan|occupation|jabatan|position|ttl|tempat,? tanggal lahir|tanggal lahir|lahir|born|birthday|nim|npm|nrp|tempat)\s*[:：]\s*([^·|\n•;]{2,90})`)
 
 var labelKind = map[string]string{
 	"pendidikan": "education", "education": "education", "sekolah": "education", "school": "education", "kampus": "education", "campus": "education",
@@ -30,6 +33,24 @@ var labelKind = map[string]string{
 	"ttl": "birth_info", "tempat, tanggal lahir": "birth_info", "tempat tanggal lahir": "birth_info", "tanggal lahir": "birth_info",
 	"lahir": "birth_info", "born": "birth_info", "birthday": "birth_info",
 	"nim": "identifier", "npm": "identifier", "nrp": "identifier",
+	// A pinned or tagged place ("📍 Nara, Japan") is somewhere the post was
+	// made, not where the subject lives.
+	"tempat": "place_visited",
+}
+
+var leadingHandles = regexp.MustCompile(`^\s*@[A-Za-z0-9_.]+\s*`)
+
+// StripLeadingHandles removes @accounts that a location tag puts before a
+// place ("@shop Green Lake City"): the mention is not part of the place. A
+// value that is only a handle becomes empty.
+func StripLeadingHandles(s string) string {
+	for {
+		loc := leadingHandles.FindStringIndex(s)
+		if loc == nil {
+			return strings.TrimSpace(s)
+		}
+		s = s[loc[1]:]
+	}
 }
 
 var idDigits = regexp.MustCompile(`^\s*(\d{8,16})\b`)
@@ -295,6 +316,11 @@ func (x *extractor) labeled(candidate, evidenceID, text, scope string) {
 		case "location":
 			if v := trimValue(value); hasLetter(v) {
 				x.add(candidate, "location", normalizePlace(v), q, "labeled-field", evidenceID, scope)
+			}
+		case "place_visited":
+			v := StripLeadingHandles(value)
+			if hasLetter(v) {
+				x.add(candidate, "place_visited", trimValue(v), q, "labeled-field", evidenceID, scope)
 			}
 		default:
 			x.add(candidate, kind, trimValue(value), q, "labeled-field", evidenceID, scope)

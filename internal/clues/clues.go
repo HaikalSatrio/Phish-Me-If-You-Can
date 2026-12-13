@@ -54,7 +54,7 @@ var scopeRank = map[string]int{ScopePage: 0, ScopeNearName: 1, ScopeProfile: 2}
 
 // Personal kinds need profile or near-name scope.
 var personalKinds = map[string]bool{
-	"role": true, "location": true, "hobby": true, "community": true, "identifier": true,
+	"role": true, "location": true, "place_visited": true, "hobby": true, "community": true, "identifier": true,
 	"birth_info": true, "email": true, "phone": true,
 }
 
@@ -514,8 +514,10 @@ func (x *extractor) mentionedIn(ev []domain.Evidence) bool {
 func clean(s string) string {
 	s = norm.NFKC.String(html.UnescapeString(s))
 	// A location pin and Facebook's post arrow carry meaning that symbol
-	// removal would lose.
-	s = strings.NewReplacer("📍", " Lokasi: ", "▻", " posted in ", "►", " posted in ", "▸", " posted in ", "▶", " posted in ").Replace(s)
+	// removal would lose. A pin marks where a post was made, which is not the
+	// subject's home, so it becomes "Tempat:" (a visited place) rather than
+	// "Lokasi:" (a residence).
+	s = strings.NewReplacer("📍", " Tempat: ", "▻", " posted in ", "►", " posted in ", "▸", " posted in ", "▶", " posted in ").Replace(s)
 	return strings.Map(func(r rune) rune {
 		if unicode.Is(unicode.So, r) || unicode.Is(unicode.Cs, r) || r == '️' || r == '‍' {
 			return ' '

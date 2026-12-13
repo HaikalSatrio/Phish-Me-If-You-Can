@@ -23,6 +23,7 @@
     "public_event",
     "education",
     "location",
+    "place_visited",
     "identifier"
   ],
   "scenarios": {
@@ -104,6 +105,7 @@
       "personal_relationship": "personal_relationship",
       "location": "location",
       "location_label": "location",
+      "place_visited": "place_visited",
       "identifier": "identifier",
       "email": "email",
       "phone": "phone"

@@ -75,6 +75,7 @@ var categories = map[string]string{
 	"education": "Education", "employment": "Employment", "occupation": "Occupation",
 	"membership": "Team / membership", "organization_label": "Organization",
 	"public_office": "Public office", "location": "Location", "location_label": "Location",
+	"place_visited": "Place in a post",
 	"event_label": "Event", "public_event": "Event", "hashtag": "Hashtag",
 	"mention": "Account mention", "post": "Post", "hobby": "Hobby / interest",
 	"workplace": "Workplace", "professional_relationship": "Professional relationship",
