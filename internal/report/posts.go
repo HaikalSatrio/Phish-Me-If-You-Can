@@ -134,10 +134,15 @@ func Posts(c domain.Case) *PostReading {
 		}
 		found := false
 		if token := strings.TrimPrefix(key, "@"); len(token) >= 3 {
-			for _, text := range evidenceText {
-				if strings.Contains(text, token) && spouseContext.MatchString(text) {
-					found = true
-					break
+			// Match the name or handle as a whole word: "@ana" must not match
+			// "banana", and "Dina" must not match "Dinar".
+			re, err := regexp.Compile(`(?i)(?:^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(key) + `(?:[^\p{L}\p{N}_]|$)`)
+			if err == nil {
+				for _, text := range evidenceText {
+					if re.MatchString(text) && spouseContext.MatchString(text) {
+						found = true
+						break
+					}
 				}
 			}
 		}
@@ -182,7 +187,8 @@ func Posts(c domain.Case) *PostReading {
 		switch {
 		case kind == domain.CaptionPerson && f.Relation != "" && relationRank(f.Relation, f.Value) > relationRank(e.item.Relation, e.item.Value):
 			e.item.Relation, e.item.Use, e.item.Quote = f.Relation, f.Use, f.Quote
-		case f.Source == domain.CaptionFromModel && e.item.Use == "":
+		case f.Source == domain.CaptionFromModel && e.item.Use == "" &&
+			(kind != domain.CaptionPerson || relationRank(f.Relation, f.Value) >= relationRank(e.item.Relation, e.item.Value)):
 			e.item.Relation, e.item.Use, e.item.Quote = f.Relation, f.Use, f.Quote
 		}
 		e.posts[f.PostURL] = true

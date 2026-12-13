@@ -125,6 +125,38 @@ func TestPostsKeepsAHandleThatOnlyStartsWithAName(t *testing.T) {
 	}
 }
 
+// A person is only matched where their whole name or handle appears: "Ana"
+// must not borrow the wedding wording of a post about "banana".
+func TestPostsMatchesTheWholeNameForSpouseContext(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
+	c.Evidence = []domain.Evidence{
+		{ID: "e1", CandidateID: "ig", Type: "instagram_post", Status: "OBSERVED", Value: `{"caption":"beli banana dan cerita soal suami orang"}`},
+		{ID: "e2", CandidateID: "ig", Type: "instagram_post", Status: "OBSERVED", Value: `{"caption":"Budi dan suamiku #couplelife"}`},
+	}
+	c.CaptionFacts = []domain.CaptionFact{
+		{ID: "f1", CandidateID: "ig", EvidenceID: "e1", Kind: domain.CaptionPerson, Value: "Ana", Relation: "father", Use: "scammer could pretend to be the father", Useful: true, Source: domain.CaptionFromModel, PostURL: "u1"},
+		{ID: "f2", CandidateID: "ig", EvidenceID: "e1", Kind: domain.CaptionPerson, Value: "Ana", Relation: "partner", Use: "scammer could pretend to be the partner", Useful: true, Source: domain.CaptionFromModel, PostURL: "u1"},
+		{ID: "f3", CandidateID: "ig", EvidenceID: "e2", Kind: domain.CaptionPerson, Value: "Budi", Relation: "father", Use: "scammer could pretend to be the father", Useful: true, Source: domain.CaptionFromModel, PostURL: "u2"},
+		{ID: "f4", CandidateID: "ig", EvidenceID: "e2", Kind: domain.CaptionPerson, Value: "Budi", Relation: "partner", Use: "scammer could pretend to be the partner", Useful: true, Source: domain.CaptionFromModel, PostURL: "u2"},
+	}
+	p := Posts(c)
+	got := map[string]PostItem{}
+	for _, g := range p.Groups {
+		if g.Kind != domain.CaptionPerson {
+			continue
+		}
+		for _, it := range g.Items {
+			got[it.Value] = it
+		}
+	}
+	if got["Ana"].Relation != "father" {
+		t.Fatalf("a name inside another word borrowed a wedding: %+v", got["Ana"])
+	}
+	if got["Budi"].Relation != "partner" {
+		t.Fatalf("a husband named whole was not recognised: %+v", got["Budi"])
+	}
+}
+
 // The read counts are kept across all profiles, so the status sums each kind
 // of reading into one sentence and asks for another Deep Search only once.
 func TestReadingStatusSumsReadsAcrossProfiles(t *testing.T) {
