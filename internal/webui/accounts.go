@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
@@ -131,4 +132,66 @@ func (s *Server) addAccounts(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Added = added
 	reply(w, 201, v)
+}
+
+// letters keeps the letters of s, lowercased: "Haikal Satrio" and
+// "haikal_satrio" both become "haikalsatrio".
+func letters(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
+}
+
+// handleHosts are sites whose first path part names the account, and the
+// path parts that name a site section instead.
+var handleHosts = map[string]bool{
+	"instagram.com": true, "github.com": true, "x.com": true, "twitter.com": true, "tiktok.com": true,
+	"youtube.com": true, "facebook.com": true, "pinterest.com": true, "huggingface.co": true, "medium.com": true,
+	"threads.net": true, "threads.com": true, "dev.to": true, "gitlab.com": true, "bsky.app": true,
+}
+var siteSections = map[string]bool{
+	"p": true, "reel": true, "reels": true, "stories": true, "explore": true, "groups": true, "events": true,
+	"pages": true, "watch": true, "about": true, "search": true, "hashtag": true, "share": true, "login": true,
+	"profile": true, "people": true, "photo": true, "photos": true, "status": true, "i": true, "home": true,
+	"topics": true, "orgs": true, "features": true, "marketplace": true, "permalink.php": true, "story.php": true,
+}
+
+// pageHandle is the account a page belongs to, in letters only: the
+// username a collector read, or the account named by the address, as in
+// github.com/HaikalSatrio/NodeTrust or a LinkedIn post by
+// linkedin.com/posts/haikal-satrio-49366b26b_....
+func pageHandle(raw, username string) string {
+	if h := letters(username); len(h) >= 3 {
+		return h
+	}
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	for _, prefix := range []string{"web.", "m.", "id.", "en."} {
+		host = strings.TrimPrefix(host, prefix)
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	first := ""
+	if len(parts) > 0 {
+		first = strings.TrimPrefix(parts[0], "@")
+	}
+	switch {
+	case strings.HasSuffix(host, "linkedin.com") && len(parts) >= 2 && parts[0] == "in":
+		first = parts[1]
+	case strings.HasSuffix(host, "linkedin.com") && len(parts) >= 2 && parts[0] == "posts":
+		first, _, _ = strings.Cut(parts[1], "_")
+	case strings.HasSuffix(host, "reddit.com") && len(parts) >= 2 && (parts[0] == "user" || parts[0] == "u"):
+		first = parts[1]
+	case !handleHosts[host] || siteSections[strings.ToLower(first)]:
+		return ""
+	}
+	if h := letters(first); len(h) >= 3 {
+		return h
+	}
+	return ""
 }
