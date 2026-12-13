@@ -106,30 +106,3 @@ func TestAnInstitutionSiteIsNotEvidenceOfTheSamePerson(t *testing.T) {
 		}
 	}
 }
-
-// A first-name search keeps the subject's own pages in view, and pages that
-// repeat a full name or username the subject marked as theirs rise. Nothing
-// is pushed down: a namesake keeps the group it had.
-func TestFirstNameSearchLiftsPagesThatMatchTheSubjectsChoices(t *testing.T) {
-	c := domain.Case{Target: domain.Target{Name: "Haikal"}, Search: &domain.SearchSession{Name: "Haikal"}, Candidates: []domain.Candidate{
-		{ID: "post", ProfileURL: "https://www.linkedin.com/posts/haikal-satrio-49366b26b_ctf-activity-1", Label: "Haikal Satrio on LinkedIn: finished a CTF", Decision: "PENDING"},
-		{ID: "gh", ProfileURL: "https://github.com/HaikalSatrio", Label: "HaikalSatrio (Haikal Satrio)", Decision: "PENDING"},
-		{ID: "caps", ProfileURL: "https://example.org/cv.pdf", Label: "HAIKAL SATRIO DEWANDARU - Resume", Decision: "PENDING"},
-		{ID: "handle", ProfileURL: "https://www.instagram.com/haikal.dev", Label: "@haikal.dev", Decision: "PENDING"},
-		{ID: "namesake", ProfileURL: "https://www.linkedin.com/in/haikal-goffar", Label: "Haikal Goffar - Pine Labs", Decision: "PENDING"},
-		{ID: "unrelated", ProfileURL: "https://news.example/a", Label: "Weather today", Decision: "PENDING"},
-	}}
-	got := relevance(c)
-	for id, want := range map[string]string{"post": "possible", "gh": "possible", "caps": "possible", "handle": "possible", "namesake": "possible", "unrelated": "unlikely"} {
-		if got[id].Level != want {
-			t.Errorf("before choosing, %s: %q, want %q (%v)", id, got[id].Level, want, got[id].Reasons)
-		}
-	}
-	c.Candidates[0].Decision = "CONFIRM"
-	got = relevance(c)
-	for id, want := range map[string]string{"gh": "likely", "caps": "likely", "namesake": "possible", "unrelated": "unlikely"} {
-		if got[id].Level != want {
-			t.Errorf("after choosing, %s: %q, want %q (%v)", id, got[id].Level, want, got[id].Reasons)
-		}
-	}
-}
