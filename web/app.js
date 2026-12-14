@@ -124,8 +124,16 @@ function narrativeBlock(n) {
     box.append(node("strong", "brief-narrative-label", label), node("p", "", text));
   };
   if (n.summary) box.append(node("p", "", n.summary));
+  part("How an operator reads this", n.operator_view);
   part("How it could look (an illustration, not a real message)", n.personalized_example);
+  if (n.playbook?.length) {
+    box.append(node("strong", "brief-narrative-label", "How the attempt would be run, in order"));
+    const ol = node("ol", "plain");
+    for (const step of n.playbook) ol.append(node("li", "", step));
+    box.append(ol);
+  }
   part("Why it could fool you", n.why_believable);
+  part("How likely it is to work", n.likelihood);
   if (n.mitigations?.length) {
     box.append(node("strong", "brief-narrative-label", "How to spot it"));
     const list = node("ul", "plain");

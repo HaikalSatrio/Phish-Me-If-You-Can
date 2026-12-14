@@ -34,6 +34,9 @@ func narrativePayload(id, summary, story, why string, examples, mitigations, use
 	return map[string]any{
 		"id": id, "summary": summary, "personalized_example": story, "why_believable": why,
 		"attacker_examples": examples, "mitigations": mitigations, "facts_used": used,
+		"operator_view": "The public footprint reads as a routine student, so a stranger can assume a campus routine and pace the approach to it.",
+		"playbook":      []string{"Check which public details are confirmed before deciding on a role.", "Approach with the exact hook value so the request sounds routine."},
+		"likelihood":    "This would very likely land because the hook is specific; the single thing that would stop it is a check through a known channel.",
 	}
 }
 

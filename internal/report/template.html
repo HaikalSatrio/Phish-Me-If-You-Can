@@ -289,8 +289,11 @@ footer { margin-top: 28px; font-size: .75rem; color: var(--muted); }
       {{with .Narrative}}
       <div class="narrative">
         {{if .Summary}}<p>{{.Summary}}</p>{{end}}
+        {{if .OperatorView}}<p class="narrative-label">How an operator reads this</p><p>{{.OperatorView}}</p>{{end}}
         {{if .PersonalizedExample}}<p class="narrative-label">How it could look (an illustration, not a real message)</p><p>{{.PersonalizedExample}}</p>{{end}}
+        {{if .Playbook}}<p class="narrative-label">How the attempt would be run, in order</p><ol class="plain">{{range .Playbook}}<li>{{.}}</li>{{end}}</ol>{{end}}
         {{if .WhyBelievable}}<p class="narrative-label">Why it could fool you</p><p>{{.WhyBelievable}}</p>{{end}}
+        {{if .Likelihood}}<p class="narrative-label">How likely it is to work</p><p>{{.Likelihood}}</p>{{end}}
         {{if .Mitigations}}<p class="narrative-label">How to spot it</p><ul class="plain">{{range .Mitigations}}<li>{{.}}</li>{{end}}</ul>{{end}}
       </div>
       {{end}}

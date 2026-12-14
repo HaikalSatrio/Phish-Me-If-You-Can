@@ -65,6 +65,14 @@ type Narrative struct {
 	AttackerExamples []string `json:"attacker_examples,omitempty"`
 	Mitigations      []string `json:"mitigations,omitempty"`
 	FactsUsed        []string `json:"facts_used,omitempty"`
+	// OperatorView is how an attacker would read this footprint during
+	// reconnaissance: what it reveals and why this person is worth the effort.
+	OperatorView string `json:"operator_view,omitempty"`
+	// Playbook is the ordered sequence of moves the attacker would run.
+	Playbook []string `json:"playbook,omitempty"`
+	// Likelihood states why the attempt would very likely work and the single
+	// condition that would stop it.
+	Likelihood string `json:"likelihood,omitempty"`
 }
 
 var categories = map[string]string{
