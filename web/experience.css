@@ -444,6 +444,13 @@ body.has-case #intro {
   text-align: center;
   padding: 22px 0 0;
 }
+body.has-case #queryForm,
+body.has-case #storyPrompt {
+  display: none;
+}
+body.has-case .query-zone {
+  margin-top: 0;
+}
 body.has-case #intro h1 {
   font-size: clamp(2rem, 4vw, 2.8rem);
 }
@@ -759,7 +766,25 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 .review-progress-track::-webkit-progress-value { background: #d9d9d6; border-radius: 99px; transition: width 200ms ease; }
 .review-progress-track::-moz-progress-bar { background: #d9d9d6; border-radius: 99px; }
 #reviewNextHint { flex: 1 1 260px; margin: 0; color: #a3a3a6; font-size: 0.86rem; }
-.results-search { grid-template-columns: minmax(200px, 1fr) auto auto; }
+#caseWorkbench { --filter-height: 3.875rem; }
+.results-search {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  min-height: var(--filter-height);
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, auto) auto;
+  padding: 0.5rem 0;
+  background: #0c0c0d;
+  border-bottom: 1px solid var(--line);
+}
+.results-search .candidate-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding: 4px;
+}
+.candidate-chip { flex: none; }
+#candidateView .evidence-panel { top: calc(var(--filter-height) + 0.75rem); }
+#candidateList button { scroll-margin-top: calc(var(--filter-height) + 1rem); }
 .candidate-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .candidate-chip { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 1px solid #ffffff1f; border-radius: 99px; background: transparent; color: #a3a3a6; font: inherit; font-size: 0.82rem; cursor: pointer; }
 .candidate-chip .chip-count { color: #8d8d91; font-variant-numeric: tabular-nums; }
@@ -809,7 +834,9 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 .review-footer small { color: #8d8d91; font-size: 0.76rem; }
 .review-footer .button { flex: none; }
 @media (max-width: 720px) {
-  .results-search { grid-template-columns: minmax(0, 1fr); }
+  #caseWorkbench { --filter-height: 7rem; }
+  .results-search { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
+  .results-search-field { grid-column: 1 / -1; grid-row: 1; }
   .candidate-layout { grid-template-columns: minmax(0, 1fr); }
   .candidate-row { flex-wrap: wrap; padding: 0 12px 12px 0; }
   .row-actions { padding-left: 62px; }
