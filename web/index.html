@@ -157,15 +157,10 @@
             hidden
           />
         </div>
-        <section id="jobPanel" class="job-panel" aria-live="polite" hidden>
-          <span class="spinner"></span>
-          <div>
-            <strong>Searching public sources</strong>
-            <p id="jobElapsed">Preparing search…</p>
-          </div>
-          <button id="cancelJob" class="button quiet" type="button">
-            Cancel
-          </button>
+        <section id="jobPanel" class="job-panel" aria-label="Search progress" hidden>
+          <span class="spinner" aria-hidden="true"></span>
+          <p id="jobStatus" role="status">Searching public sources</p>
+          <button id="cancelJob" type="button">Cancel</button>
         </section>
       </section>
       <section class="empty-notes" id="emptyNotes">

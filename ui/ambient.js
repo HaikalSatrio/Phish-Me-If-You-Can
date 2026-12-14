@@ -29,14 +29,18 @@ function mount() {
     uniforms: {
       pixelRatio: { value: renderer.getPixelRatio() },
       activity: { value: 0 },
+      forwardTravel: { value: 0 },
     },
     vertexShader: `
       attribute float starSize;
       uniform float pixelRatio;
       uniform float activity;
+      uniform float forwardTravel;
       varying float brightness;
       void main() {
-        vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+        vec3 star = position;
+        star.z = -8.0 - mod(-8.0 - position.z - forwardTravel, 90.0);
+        vec4 viewPosition = modelViewMatrix * vec4(star, 1.0);
         gl_Position = projectionMatrix * viewPosition;
         gl_PointSize = clamp(starSize * pixelRatio * 125.0 / -viewPosition.z, 0.8, 3.0 * pixelRatio);
         brightness = (0.35 + starSize * 0.5) * (1.0 + activity * 0.4);
@@ -69,6 +73,7 @@ function mount() {
   let initialized = false;
   let pulse = 0;
   let focused = false;
+  let searching = false;
   const destination = new Vector3();
   const desired = new Vector3();
   const visible = () => !document.hidden;
@@ -100,6 +105,10 @@ function mount() {
     const delta = Math.min((now - (previous || now)) / 1000, 0.05);
     previous = now;
     time += delta;
+    if (searching) {
+      const forwardTravel = starMaterial.uniforms.forwardTravel;
+      forwardTravel.value = (forwardTravel.value + 5 * delta) % 90;
+    }
     pointer.x += (target.x - pointer.x) * 0.035;
     pointer.y += (target.y - pointer.y) * 0.035;
     desired.copy(destination);
@@ -111,6 +120,7 @@ function mount() {
   }
 
   function sync() {
+    searching = document.body.classList.contains("searching");
     cancelAnimationFrame(frame);
     frame = 0;
     previous = 0;

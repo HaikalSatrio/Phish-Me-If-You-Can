@@ -15,7 +15,6 @@ const state = {
   // Output list filter for "Check these details": all, needs, counted or held.
   factFilter: "all",
   job: null,
-  timer: null,
   pending: null,
   story: { step: 0, values: ["", "", ""] },
   freshFacts: new Set(),
@@ -2492,27 +2491,18 @@ function home() {
   showTab();
 }
 function watchJob(job) {
-  if (state.job?.id === job.id && state.timer) return;
-  clearInterval(state.timer);
+  if (state.job?.id === job.id) return;
   state.job = job;
-  state.jobStage = job.stage || "";
+  document.body.classList.add("searching");
   $("query").readOnly = true;
   $("clearQuery").disabled = true;
   $("query").value = state.story.values[0];
   $("storyActions").hidden = true;
   $("storyNote").hidden = true;
-  $("storyPrompt").textContent = "Searching public sources";
+  $("jobStatus").textContent = "Searching public sources";
   $("jobPanel").hidden = false;
   $("searchSubmit").disabled = true;
   $("cancelJob").disabled = false;
-  clearInterval(state.timer);
-  const start = Date.parse(job.started_at) || Date.now();
-  const tick = () => {
-    $("jobElapsed").textContent =
-      `${Math.max(0, Math.floor((Date.now() - start) / 1000))} seconds - ${state.jobStage || "waiting for sources"}`;
-  };
-  tick();
-  state.timer = setInterval(tick, 1000);
   pollJob(job.id);
   if (state.view) { renderCandidates(); renderDetail(); }
   updateDraftBar();
@@ -2534,10 +2524,8 @@ async function startSearch() {
   watchJob(job);
 }
 function releaseJob() {
-  clearInterval(state.timer);
-  state.timer = null;
+  document.body.classList.remove("searching");
   state.job = null;
-  state.jobStage = "";
   $("query").readOnly = false;
   $("storyActions").hidden = false;
   $("storyNote").hidden = false;
@@ -2566,13 +2554,13 @@ async function pollJob(id) {
       );
       return;
     }
-    $("jobElapsed").textContent = "Connection lost. Retrying...";
+    $("jobStatus").textContent = "Connection lost. Retrying...";
     setTimeout(() => pollJob(id), 3000);
     return;
   }
   if (state.job?.id !== id) return;
-  state.jobStage = job.stage || "";
   if (job.status === "running") {
+    if (!$("cancelJob").disabled) $("jobStatus").textContent = "Searching public sources";
     setTimeout(() => pollJob(id), 1000);
     return;
   }
@@ -2810,7 +2798,7 @@ $("cancelJob").addEventListener("click", async () => {
       method: "POST",
       body: "{}",
     });
-    if (state.job?.id === id) $("jobElapsed").textContent = "Stopping active requests…";
+    if (state.job?.id === id) $("jobStatus").textContent = "Stopping active requests…";
   } catch (e) {
     if (state.job?.id !== id) return;
     $("cancelJob").disabled = false;

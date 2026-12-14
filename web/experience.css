@@ -354,18 +354,25 @@ dialog .basis-choices label:has(input:checked) {
   background: #ffffff07;
   border-color: #ffffff30;
 }
-.job-panel {
-  background: #151515;
-  border-color: #ffffff0d;
-  color: #ddd;
+body.searching #queryForm,
+body.searching:not(.has-case) #intro {
+  display: none !important;
 }
-.job-panel .quiet {
-  background: #ffffff08;
-  border-color: #ffffff10;
-  color: #ccc;
+#jobPanel {
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  text-align: center;
 }
-.job-panel p {
-  color: #999;
+#jobStatus { margin: 0; color: #dbdbde; font-size: 1rem; }
+#cancelJob { padding: 8px 12px; color: #aaa; font: inherit; font-size: 0.84rem; }
+#cancelJob:hover { color: #eee; }
+@media (prefers-reduced-motion: reduce) {
+  #jobPanel .spinner { animation: none; }
 }
 .spinner {
   border-color: #ffffff12;
@@ -723,7 +730,7 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 .collection-status { color: #a8b4c7; font-size: 0.7rem; letter-spacing: 0.06em; }
 .collection-status.success { color: #86d5bd; }
 .collection-status.blocked, .collection-status.failed { color: #efba8c; }
-.candidate-layout .source-card, .candidate-layout .source-note, .deeper-search, .next-question, .diagnostic-event, .query-preview, .job-panel { background: #ffffff05; border-color: #ffffff18; color: #cbd0d9; }
+.candidate-layout .source-card, .candidate-layout .source-note, .deeper-search, .next-question, .diagnostic-event, .query-preview { background: #ffffff05; border-color: #ffffff18; color: #cbd0d9; }
 .inline-report iframe { background: #09090b; }
 .status-pill.confirmed, .relevance-pill.likely { color: #a4ddc9; border-color: #86d5bd40; background: #86d5bd0c; }
 .status-pill.unsure, .relevance-pill.possible { color: #dac59e; border-color: #e8c07c35; background: #e8c07c09; }
