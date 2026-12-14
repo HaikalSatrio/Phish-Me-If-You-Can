@@ -498,12 +498,12 @@
             <label class="filter-label visually-hidden" id="filterLabel"
               >Show<select id="candidateFilter" aria-label="Decision filter">
                 <option value="all">All candidates</option>
-                <option value="likely">Best matches</option>
+                <option value="likely">Similar matches</option>
                 <option value="PENDING">Not reviewed</option>
                 <option value="CONFIRM">Confirmed</option>
                 <option value="REJECT">Rejected</option>
                 <option value="UNSURE">Unsure</option>
-                <option value="hidden">Not me</option>
+                <option value="hidden">Ruled out</option>
               </select></label
             >
           </div>
@@ -570,7 +570,7 @@
             <p role="status" aria-live="polite">
               <span><strong id="reviewMine">0</strong> yours</span>
               <span><strong id="reviewNot">0</strong> not you</span>
-              <small>Your choices stay on this device and are saved when you continue or run Deep Search. Pages you mark Not me are set aside and are not counted. Pages you leave unchecked stay listed, so you can decide them later.</small>
+              <small>Continue or run Deep Search to save your choices here. You can review unchecked pages later.</small>
             </p>
             <div class="review-footer-actions">
               <button id="reviewDeep" class="button quiet" type="button" title="Saves the pages you chose, then searches deeper from them">Deep Search</button>

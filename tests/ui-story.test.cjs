@@ -300,7 +300,7 @@ test("Save persists deselection without generating output or scenarios", async (
   assert.equal(ui.requests.some(url=>url.endsWith("/output") || url.endsWith("/scenarios")),false);
 });
 
-test("candidates are grouped by relevance and the unlikely group starts folded", () => {
+test("weak and partial clues stay visible together for review", () => {
   const ui = setup();
   const cards = [
     {candidate_id:"a",name:"Mira Example",url:"https://mira.example/",decision:"PENDING"},
@@ -314,20 +314,20 @@ test("candidates are grouped by relevance and the unlikely group starts folded",
   ui.element("graphView").hidden = true;
   ui.read("renderCandidates()");
   const groups = ui.element("candidateList").children;
-  assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["Likely you","Maybe","Probably not you"]);
+  assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["Similar matches","More to review"]);
   assert.equal(groups[0].children[1].children.length, 2);
-  assert.equal(groups[2].children.length, 1, "unlikely rows stay folded");
-  assert.equal(ui.element("reviewProgressText").textContent, "0 / 3 reviewed");
+  assert.equal(groups[1].children[1].children.length, 2, "both pages stay visible");
+  assert.equal(ui.element("reviewProgressText").textContent, "0 / 4 reviewed");
   const bulk = groups[0].children[0].children[1];
   assert.equal(bulk.textContent, "Mark all 2 as me");
   bulk.events.click[0]();
   assert.equal(ui.read('state.draft.get("a")+state.draft.get("b")'), "CONFIRMCONFIRM");
   assert.equal(ui.element("reviewMine").textContent, 2);
-  assert.equal(ui.element("reviewProgressText").textContent, "2 / 3 reviewed");
+  assert.equal(ui.element("reviewProgressText").textContent, "2 / 4 reviewed");
   const chips = ui.element("candidateChips").children;
-  assert.deepEqual(chips.map(c => c.children[0].textContent + " " + c.children[1].textContent), ["All 4","Not checked 2","Mine 2","Not me 0"]);
-  ui.element("candidateList").children[2].children[0].children[0].events.click[0]();
-  assert.equal(ui.element("candidateList").children[2].children[1].children.length, 1, "unlikely group opens on click");
+  assert.deepEqual(chips.map(c => c.children[0].textContent + " " + c.children[1].textContent), ["All 4","Not checked 2","Mine 2","Ruled out 0"]);
+  ui.element("candidateList").children[1].children[0].children[0].events.click[0]();
+  assert.equal(ui.element("candidateList").children[1].children.length, 1, "review group folds on click");
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
 });
 
@@ -355,18 +355,18 @@ test("your own LinkedIn posts stay listed once a profile is confirmed", () => {
   assert.equal(ui.read("candidateGroup(state.view.cards.find(c=>c.candidate_id==='namesake'))"), "hidden");
 });
 
-test("long groups render in batches of fifty", () => {
+test("long groups render in batches of sixty", () => {
   const ui = setup();
-  const cards = Array.from({length:120}, (_, i) => ({candidate_id:"c"+i,name:"Mira "+i,url:"https://example.org/"+i,decision:"PENDING"}));
+  const cards = Array.from({length:125}, (_, i) => ({candidate_id:"c"+i,name:"Mira "+i,url:"https://example.org/"+i,decision:"PENDING"}));
   ui.read(`state.view=${JSON.stringify({id:"case",cards,relevance:{},snapshot:{evidence:[]}})};state.draft=new Map(state.view.cards.map(c=>[c.candidate_id,c.decision]));state.original=new Map(state.draft);`);
   ui.element("candidateFilter").value = "all";
   ui.read("renderCandidates()");
   let group = ui.element("candidateList").children[0];
-  assert.equal(group.children[1].children.length, 50);
-  assert.equal(group.children[2].textContent, "Show 50 more of 70 in Maybe");
+  assert.equal(group.children[1].children.length, 60);
+  assert.equal(group.children[2].textContent, "Show 60 more");
   group.children[2].events.click[0]();
   group = ui.element("candidateList").children[0];
-  assert.equal(group.children[1].children.length, 100);
+  assert.equal(group.children[1].children.length, 120);
 });
 
 test("See my results saves unsaved choices before opening the output", async () => {
@@ -713,14 +713,14 @@ test("a saved review keeps unchecked pages listed and only Not me folds away", a
   ui.element("candidateFilter").value = "all";
   ui.read("renderCandidates()");
   const groups = ui.element("candidateList").children;
-  // The page saved as UNSURE was never answered, so it stays in Maybe; only
+  // The page saved as UNSURE was never answered, so it stays in More to review; only
   // the page marked Not me folds away.
-  assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["Maybe","Not me"]);
+  assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["More to review","Ruled out"]);
   assert.equal(groups[0].children[1].children.length, 2, "the unchecked page stays listed");
   assert.equal(groups[1].children.length, 1, "Not me starts folded");
   assert.match(groups[1].children[0].children[0].children[1].children[1].textContent, /\(1\)/);
   const chips = ui.element("candidateChips").children;
-  assert.deepEqual(chips.map(c => c.children[0].textContent + " " + c.children[1].textContent), ["All 3","Not checked 1","Mine 1","Not me 1"]);
+  assert.deepEqual(chips.map(c => c.children[0].textContent + " " + c.children[1].textContent), ["All 3","Not checked 1","Mine 1","Ruled out 1"]);
 });
 
 test("a saved search keeps its later matches, such as TikTok and campus pages", () => {
@@ -736,13 +736,13 @@ test("a saved search keeps its later matches, such as TikTok and campus pages", 
   ui.element("candidateFilter").value = "all";
   ui.read("renderCandidates()");
   const groups = ui.element("candidateList").children;
-  assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["Likely you","Maybe","Not me"]);
+  assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["Similar matches","More to review","Ruled out"]);
   assert.equal(groups[0].children[1].children.length, 2, "the confirmed page and the campus page are shown");
   assert.equal(groups[1].children[1].children.length, 1, "the TikTok page is shown");
   assert.equal(groups[2].children.length, 1, "Not me stays folded");
   // A page marked Not me is still reachable from its chip.
   ui.read(`$("candidateFilter").value="hidden";renderCandidates();`);
-  assert.equal(ui.element("candidateList").children[0].attrs["aria-label"], "Not me");
+  assert.equal(ui.element("candidateList").children[0].attrs["aria-label"], "Ruled out");
 });
 
 test("Deep Search beside See my results saves the choices first, and results stay open while it runs", async () => {

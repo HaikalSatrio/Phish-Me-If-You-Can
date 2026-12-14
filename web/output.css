@@ -33,6 +33,7 @@
 .inline-report .output-main {
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .inline-report .output-nav {
@@ -139,7 +140,9 @@
 
 /* Sections */
 .inline-report .out-section {
-  scroll-margin-top: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  scroll-margin-top: 68px;
   padding: 22px 24px;
   border: 1px solid var(--out-line);
   border-radius: var(--out-radius);
@@ -278,7 +281,7 @@
 }
 .inline-report .output-kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   gap: 10px;
   margin: 0;
 }
@@ -319,7 +322,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
   gap: 12px;
 }
 .inline-report .brief-findings > li {
@@ -556,7 +559,7 @@
 /* What your posts reveal */
 .inline-report .posts-groups {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 12px;
   align-items: start;
 }
@@ -637,7 +640,7 @@
   margin: 0 0 16px;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
   gap: 12px;
 }
 .inline-report .brief-messages > li {
@@ -935,7 +938,7 @@
 }
 .inline-report .ev-list-compact {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   column-gap: 20px;
 }
 .inline-report .ev-list-compact .ev-row {
@@ -993,7 +996,7 @@
 .inline-report .exposure-cards,
 .inline-report .assessment-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 12px;
 }
 .inline-report .ev-block-title + .muted {

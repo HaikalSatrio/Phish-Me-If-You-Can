@@ -974,7 +974,7 @@ async function openCase(id) {
   const updated = new Date(snapshot.search?.updated_at || NaN);
   $("caseSubtitle").textContent = Number.isNaN(updated.getTime())
     ? ""
-    : updated.toLocaleTimeString("en-US", { timeStyle: "short" });
+    : readableDate(updated);
   $("openReport").href = "#output";
   $("candidateCount").textContent = view.cards.length;
   const sources = new Set(
@@ -1018,17 +1018,16 @@ function matchesResult(card, query, view) {
 // Candidates are grouped by how many search clues their own text repeats.
 // The grouping only orders the review; every row still needs a decision.
 const CANDIDATE_GROUPS = [
-  { key: "likely", label: "Likely you", hint: "Your name plus another clue you gave, or linked from a page you confirmed", bulk: "me" },
-  { key: "possible", label: "Maybe", hint: "Your name or username, but nothing else confirms it yet" },
-  { key: "unlikely", label: "Probably not you", hint: "Repeats neither your full name nor your other clues. Not counted unless you mark it", bulk: "not" },
-  { key: "hidden", label: "Not me", hint: "Pages you marked as not you. Hidden so they do not distract; mark one as Me to bring it back" },
+  { key: "likely", label: "Similar matches", hint: "Matched your clues or a confirmed account", bulk: "me" },
+  { key: "possible", label: "More to review", hint: "Other pages from your search" },
+  { key: "hidden", label: "Ruled out", hint: "Pages you marked as Not me" },
 ];
-const CANDIDATE_BATCH = 50;
+const CANDIDATE_BATCH = 60;
 const CANDIDATE_CHIPS = [
   ["all", "All"],
   ["PENDING", "Not checked"],
   ["CONFIRM", "Mine"],
-  ["hidden", "Not me"],
+  ["hidden", "Ruled out"],
 ];
 // Only a page the operator marked Not me folds away. A save records every
 // unchecked page as UNSURE, which means "no answer yet", not "not chosen", so
@@ -1050,7 +1049,7 @@ function undecided(card) {
 function candidateGroup(card) {
   if (setAside(card)) return "hidden";
   const level = state.view.relevance?.[card.candidate_id]?.level;
-  return CANDIDATE_GROUPS.some((g) => g.key === level) ? level : "possible";
+  return level === "likely" ? "likely" : "possible";
 }
 function candidateLabel(card) {
   return card.name || card.title || host(card.url);
@@ -1163,7 +1162,7 @@ function renderCandidateGroup(list, group, cards, searching) {
   const section = node("section", "candidate-group");
   section.setAttribute("aria-label", group.label);
   const hasMine = cards.some((c) => candidateDecision(c) === "CONFIRM" || c.candidate_id === state.selected);
-  const open = state.groupOpen[group.key] ?? (searching || hasMine || !["unlikely", "hidden"].includes(group.key));
+  const open = state.groupOpen[group.key] ?? (searching || hasMine || group.key !== "hidden");
   const head = node("div", "group-head");
   const toggle = node("button", "group-toggle");
   toggle.type = "button";
@@ -1180,16 +1179,15 @@ function renderCandidateGroup(list, group, cards, searching) {
   head.append(toggle);
   const pending = cards.filter(undecided);
   if (group.bulk && pending.length > 1) {
-    const decision = group.bulk === "me" ? "CONFIRM" : "REJECT";
     const bulk = node(
       "button",
       "group-bulk",
-      group.bulk === "me" ? `Mark all ${pending.length} as me` : `Mark all ${pending.length} as not me`,
+      `Mark all ${pending.length} as me`,
     );
     bulk.type = "button";
     bulk.disabled = !!state.job;
     bulk.addEventListener("click", () => {
-      for (const c of pending) state.draft.set(c.candidate_id, decision);
+      for (const c of pending) state.draft.set(c.candidate_id, "CONFIRM");
       renderCandidates();
       renderDetail();
       updateDraftBar();
@@ -1204,7 +1202,7 @@ function renderCandidateGroup(list, group, cards, searching) {
     for (const card of cards.slice(0, limit)) rows.append(candidateRow(card));
     section.append(rows);
     if (cards.length > limit) {
-      const more = node("button", "group-more", `Show ${Math.min(CANDIDATE_BATCH, cards.length - limit)} more of ${cards.length - limit} in ${group.label}`);
+      const more = node("button", "group-more", `Show ${Math.min(CANDIDATE_BATCH, cards.length - limit)} more`);
       more.type = "button";
       more.addEventListener("click", () => {
         state.groupLimit[group.key] = limit + CANDIDATE_BATCH;
@@ -1243,11 +1241,9 @@ function renderCandidateChips() {
     box.append(chip);
   }
 }
-// Progress counts the groups worth checking, so a long tail of unlikely
-// pages never makes the review look unfinished.
 function renderReviewGuide() {
   const cards = state.view.cards;
-  const worth = cards.filter((c) => !["unlikely", "hidden"].includes(candidateGroup(c)));
+  const worth = shownCards().filter((c) => !setAside(c));
   const checked = worth.filter((c) => !undecided(c)).length;
   $("reviewGuide").hidden = !worth.length;
   $("reviewProgressText").textContent = `${checked} / ${worth.length} reviewed`;
@@ -3532,11 +3528,16 @@ function outputBadges() {
   return badges;
 }
 function renderOutputNav() {
-  const nav = clear($("outputNav"));
+  const nav = $("outputNav");
+  const hadFocus = nav.contains?.(document.activeElement);
+  clear(nav);
   const list = node("ul", "output-nav-list");
   const menus = availableMenus();
   if (!menus.some(([key]) => key === state.outputMenu)) state.outputMenu = menus[0]?.[0] || "overview";
   const badges = outputBadges();
+  const picker = node("select", "output-menu-picker");
+  picker.setAttribute("aria-label", "Report section");
+  picker.addEventListener("change", () => showOutputMenu(picker.value));
   for (const [key, label] of menus) {
     const button = node("button", "output-tab", label);
     button.type = "button";
@@ -3548,8 +3549,16 @@ function renderOutputNav() {
     const item = node("li");
     item.append(button);
     list.append(item);
+    const option = node("option", "", badge ? `${label} (${badge.n})` : label);
+    option.value = key;
+    picker.append(option);
   }
-  nav.append(list);
+  picker.value = state.outputMenu;
+  nav.append(list, picker);
+  if (hadFocus) {
+    const active = picker.offsetWidth ? picker : nav.querySelector('[aria-current="page"]');
+    active?.focus({ preventScroll: true });
+  }
   applyOutputMenu();
 }
 // Shows the chosen menu's sections, hides the rest, and offers the next

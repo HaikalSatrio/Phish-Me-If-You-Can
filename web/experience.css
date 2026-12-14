@@ -439,6 +439,8 @@ body.has-case .workspace {
   }
 }
 
+body.has-case .workspace:has(#inlineReport:not([hidden])) { max-width: 1180px; }
+
 body.has-case #intro {
   display: block !important;
   text-align: center;
@@ -774,6 +776,7 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
   grid-template-columns: minmax(0, 1fr) auto auto;
   padding: 0.5rem 0.75rem;
   background: #0c0c0d;
+  border-radius: 14px;
   border-bottom: 1px solid var(--line);
 }
 .results-search .candidate-chips {
@@ -800,9 +803,9 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 }
 .evidence-content .source-card + .source-card { margin-top: 10px; }
 .evidence-panel .detail-tabs { flex-wrap: wrap; row-gap: 0; }
-#candidateList { border: 1px solid #ffffff17; border-radius: 16px; background: #0f0f11cc; overflow: hidden; }
+.candidate-group { border: 1px solid #ffffff17; border-radius: 16px; background: #0f0f11cc; overflow: hidden; }
 #candidateList:empty { display: none; }
-.candidate-group + .candidate-group { border-top: 1px solid #ffffff17; }
+.candidate-group + .candidate-group { margin-top: 10px; }
 .group-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 0; background: #121214; }
 .group-toggle { display: grid; grid-template-columns: 18px auto; column-gap: 8px; align-items: center; flex: 1; min-width: 0; padding: 13px 0 13px 16px; border: 0; background: none; color: #ededeb; font: inherit; text-align: left; cursor: pointer; }
 .group-chevron {
@@ -861,7 +864,9 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 }
 @media (max-width: 720px) {
   .candidate-layout { grid-template-columns: minmax(0, 1fr); }
-  .candidate-row { flex-wrap: wrap; padding: 0 12px 12px 0; }
+  .candidate-row { display: grid; grid-template-columns: minmax(0, 1fr); padding: 0 12px 12px 0; }
+  .group-head { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .group-bulk { justify-self: start; }
   .row-actions { padding-left: 62px; }
   .group-head { flex-wrap: wrap; padding-bottom: 10px; }
   .group-bulk { margin-left: 42px; }
@@ -893,8 +898,23 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 #inlineReport .out-score.level-medium, #inlineReport .out-score.level-moderate { color: var(--amber); }
 #inlineReport .out-score.level-low, #inlineReport .out-score.level-none { color: var(--green); }
 #inlineReport .output-nav { position: sticky; top: 0; z-index: 3; max-height: none; margin: 0 0 20px; padding: 8px 0; overflow-x: auto; overflow-y: hidden; background: #050505e6; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid var(--out-line); scrollbar-width: none; }
-#inlineReport .output-nav::-webkit-scrollbar { display: none; }
+#inlineReport .output-menu-picker { display: none; }
 #inlineReport .output-nav-list { display: flex; gap: 4px; margin: 0; padding: 0; border-left: 0; list-style: none; }
+@media screen and (max-width: 700px) {
+  #inlineReport .output-nav { padding: 6px 0; }
+  #inlineReport .output-nav-list { display: none; }
+  #inlineReport .output-menu-picker {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    border: 1px solid var(--out-line-strong);
+    border-radius: 12px;
+    background-color: #141416;
+    color: var(--out-text);
+    font: inherit;
+  }
+}
 #inlineReport .output-tab { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--out-muted); font: inherit; font-size: 0.9rem; white-space: nowrap; cursor: pointer; }
 #inlineReport .output-tab:hover { color: var(--out-text); background: #ffffff0d; }
 #inlineReport .output-tab:focus-visible { outline: 2px solid var(--out-accent); outline-offset: 2px; }
@@ -953,7 +973,7 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 @media (max-width: 720px) { .review-footer-actions { justify-content: stretch; } .review-footer-actions .button { flex: 1; } }
 
 /* An account the search missed, added by the person. */
-.add-account { display: grid; gap: 8px; margin-top: 12px; padding: 14px 16px; border: 1px dashed #ffffff26; border-radius: 14px; background: #0f0f1199; }
+.add-account { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 12px; padding: 14px 16px; border: 1px dashed #ffffff26; border-radius: 14px; background: #0f0f1199; }
 .add-account label { color: #a3a3a6; font-size: 0.84rem; }
 .add-account-row { display: flex; align-items: center; gap: 10px; }
 .add-account-row .avatar { width: 34px; height: 34px; flex: 0 0 34px; border-radius: 9px; }
