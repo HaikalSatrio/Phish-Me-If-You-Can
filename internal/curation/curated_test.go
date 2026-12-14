@@ -55,3 +55,34 @@ func TestDateAloneIsNotAPlan(t *testing.T) {
 		t.Error("a real plan was dropped")
 	}
 }
+
+// A model often copies a name in lower case. The place is still the place the
+// caption names, and a single-word tie is still that person, not a phrase.
+func TestLowercaseNamesAreRestored(t *testing.T) {
+	for _, tc := range []struct {
+		fact domain.CaptionFact
+		want string
+	}{
+		{domain.CaptionFact{Kind: domain.CaptionPlace, Value: "kyoto", Quote: "Walking around Japan (this is around Kyoto actually)"}, "Kyoto"},
+		{domain.CaptionFact{Kind: domain.CaptionPlace, Value: "kyoto", Quote: "this is around kyoto actually"}, "Kyoto"},
+		{domain.CaptionFact{Kind: domain.CaptionPlace, Value: "kura sushi asakusa", Quote: "Kura Sushi Asakusa"}, "Kura Sushi Asakusa"},
+		{domain.CaptionFact{Kind: domain.CaptionPlace, Value: "fushimi inari", Quote: "Fushimi inari and local cats we met"}, "Fushimi Inari"},
+		{domain.CaptionFact{Kind: domain.CaptionPerson, Value: "rudy", Relation: "partner", Quote: "Kalo sama rudy"}, "Rudy"},
+	} {
+		got := Facts(tc.fact)
+		if len(got) != 1 || got[0].Value != tc.want || !Curated(got[0]) {
+			t.Errorf("lowercase %q became %+v (curated %v), want %q", tc.fact.Value, got, len(got) == 1 && Curated(got[0]), tc.want)
+		}
+	}
+	for _, f := range []domain.CaptionFact{
+		{Kind: domain.CaptionPlace, Value: "the beach", Quote: "a day at the beach"},
+		{Kind: domain.CaptionPlace, Value: "home", Quote: "back home"},
+		{Kind: domain.CaptionPerson, Value: "three of us", Relation: "relationship"},
+		{Kind: domain.CaptionPerson, Value: "dia", Relation: "relationship"},
+	} {
+		got := Facts(f)
+		if len(got) == 1 && Curated(got[0]) {
+			t.Errorf("a phrase was kept as a name: %+v", got)
+		}
+	}
+}

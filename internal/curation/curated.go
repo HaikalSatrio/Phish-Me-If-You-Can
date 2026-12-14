@@ -85,10 +85,93 @@ func Facts(f domain.CaptionFact) []domain.CaptionFact {
 
 func tidy(f domain.CaptionFact) string {
 	v := strings.TrimSpace(f.Value)
-	if f.Kind == domain.CaptionPlace {
+	switch f.Kind {
+	case domain.CaptionPlace:
 		v = clues.StripLeadingHandles(v)
+		original := v
+		v = recaseFromQuote(v, f.Quote)
+		if !hasUpper(original) && hasUpper(v) {
+			// The caption capitalised a name the model wrote in full lower
+			// case: "Fushimi inari" is a name, not a sentence.
+			v = titleWords(v)
+		} else if placeWord(v) {
+			v = titleFirst(v)
+		}
+	case domain.CaptionPerson:
+		v = recaseFromQuote(v, f.Quote)
+		// A model may write a name in lower case ("rudy"). A single word with
+		// a stated tie is that person; phrases ("three of us") are not names.
+		if !strings.HasPrefix(v, "@") && nameWord(v) && domain.RelationClass(f.Relation) != "" {
+			v = titleFirst(v)
+		}
 	}
 	return strings.TrimSpace(spaceBefore.ReplaceAllString(v, "$1"))
+}
+
+// recaseFromQuote restores the capitalization the source used for a value the
+// model lowercased: the place "kyoto" is written "Kyoto" in its own caption.
+func recaseFromQuote(v, quote string) string {
+	if v == "" || quote == "" || hasUpper(v) {
+		return v
+	}
+	re, err := regexp.Compile(`(?i)(?:^|[^\p{L}\p{N}_])(` + regexp.QuoteMeta(v) + `)(?:[^\p{L}\p{N}_]|$)`)
+	if err != nil {
+		return v
+	}
+	if m := re.FindStringSubmatch(quote); m != nil && hasUpper(m[1]) {
+		return m[1]
+	}
+	return v
+}
+
+func titleFirst(v string) string {
+	r, size := utf8.DecodeRuneInString(v)
+	if r == utf8.RuneError {
+		return v
+	}
+	return string(unicode.ToUpper(r)) + v[size:]
+}
+
+// titleWords capitalizes the first letter of each word, for a name the model
+// wrote in full lower case but the source capitalized.
+func titleWords(v string) string {
+	fields := strings.Fields(v)
+	for i, w := range fields {
+		fields[i] = titleFirst(w)
+	}
+	return strings.Join(fields, " ")
+}
+
+var (
+	nameWordPattern = regexp.MustCompile(`^[\p{L}]{4,}$`)
+	// genericNames are words a model uses instead of a name: "three of us",
+	// "person", "teman". They are not someone to show by name.
+	genericNames = map[string]bool{
+		"person": true, "people": true, "someone": true, "somebody": true,
+		"teman": true, "sahabat": true, "kawan": true, "keluarga": true,
+		"friend": true, "friends": true, "family": true, "partner": true,
+		"pacar": true, "orang": true, "anak": true, "suami": true, "istri": true,
+	}
+	genericPlaces = map[string]bool{
+		"home": true, "rumah": true, "office": true, "kantor": true, "mall": true,
+		"beach": true, "pantai": true, "city": true, "kota": true, "hotel": true,
+		"restaurant": true, "cafe": true, "kafe": true, "school": true,
+		"sekolah": true, "park": true, "taman": true, "airport": true,
+		"bandara": true, "station": true, "stasiun": true, "street": true,
+		"jalan": true, "area": true, "place": true, "tempat": true,
+	}
+)
+
+// nameWord reports whether a value is a single alphabetic word, the shape of
+// a personal name rather than a phrase describing several people.
+func nameWord(v string) bool {
+	return nameWordPattern.MatchString(v) && !genericNames[strings.ToLower(v)]
+}
+
+// placeWord reports whether a value is a single place name the model wrote in
+// lower case: "kyoto" yes, "the beach" no.
+func placeWord(v string) bool {
+	return nameWordPattern.MatchString(v) && !hasUpper(v) && !genericPlaces[strings.ToLower(v)]
 }
 
 // dateOnly reports whether a value is just a date ("Oct 23", "september
