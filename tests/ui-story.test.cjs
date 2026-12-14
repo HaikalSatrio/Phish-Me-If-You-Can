@@ -753,7 +753,7 @@ test("the overview shows a short profile with each account's own icon", () => {
     {candidate_id:"d",name:"Someone Else",url:"https://other.example/",decision:"UNSURE"}],
     profile:{occupations:[{role:"Data student"}],education:[{organization:"Orbit University"}],employment:[]},
     deeper_clues:{a:{username:"mira.example",platform:"instagram"},b:{username:"miraex",platform:"github"}},
-    facts:[{category:"location",value:"Bandung",status:"counted"},{category:"location",value:"Orbit University",status:"counted"},{category:"hobby",value:"Climbing",status:"counted"},{category:"hobby",value:"Chess",status:"not_mine"},{category:"email",value:"x@example.org",status:"needs_confirmation"},{category:"education",value:"orbit university",status:"counted"}],
+    facts:[{category:"location",value:"Bandung",status:"counted"},{category:"location",value:"Orbit University",status:"counted"},{category:"hobby",value:"Climbing",status:"counted"},{category:"hobby",value:"Chess",status:"not_mine"},{category:"email",value:"x@example.org",status:"needs_confirmation"},{category:"education",value:"orbit university",status:"counted"},{category:"personal_relationship",value:"Asher",status:"counted"},{category:"personal_relationship",value:"@rudys",status:"counted"}],
     briefing:{steps:[]},snapshot:{}})};`);
   ui.read("renderOverviewCards()");
   const card = ui.element("outOverviewCards").children[0];
@@ -761,7 +761,7 @@ test("the overview shows a short profile with each account's own icon", () => {
   assert.equal(head.children[1].textContent, "Mira Example");
   assert.equal(head.children[2].textContent, "Data student at Orbit University, based in Bandung.");
   const text = rows.children.map((r) => r.children[0].textContent + ": " + (r.children[1].textContent || r.children[1].children.map((c) => c.children?.[1]?.textContent || c.textContent).join(" | ")));
-  assert.deepEqual(text, ["Work: Data student","Study: Orbit University","Lives in: Bandung","Hobbies: Climbing","Accounts: @mira.example | @miraex | + 1 post or page that mentions you"]);
+  assert.deepEqual(text, ["Work: Data student","Study: Orbit University","Lives in: Bandung","Hobbies: Climbing","People: Asher, @rudys","Accounts: @mira.example | @miraex | + 1 post or page that mentions you"]);
   const icon = rows.children.at(-1).children[1].children[0].children[0];
   assert.equal(icon.className, "glance-icon instagram");
 });

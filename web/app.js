@@ -3555,11 +3555,14 @@ const CAMPUS = /\b(universit\w*|institut\w*|college|politeknik|polytechnic|sekol
 function glanceValues(categories) {
   const seen = new Set();
   const out = [];
+  // People are often written as @handles, which is exactly how they are named
+  // on the page; other rows skip handles unless the value is a contact.
+  const people = categories.includes("personal_relationship") || categories.includes("professional_relationship");
   for (const f of state.view?.facts || []) {
     if (!categories.includes(f.category) || ["not_mine", "needs_confirmation"].includes(f.status)) continue;
     const value = String(f.value || "").trim();
     const key = value.toLowerCase();
-    if (!value || seen.has(key) || value.startsWith("@") && categories[0] !== "email") continue;
+    if (!value || seen.has(key) || (!people && value.startsWith("@") && categories[0] !== "email")) continue;
     if (categories.includes("location") && CAMPUS.test(value)) continue;
     seen.add(key);
     out.push(value);
