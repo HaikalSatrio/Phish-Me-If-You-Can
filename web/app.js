@@ -1030,31 +1030,35 @@ const CANDIDATE_GROUPS = [
   { key: "likely", label: "Likely you", hint: "Your name plus another clue you gave, or linked from a page you confirmed", bulk: "me" },
   { key: "possible", label: "Maybe", hint: "Your name or username, but nothing else confirms it yet" },
   { key: "unlikely", label: "Probably not you", hint: "Repeats neither your full name nor your other clues. Not counted unless you mark it", bulk: "not" },
-  { key: "hidden", label: "Not chosen", hint: "Pages you skipped or marked not you. Hidden so new results stand out; mark one as Me to bring it back" },
+  { key: "hidden", label: "Not me", hint: "Pages you marked as not you. Hidden so they do not distract; mark one as Me to bring it back" },
 ];
 const CANDIDATE_BATCH = 50;
 const CANDIDATE_CHIPS = [
   ["all", "All"],
   ["PENDING", "Not checked"],
   ["CONFIRM", "Mine"],
-  ["hidden", "Not chosen"],
+  ["hidden", "Not me"],
 ];
-// Saved Not me and skipped pages fold away under Not chosen. The saved
+// Only a page the operator marked Not me folds away. A save records every
+// unchecked page as UNSURE, which means "no answer yet", not "not chosen", so
+// those pages stay in their group and remain reachable later. The saved
 // decision decides, not the draft, so a row never jumps away on click.
-const SET_ASIDE = new Set(["REJECT", "UNSURE"]);
+const SET_ASIDE = new Set(["REJECT"]);
 function setAside(card) {
   return SET_ASIDE.has(card.decision);
 }
 function candidateDecision(card) {
   return state.draft.get(card.candidate_id) || card.decision;
 }
+// A row still needs a decision when it was never looked at (PENDING) or was
+// saved without an answer (UNSURE). Both count as not checked.
+function undecided(card) {
+  const decision = candidateDecision(card);
+  return decision === "PENDING" || decision === "UNSURE";
+}
 function candidateGroup(card) {
-  const relevance = state.view.relevance?.[card.candidate_id];
-  // A page you explicitly set aside folds away. A page you only skipped
-  // stays in its group when it is yours by decision or by account, such as a
-  // post by a profile you confirmed: skipping it once should not lose it.
-  if (setAside(card) && !(card.decision === "UNSURE" && relevance?.owned)) return "hidden";
-  const level = relevance?.level;
+  if (setAside(card)) return "hidden";
+  const level = state.view.relevance?.[card.candidate_id]?.level;
   return CANDIDATE_GROUPS.some((g) => g.key === level) ? level : "possible";
 }
 function candidateLabel(card) {
@@ -1181,7 +1185,7 @@ function renderCandidateGroup(list, group, cards, searching) {
     renderCandidates();
   });
   head.append(toggle);
-  const pending = cards.filter((c) => candidateDecision(c) === "PENDING");
+  const pending = cards.filter(undecided);
   if (group.bulk && pending.length > 1) {
     const decision = group.bulk === "me" ? "CONFIRM" : "REJECT";
     const bulk = node(
@@ -1222,6 +1226,9 @@ function candidateFilterMatch(card, filter) {
   if (filter === "all") return true;
   if (filter === "hidden") return candidateGroup(card) === "hidden";
   if (filter === "likely") return state.view.relevance?.[card.candidate_id]?.level === "likely";
+  // "Not checked" covers both a row never looked at and one saved without an
+  // answer, so a saved review does not make unanswered pages look done.
+  if (filter === "PENDING") return undecided(card);
   return candidateDecision(card) === filter;
 }
 function renderCandidateChips() {
@@ -1248,9 +1255,9 @@ function renderCandidateChips() {
 function renderReviewGuide() {
   const cards = state.view.cards;
   const worth = cards.filter((c) => !["unlikely", "hidden"].includes(candidateGroup(c)));
-  const checked = worth.filter((c) => candidateDecision(c) !== "PENDING").length;
-  const likelyLeft = cards.filter((c) => candidateGroup(c) === "likely" && candidateDecision(c) === "PENDING").length;
-  const maybeLeft = cards.filter((c) => candidateGroup(c) === "possible" && candidateDecision(c) === "PENDING").length;
+  const checked = worth.filter((c) => !undecided(c)).length;
+  const likelyLeft = cards.filter((c) => candidateGroup(c) === "likely" && undecided(c)).length;
+  const maybeLeft = cards.filter((c) => candidateGroup(c) === "possible" && undecided(c)).length;
   const hasLikely = cards.some((c) => candidateGroup(c) === "likely");
   $("reviewGuide").hidden = !cards.length;
   $("reviewProgressText").textContent = worth.length
@@ -3142,8 +3149,9 @@ async function init() {
 function savedCandidates() {
   return state.view?.cards.filter((c) => c.decision === "CONFIRM") || [];
 }
-// What a save records: pages left unchecked become Not chosen (UNSURE),
-// which never counts, so the next round lists only pages that are new.
+// What a save records: a page left unchecked is stored as UNSURE, an
+// abstention that never counts. It stays listed as not checked, so it can be
+// decided in a later round instead of disappearing.
 function reviewDecisions() {
   return state.view.cards.map((c) => {
     const decision = state.draft.get(c.candidate_id) || c.decision;
@@ -3159,7 +3167,7 @@ async function saveCollection() {
   try {
     const view = await api(`/api/cases/${encodeURIComponent(state.view.id)}/review`, {
       method: "POST",
-      body: JSON.stringify({decisions: reviewDecisions(), reason:"Pages chosen by the person assessed; pages left unchecked are set aside."}),
+      body: JSON.stringify({decisions: reviewDecisions(), reason:"Pages chosen by the person assessed; pages left unchecked are recorded as unsure."}),
     });
     state.original = new Map(state.draft);
     await openCase(view.id);

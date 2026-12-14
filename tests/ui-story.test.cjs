@@ -326,7 +326,7 @@ test("candidates are grouped by relevance and the unlikely group starts folded",
   assert.equal(ui.element("reviewMine").textContent, 2);
   assert.equal(ui.element("reviewProgressText").textContent, "2 of 3 pages worth checking are done");
   const chips = ui.element("candidateChips").children;
-  assert.deepEqual(chips.map(c => c.children[0].textContent + " " + c.children[1].textContent), ["All 4","Not checked 2","Mine 2","Not chosen 0"]);
+  assert.deepEqual(chips.map(c => c.children[0].textContent + " " + c.children[1].textContent), ["All 4","Not checked 2","Mine 2","Not me 0"]);
   ui.element("candidateList").children[2].children[0].children[0].events.click[0]();
   assert.equal(ui.element("candidateList").children[2].children[1].children.length, 1, "unlikely group opens on click");
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
@@ -344,13 +344,15 @@ test("your own LinkedIn posts stay listed once a profile is confirmed", () => {
   // Another person's profile still folds away once a different one is yours.
   ui.read('state.draft.set("profile","PENDING");state.draft.set("namesake","CONFIRM")');
   assert.equal(ui.read("shownCards().map(c=>c.candidate_id).join(',')"), "namesake");
-  // A skipped post on your own account still surfaces instead of folding
-  // under Not chosen; a skipped stranger's page stays folded.
+  // A page left unchecked is saved as UNSURE, which is an abstention, not a
+  // rejection: it stays in its group so it is not lost. Only Not me folds away.
   ui.read('state.view.relevance={post:{level:"likely",owned:true,reasons:["Same account as a page you marked as yours"]}};' +
     'state.view.cards.find(c=>c.candidate_id==="post").decision="UNSURE";' +
     'state.view.cards.find(c=>c.candidate_id==="namesake").decision="UNSURE";' +
     'state.draft.set("profile","CONFIRM");state.draft.set("post","UNSURE");state.draft.set("namesake","UNSURE")');
   assert.equal(ui.read("candidateGroup(state.view.cards.find(c=>c.candidate_id==='post'))"), "likely");
+  assert.equal(ui.read("candidateGroup(state.view.cards.find(c=>c.candidate_id==='namesake'))"), "possible");
+  ui.read('state.view.cards.find(c=>c.candidate_id==="namesake").decision="REJECT"');
   assert.equal(ui.read("candidateGroup(state.view.cards.find(c=>c.candidate_id==='namesake'))"), "hidden");
 });
 
@@ -696,7 +698,7 @@ test("Output detail filters keep every detail reachable", () => {
   ui.read("renderFacts()");
   assert.equal(ui.element("factEmpty").hidden, false);
 });
-test("saving sets unchecked pages aside, and set-aside pages fold under Not chosen", async () => {
+test("a saved review keeps unchecked pages listed and only Not me folds away", async () => {
   const ui = setup();
   const id="aaaaaaaaaaaaaaaaaaaaaaaa", nextId="bbbbbbbbbbbbbbbbbbbbbbbb";
   const cards=[{candidate_id:"a",name:"Mira Example",url:"https://www.instagram.com/mira",decision:"PENDING"},{candidate_id:"b",name:"Mira B",url:"https://example.org/b",decision:"PENDING"},{candidate_id:"c",name:"Mira C",url:"https://example.org/c",decision:"PENDING"}];
@@ -704,20 +706,44 @@ test("saving sets unchecked pages aside, and set-aside pages fold under Not chos
   ui.responses.set(`/api/cases/${id}/review`,saved);
   ui.responses.set(`/api/cases/${nextId}`,saved);
   ui.responses.set("/api/cases",{cases:[]});
-  let body;
   ui.read(`state.view=${JSON.stringify({id,title:"Mira",cards,relevance:{},snapshot:{candidates:[],evidence:[],search:{}},graph:{nodes:[],edges:[]},confirmed_graph:{nodes:[],edges:[]}})};state.draft=new Map(state.view.cards.map(c=>[c.candidate_id,c.decision]));state.original=new Map(state.draft);state.draft.set("a","CONFIRM");state.draft.set("c","REJECT");`);
   ui.read(`const realFetch=fetch; fetch=(url,options)=>{ if(url.endsWith("/review")) globalThis.reviewBody=options.body; return realFetch(url,options); };`);
   await ui.read("saveCollection()");
-  body = JSON.parse(ui.read("globalThis.reviewBody"));
+  const body = JSON.parse(ui.read("globalThis.reviewBody"));
   assert.deepEqual(body.decisions.map((d)=>d.decision), ["CONFIRM","UNSURE","REJECT"]);
   ui.element("candidateFilter").value = "all";
   ui.read("renderCandidates()");
   const groups = ui.element("candidateList").children;
-  assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["Maybe","Not chosen"]);
-  assert.equal(groups[1].children.length, 1, "Not chosen starts folded");
-  assert.match(groups[1].children[0].children[0].children[1].children[1].textContent, /\(2\)/);
+  // The page saved as UNSURE was never answered, so it stays in Maybe; only
+  // the page marked Not me folds away.
+  assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["Maybe","Not me"]);
+  assert.equal(groups[0].children[1].children.length, 2, "the unchecked page stays listed");
+  assert.equal(groups[1].children.length, 1, "Not me starts folded");
+  assert.match(groups[1].children[0].children[0].children[1].children[1].textContent, /\(1\)/);
   const chips = ui.element("candidateChips").children;
-  assert.equal(chips[3].children[0].textContent + " " + chips[3].children[1].textContent, "Not chosen 2");
+  assert.deepEqual(chips.map(c => c.children[0].textContent + " " + c.children[1].textContent), ["All 3","Not checked 1","Mine 1","Not me 1"]);
+});
+
+test("a saved search keeps its later matches, such as TikTok and campus pages", () => {
+  const ui = setup();
+  const cards = [
+    {candidate_id:"me",name:"Nadia",url:"https://www.instagram.com/nadia/",decision:"CONFIRM"},
+    {candidate_id:"tt",name:"@nadia",url:"https://www.tiktok.com/@nadia",decision:"UNSURE"},
+    {candidate_id:"binus",name:"Nadia - BINUS",url:"https://socs.binus.ac.id/cyber-security/binus-people/nadia-nadia/",decision:"UNSURE"},
+    {candidate_id:"no",name:"Nadia Bakery",url:"https://other.example/",decision:"REJECT"},
+  ];
+  const relevance = {me:{level:"likely"},tt:{level:"possible"},binus:{level:"likely"},no:{level:"unlikely"}};
+  ui.read(`state.view=${JSON.stringify({id:"case",cards,relevance,snapshot:{evidence:[]}})};state.draft=new Map(state.view.cards.map(c=>[c.candidate_id,c.decision]));state.original=new Map(state.draft);`);
+  ui.element("candidateFilter").value = "all";
+  ui.read("renderCandidates()");
+  const groups = ui.element("candidateList").children;
+  assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["Likely you","Maybe","Not me"]);
+  assert.equal(groups[0].children[1].children.length, 2, "the confirmed page and the campus page are shown");
+  assert.equal(groups[1].children[1].children.length, 1, "the TikTok page is shown");
+  assert.equal(groups[2].children.length, 1, "Not me stays folded");
+  // A page marked Not me is still reachable from its chip.
+  ui.read(`$("candidateFilter").value="hidden";renderCandidates();`);
+  assert.equal(ui.element("candidateList").children[0].attrs["aria-label"], "Not me");
 });
 
 test("Deep Search beside See my results saves the choices first, and results stay open while it runs", async () => {
