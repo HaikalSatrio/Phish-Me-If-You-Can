@@ -192,6 +192,26 @@ func bucketFor(category string) bucket {
 	return bucketByKey("other")
 }
 
+// namedPeopleFirst lists a name before an @handle, keeping the order within
+// each kind. A handle reads as an account, a name reads as a person.
+func namedPeopleFirst(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		if !strings.HasPrefix(strings.TrimSpace(v), "@") {
+			out = append(out, v)
+		}
+	}
+	for _, v := range values {
+		if strings.HasPrefix(strings.TrimSpace(v), "@") {
+			out = append(out, v)
+		}
+	}
+	if len(out) != len(values) {
+		return values
+	}
+	return out
+}
+
 // level turns a score into a word: the PES 1.0 severity for a report with a
 // vector, otherwise the experimental 0-100 bands. Both are reading aids, as
 // uncalibrated as the scores themselves.
@@ -444,6 +464,11 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			continue
 		}
 		values := t.values
+		if key == "contacts" {
+			// "Asher" reads as a person; "@someone" reads as an account, so a
+			// name is listed before handles when only a few fit.
+			values = namedPeopleFirst(values)
+		}
 		more := ""
 		if len(values) > 3 {
 			more = fmt.Sprintf(" and %d more", len(values)-3)

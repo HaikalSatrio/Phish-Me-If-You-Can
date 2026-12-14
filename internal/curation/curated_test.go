@@ -27,6 +27,21 @@ func TestPlaceValueIsTidied(t *testing.T) {
 	}
 }
 
+// A holiday greeting names a day, not an event someone attended, so it is not
+// a detail a scammer could use to sound like they were there.
+func TestHolidayGreetingIsNotAnEvent(t *testing.T) {
+	for _, value := range []string{"hari raya Idul Fitri", "Selamat Hari Raya Idul Fitri", "Merry Christmas", "Gong xi fat chai"} {
+		if Curated(domain.CaptionFact{Kind: domain.CaptionEvent, Value: value}) {
+			t.Errorf("a greeting was kept as an event: %q", value)
+		}
+	}
+	for _, value := range []string{"TECHCOMFEST 2026", "Christmas Charity Run", "New Year Music Festival"} {
+		if !Curated(domain.CaptionFact{Kind: domain.CaptionEvent, Value: value}) {
+			t.Errorf("a real event was dropped: %q", value)
+		}
+	}
+}
+
 // A date is when a plan is, not the plan; "Oct 23" is not something a stranger
 // could ask about.
 func TestDateAloneIsNotAPlan(t *testing.T) {

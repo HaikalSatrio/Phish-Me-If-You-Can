@@ -137,6 +137,28 @@ func TestBriefingCallsAPartialScoreAMinimum(t *testing.T) {
 	}
 }
 
+// In "People close to you" a name reads as a person, while an @handle reads as
+// an account, so the name is listed first when only a few values fit.
+func TestContactsFindingListsANameBeforeHandles(t *testing.T) {
+	c, r := briefingCase()
+	r.Attributions.Facts = append(r.Attributions.Facts,
+		domain.Attribution{Category: "personal_relationship", Value: "@jjen_96", CandidateID: "ig", Shapley: 6},
+		domain.Attribution{Category: "personal_relationship", Value: "@v3ani19", CandidateID: "ig", Shapley: 5},
+		domain.Attribution{Category: "personal_relationship", Value: "Asher", CandidateID: "ig", Shapley: 4},
+		domain.Attribution{Category: "personal_relationship", Value: "@hieronimusrudy", CandidateID: "ig", Shapley: 3},
+	)
+	for _, f := range Brief(c, r, 0).Findings {
+		if f.Kind != "contacts" {
+			continue
+		}
+		if !strings.HasPrefix(f.Values, "Asher") {
+			t.Fatalf("the name is listed behind the handles: %q", f.Values)
+		}
+		return
+	}
+	t.Fatal("no contacts finding")
+}
+
 func TestUnscoredFindingsRanksContactFirstWithoutImpact(t *testing.T) {
 	cards := map[string]identity.ReviewCard{
 		"ig":  {CandidateID: "ig", Title: "@mira", URL: "https://www.instagram.com/mira/"},

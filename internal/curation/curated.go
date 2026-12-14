@@ -20,8 +20,12 @@ var (
 	placeOrPhone = regexp.MustCompile(`^[\s0-9+()\-.]+$`)
 	institution  = regexp.MustCompile(`(?i)\b(universit\w*|institut\w*|institute|college|school|sekolah|academy|akademi|polytechnic|politeknik|foundation|yayasan|komunitas|community|club|team|tim|company|perusahaan|inc|ltd|corp(?:oration)?|group|grup|department|faculty|fakultas|division|divisi|program)\b`)
 	handle       = regexp.MustCompile(`@[\p{L}\p{N}_.]+`)
-	spaceBefore  = regexp.MustCompile(`\s+([,.;:!?])`)
-	dateWord     = map[string]bool{
+	// A holiday "event" is usually a greeting, not something the person took
+	// part in: "hari raya Idul Fitri" names a day, not a place to meet them.
+	holidayWords  = map[string]bool{"hari": true, "raya": true, "idul": true, "fitri": true, "adha": true, "lebaran": true, "natal": true, "christmas": true, "xmas": true, "tahun": true, "baru": true, "new": true, "year": true, "imlek": true, "gong": true, "xi": true, "fat": true, "chai": true, "cai": true, "nyepi": true, "waisak": true, "paskah": true, "easter": true, "valentine": true, "valentines": true, "halloween": true, "thanksgiving": true, "maulid": true, "isra": true, "miraj": true, "ramadhan": true, "ramadan": true, "eid": true, "mubarak": true}
+	greetingWords = map[string]bool{"selamat": true, "happy": true, "merry": true, "ucapan": true, "wish": true, "wishes": true, "greeting": true, "greetings": true, "maaf": true, "mohon": true, "lahir": true, "batin": true, "blessed": true, "and": true, "the": true, "of": true}
+	spaceBefore   = regexp.MustCompile(`\s+([,.;:!?])`)
+	dateWord      = map[string]bool{
 		"jan": true, "january": true, "januari": true, "feb": true, "february": true, "februari": true,
 		"mar": true, "march": true, "maret": true, "apr": true, "april": true, "may": true, "mei": true,
 		"jun": true, "june": true, "juni": true, "jul": true, "july": true, "juli": true,
@@ -145,10 +149,28 @@ func hasUpper(v string) bool {
 	return false
 }
 
+// holidayGreeting reports whether a value only names a holiday, with nothing
+// else: a greeting such as "hari raya Idul Fitri" or "Merry Christmas" says
+// nothing about where the person was or who they were with.
+func holidayGreeting(v string) bool {
+	holiday := false
+	for _, w := range strings.Fields(strings.ToLower(v)) {
+		w = strings.Trim(w, `.,;:!?()[]{}"'#@-–—/…`)
+		if w == "" || greetingWords[w] {
+			continue
+		}
+		if !holidayWords[w] {
+			return false
+		}
+		holiday = true
+	}
+	return holiday
+}
+
 // eventLike keeps a named event, a dated trip or a competition. "first family
 // photoshoot", "working mom" and "drama kehidupan" are phrases, not events.
 func eventLike(v string) bool {
-	if monthOrYear.MatchString(v) {
+	if monthOrYear.MatchString(v) || holidayGreeting(v) {
 		return false
 	}
 	if eventNumber.MatchString(v) || eventSuffix.MatchString(v) {
