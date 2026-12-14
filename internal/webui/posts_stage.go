@@ -3,8 +3,10 @@ package webui
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/captions"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/collector"
@@ -26,6 +28,19 @@ func (s *Server) setStage(job *Job, stage string) {
 	s.mu.Lock()
 	job.Stage = stage
 	s.mu.Unlock()
+}
+
+// withRequestsUsed records requests spent outside the search session, so the
+// budget a later Deep Search sees stays honest. It copies the session rather
+// than changing the parent snapshot the case was read from.
+func withRequestsUsed(c domain.Case, n int) domain.Case {
+	if n <= 0 || c.Search == nil {
+		return c
+	}
+	session := *c.Search
+	session.RequestsUsed += n
+	c.Search = &session
+	return c
 }
 
 // curatorConfig is the model a Deep Search reads collected pages and posts
@@ -131,6 +146,145 @@ func noteSuffix(note string) string {
 	return " · " + note
 }
 
+// maxTaggedProfiles bounds how many tagged people's own pages one Deep Search
+// reads. Each read costs about one request and only labels someone the posts
+// already named, so a few is enough.
+const maxTaggedProfiles = 3
+
+// lettersOnly reduces a name or an @handle to lowercase letters and digits, so
+// "Rudy" and "hieronimusrudy" can be compared without punctuation.
+func lettersOnly(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// applyTaggedName rewrites the facts about one tagged person to the name their
+// own page states, keeping the @handle beside it so the caption's tag is still
+// visible: "Rudy Hieronimus (@hieronimusrudy)". A caption that names the same
+// person by first name ("rudy") is folded into that one value too, so the
+// report does not list the same person twice.
+func applyTaggedName(facts []domain.CaptionFact, chosen map[string]bool, handle, name string) []domain.CaptionFact {
+	display := strings.TrimSpace(name) + " (@" + handle + ")"
+	want := lettersOnly(handle)
+	var words []string
+	for _, w := range strings.Fields(name) {
+		if len(lettersOnly(w)) >= 3 {
+			words = append(words, lettersOnly(w))
+		}
+	}
+	out := append([]domain.CaptionFact(nil), facts...)
+	for i := range out {
+		f := &out[i]
+		if !chosen[f.CandidateID] || f.Kind != domain.CaptionPerson {
+			continue
+		}
+		v := strings.TrimSpace(f.Value)
+		if strings.HasPrefix(v, "@") {
+			// A caption that lists several accounts names several people;
+			// only the bare tag of this one person is rewritten.
+			if strings.ContainsAny(v, " \t") || lettersOnly(strings.TrimPrefix(v, "@")) != want {
+				continue
+			}
+			f.Value = display
+			continue
+		}
+		lv := lettersOnly(v)
+		if len(lv) < 3 {
+			continue
+		}
+		for _, w := range words {
+			if w == lv {
+				f.Value = display
+				break
+			}
+		}
+	}
+	return out
+}
+
+// readTaggedProfiles reads the public page of people the captions tag, so a
+// partner or a friend is labelled with the name their own page states instead
+// of only the @handle a caption happens to know. The posts already named the
+// person; the page only supplies that name. It returns the requests it used.
+func (s *Server) readTaggedProfiles(ctx context.Context, client collector.Collector, c *domain.Case, seeds []string, budget int) int {
+	// Keep enough budget for the follow-up search that runs after this.
+	allowed := budget - 4
+	if allowed > maxTaggedProfiles {
+		allowed = maxTaggedProfiles
+	}
+	if client == nil || allowed < 1 {
+		return 0
+	}
+	chosen := map[string]bool{}
+	for _, id := range seeds {
+		chosen[id] = true
+	}
+	own := map[string]bool{}
+	for _, cand := range c.Candidates {
+		if cand.Decision != "CONFIRM" {
+			continue
+		}
+		if u := strings.TrimPrefix(strings.TrimSpace(cand.Username), "@"); u != "" {
+			own[strings.ToLower(u)] = true
+		}
+		if platform, user, ok := collector.AccountRoute(cand.ProfileURL); ok && platform == "instagram" {
+			own[strings.ToLower(user)] = true
+		}
+	}
+	var wanted []string
+	seen := map[string]bool{}
+	for _, f := range c.CaptionFacts {
+		if !chosen[f.CandidateID] || !f.Useful || f.Kind != domain.CaptionPerson || domain.SelfRelation(f.Relation) {
+			continue
+		}
+		// Only someone the posts call a partner, family, friend or colleague
+		// is worth opening a page for; a bare tag may be a stranger.
+		if domain.RelationClass(f.Relation) == "" {
+			continue
+		}
+		v := strings.TrimSpace(f.Value)
+		if !strings.HasPrefix(v, "@") || strings.ContainsAny(v, " \t") {
+			continue
+		}
+		h := strings.TrimPrefix(v, "@")
+		key := strings.ToLower(h)
+		if len(lettersOnly(h)) < 3 || own[key] || seen[key] {
+			continue
+		}
+		seen[key] = true
+		wanted = append(wanted, h)
+	}
+	used := 0
+	for _, handle := range wanted {
+		if used >= allowed || ctx.Err() != nil {
+			break
+		}
+		raw := "https://www.instagram.com/" + url.PathEscape(handle) + "/"
+		part := client.Collect(ctx, collector.Query{URL: raw, Limit: 1, Budget: 1})
+		used += part.Requests
+		if part.Status == "BLOCKED" {
+			break
+		}
+		if len(part.Profiles) == 0 {
+			continue
+		}
+		p := part.Profiles[0]
+		name := strings.TrimSpace(p.Name)
+		// Only the page of this same handle labels this person; a login wall
+		// or a redirect says nothing about who they are.
+		if name == "" || strings.EqualFold(name, handle) || p.Login != "" && !strings.EqualFold(p.Login, handle) {
+			continue
+		}
+		c.CaptionFacts = applyTaggedName(c.CaptionFacts, chosen, handle, name)
+	}
+	return used
+}
+
 // deepenFromPosts runs the second half of a Deep Search from confirmed social
 // profiles: it reads the posts collected by the first half, then searches
 // the web for the name next to the places, events, people and groups they
@@ -142,13 +296,20 @@ func (s *Server) deepenFromPosts(ctx context.Context, client collector.Collector
 	// Curate the collected page text before the follow-up search, so a boss,
 	// a close friend or a plan read from a page can become a search topic.
 	s.curatePages(ctx, job, &c, audit.Seeds)
-	topics := captionTopicsFor(c, audit.Seeds, postTopics)
-	if len(topics) == 0 || ctx.Err() != nil {
-		return c, ""
-	}
 	left := config.RequestBudget
 	if found.Search != nil {
 		left -= found.Search.RequestsUsed
+	}
+	// A partner or a friend is often named only by an @handle in a caption.
+	// Their own public page carries the name a scammer would use, so read it
+	// before deciding what to search next.
+	s.setStage(job, "reading the pages of people your posts tag")
+	used := s.readTaggedProfiles(ctx, client, &c, audit.Seeds, left)
+	left -= used
+	c = withRequestsUsed(c, used)
+	topics := captionTopicsFor(c, audit.Seeds, postTopics)
+	if len(topics) == 0 || ctx.Err() != nil {
+		return c, ""
 	}
 	if left < 4 {
 		return c, "The posts were read, but no request budget was left to search the web for what they reveal. Run Deep Search again."
