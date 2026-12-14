@@ -510,14 +510,13 @@
           <div id="reviewGuide" class="review-guide">
             <div class="review-progress">
               <span id="reviewProgressText"></span>
-              <progress id="reviewProgressBar" class="review-progress-track" max="100" value="0"></progress>
+              <progress id="reviewProgressBar" aria-labelledby="reviewProgressText" class="review-progress-track" max="100" value="0"></progress>
             </div>
-            <p id="reviewNextHint"></p>
           </div>
           <div id="resultsSearch" class="results-search">
             <label for="resultQuery" class="visually-hidden">Filter results</label>
             <div class="results-search-field">
-              <input id="resultQuery" type="search" placeholder="Filter by name, site, or detail…" autocomplete="off" aria-controls="candidateList" />
+              <input id="resultQuery" type="search" placeholder="Filter by name, site, or detail" autocomplete="off" aria-controls="candidateList" />
               <button id="clearResultQuery" type="button" aria-label="Clear result filter" hidden>×</button>
             </div>
             <div id="candidateChips" class="candidate-chips" role="group" aria-label="Show"></div>

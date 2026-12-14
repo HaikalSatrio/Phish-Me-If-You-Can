@@ -971,19 +971,10 @@ async function openCase(id) {
   $("caseTitle").textContent =
     confirmed?.name || [view.title, clue].filter(Boolean).join(" / ");
   const snapshot = view.snapshot;
-  const session = snapshot.search;
-  $("caseSubtitle").textContent =
-    `${view.demo ? "Synthetic review data" : session ? "Public source collection results" : "Imported snapshot"}${session?.updated_at ? " · " + readableDate(session.updated_at) : ""}`;
-  if (
-    clue &&
-    !confirmed &&
-    !view.cards.some(
-      (c) => view.relevance?.[c.candidate_id]?.level === "likely",
-    )
-  ) {
-    $("caseSubtitle").textContent =
-      `No strong match for ${view.title} with ${clue} yet. Review possible matches or try a fuller name.`;
-  }
+  const updated = new Date(snapshot.search?.updated_at || NaN);
+  $("caseSubtitle").textContent = Number.isNaN(updated.getTime())
+    ? ""
+    : updated.toLocaleTimeString("en-US", { timeStyle: "short" });
   $("openReport").href = "#output";
   $("candidateCount").textContent = view.cards.length;
   const sources = new Set(
@@ -1179,7 +1170,9 @@ function renderCandidateGroup(list, group, cards, searching) {
   toggle.setAttribute("aria-expanded", String(open));
   const title = node("span", "group-title");
   title.append(node("strong", "", group.label), node("span", "group-count", ` (${cards.length})`));
-  toggle.append(node("span", "group-chevron" + (open ? " open" : ""), "›"), title, node("span", "group-hint", group.hint));
+  const chevron = node("span", "group-chevron");
+  chevron.setAttribute("aria-hidden", "true");
+  toggle.append(chevron, title, node("span", "group-hint", group.hint));
   toggle.addEventListener("click", () => {
     state.groupOpen[group.key] = !open;
     renderCandidates();
@@ -1256,21 +1249,9 @@ function renderReviewGuide() {
   const cards = state.view.cards;
   const worth = cards.filter((c) => !["unlikely", "hidden"].includes(candidateGroup(c)));
   const checked = worth.filter((c) => !undecided(c)).length;
-  const likelyLeft = cards.filter((c) => candidateGroup(c) === "likely" && undecided(c)).length;
-  const maybeLeft = cards.filter((c) => candidateGroup(c) === "possible" && undecided(c)).length;
-  const hasLikely = cards.some((c) => candidateGroup(c) === "likely");
-  $("reviewGuide").hidden = !cards.length;
-  $("reviewProgressText").textContent = worth.length
-    ? `${checked} of ${worth.length} pages worth checking are done`
-    : "No page repeats your name and clues yet";
+  $("reviewGuide").hidden = !worth.length;
+  $("reviewProgressText").textContent = `${checked} / ${worth.length} reviewed`;
   $("reviewProgressBar").value = worth.length ? Math.round((checked / worth.length) * 100) : 0;
-  $("reviewNextHint").textContent = likelyLeft
-    ? `Next: check ${likelyLeft === 1 ? "the likely match" : `the ${likelyLeft} likely matches`}. They decide most of your score.`
-    : !hasLikely && maybeLeft
-      ? "No strong match yet. Start with Maybe, or search again with a company or school."
-      : maybeLeft
-        ? "Likely matches done. Check Maybe if you like, or see your results now."
-        : "Everything worth checking is done. See your results.";
   const mine = cards.filter((c) => candidateDecision(c) === "CONFIRM").length;
   $("reviewMine").textContent = mine;
   $("reviewNot").textContent = cards.filter((c) => candidateDecision(c) === "REJECT").length;

@@ -317,14 +317,13 @@ test("candidates are grouped by relevance and the unlikely group starts folded",
   assert.deepEqual(groups.map(g => g.attrs["aria-label"]), ["Likely you","Maybe","Probably not you"]);
   assert.equal(groups[0].children[1].children.length, 2);
   assert.equal(groups[2].children.length, 1, "unlikely rows stay folded");
-  assert.equal(ui.element("reviewProgressText").textContent, "0 of 3 pages worth checking are done");
-  assert.match(ui.element("reviewNextHint").textContent, /the 2 likely matches/);
+  assert.equal(ui.element("reviewProgressText").textContent, "0 / 3 reviewed");
   const bulk = groups[0].children[0].children[1];
   assert.equal(bulk.textContent, "Mark all 2 as me");
   bulk.events.click[0]();
   assert.equal(ui.read('state.draft.get("a")+state.draft.get("b")'), "CONFIRMCONFIRM");
   assert.equal(ui.element("reviewMine").textContent, 2);
-  assert.equal(ui.element("reviewProgressText").textContent, "2 of 3 pages worth checking are done");
+  assert.equal(ui.element("reviewProgressText").textContent, "2 / 3 reviewed");
   const chips = ui.element("candidateChips").children;
   assert.deepEqual(chips.map(c => c.children[0].textContent + " " + c.children[1].textContent), ["All 4","Not checked 2","Mine 2","Not me 0"]);
   ui.element("candidateList").children[2].children[0].children[0].events.click[0]();
