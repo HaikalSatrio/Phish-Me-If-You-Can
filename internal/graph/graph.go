@@ -17,6 +17,7 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/identity"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/profile"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/report"
 	"golang.org/x/text/unicode/norm"
 )
 
@@ -75,6 +76,11 @@ type Node struct {
 	// from and the clue rule that read it.
 	Quote string `json:"quote,omitempty"`
 	Rule  string `json:"rule,omitempty"`
+	// A person node carries the other names used for them and when they were
+	// last named; the tie to the subject is its Type.
+	Aliases   []string `json:"aliases,omitempty"`
+	FirstDate string   `json:"first_date,omitempty"`
+	LastDate  string   `json:"last_date,omitempty"`
 	// Scope says how a DERIVED clue is tied to the subject: read from the
 	// subject's own profile, next to the subject's name, or elsewhere on a
 	// page that mentions the subject (see package clues).
@@ -93,6 +99,7 @@ type Summary struct {
 	Accounts         int            `json:"accounts"`
 	ExcludedAccounts int            `json:"excluded_accounts"`
 	Facts            int            `json:"facts"`
+	People           int            `json:"people"`
 	FactsByCategory  map[string]int `json:"facts_by_category"`
 	SharedFacts      int            `json:"shared_facts"`
 	DerivedFacts     int            `json:"derived_facts"`
@@ -183,6 +190,20 @@ func (b *builder) fact(account string, category, typ, value, status string, conf
 	}
 	b.edge(Edge{From: account, To: id, Kind: kind, Confidence: confidence})
 	return id
+}
+
+// personBasis says why a person node is tied to an account, in the words the
+// report used: the typed tie and the relation the caption stated.
+func personBasis(p report.Person) string {
+	switch {
+	case p.Kind != "" && p.Relation != "":
+		return p.Kind + ": " + p.Relation
+	case p.Kind != "":
+		return p.Kind
+	case p.Relation != "":
+		return p.Relation
+	}
+	return "named in a caption"
 }
 
 func sourceURLs(sources []domain.Source) []string {
@@ -308,6 +329,33 @@ func Build(c domain.Case, opt Options) Graph {
 			src := evidenceByID[n.EvidenceID]
 			b.fact(account, "identity", "alias", n.Alias, "UNVERIFIED", src.Confidence, src.Discoverability, []string{n.EvidenceID}, sourceURLs(src.Sources))
 		}
+	}
+
+	// People named in the subject's own posts are entities, not loose facts:
+	// one node per person with the names used for them, the tie the posts
+	// state and when they were last named, linked to each account that named
+	// them. The reading is the report's, so both views agree.
+	for _, p := range report.People(c) {
+		owners := make([]string, 0, len(p.Accounts))
+		for _, cand := range p.Accounts {
+			if account, ok := included[cand]; ok {
+				owners = appendUnique(owners, account)
+			}
+		}
+		if len(owners) == 0 {
+			continue
+		}
+		confidence := 0.6 // the local model read the caption
+		id := "person:" + key("person", normKey(p.Name))
+		node := b.node(Node{ID: id, Kind: "person", Category: "social", Type: p.Kind, Label: p.Name, Status: "DERIVED", Confidence: confidence, EvidenceIDs: p.EvidenceIDs, Aliases: p.Aliases, FirstDate: p.FirstDate, LastDate: p.LastDate, Rule: "caption-person", Scope: "profile"})
+		if p.URL != "" {
+			node.Sources = appendUnique(node.Sources, p.URL)
+		}
+		node.Accounts = appendUnique(node.Accounts, owners...)
+		for _, owner := range owners {
+			b.edge(Edge{From: owner, To: id, Kind: "knows", Confidence: confidence, Basis: personBasis(p)})
+		}
+		g.Summary.People++
 	}
 
 	for _, p := range c.SocialPosts {
@@ -448,7 +496,7 @@ func pageTitle(c domain.Candidate) string {
 }
 
 func nodeOrder(n Node) string {
-	rank := map[string]string{"subject": "0", "account": "1", "fact": "2"}[n.Kind]
+	rank := map[string]string{"subject": "0", "account": "1", "fact": "2", "person": "2"}[n.Kind]
 	cat := "9"
 	for i, c := range Categories {
 		if c == n.Category {

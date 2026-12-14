@@ -241,3 +241,48 @@ func TestReadingStatusSumsReadsAcrossProfiles(t *testing.T) {
 		t.Fatalf("finished reading: %q", got)
 	}
 }
+
+// A handle that ends with the name ("hieronimusrudy" for "Rudy") is the same
+// person, and the name the model wrote in lower case is restored.
+func TestPostsFoldsANameTheHandleEndsWith(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
+	c.CaptionFacts = []domain.CaptionFact{
+		{ID: "f1", CandidateID: "ig", EvidenceID: "e1", Kind: domain.CaptionPerson, Value: "rudy", Relation: "partner", Useful: true, Source: domain.CaptionFromModel, PostURL: "p1"},
+		{ID: "f2", CandidateID: "ig", EvidenceID: "e2", Kind: domain.CaptionPerson, Value: "@hieronimusrudy", Relation: "partner", Useful: true, Source: domain.CaptionFromModel, PostURL: "p2"},
+	}
+	people := People(c)
+	if len(people) != 1 || people[0].Name != "Rudy (@hieronimusrudy)" || people[0].Posts != 2 {
+		t.Fatalf("people: %+v", people)
+	}
+	if len(people[0].Aliases) != 1 || people[0].Aliases[0] != "@hieronimusrudy" || people[0].Kind != "partner" {
+		t.Fatalf("alias or tie lost: %+v", people[0])
+	}
+	if len(people[0].Accounts) != 1 || people[0].Accounts[0] != "ig" || len(people[0].EvidenceIDs) != 2 {
+		t.Fatalf("accounts or evidence lost: %+v", people[0])
+	}
+}
+
+// A day read from a shortcode is marked as derived, so the reader knows the
+// platform did not state it.
+func TestPostsMarksADerivedDate(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
+	c.CaptionFacts = []domain.CaptionFact{
+		{ID: "f1", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Rudy", Relation: "suami", Useful: true, Source: domain.CaptionFromModel, PostURL: "https://www.instagram.com/p/CrTSrldPTGV/"},
+		{ID: "f2", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Sari", Relation: "mother", Useful: true, Source: domain.CaptionFromModel, PostURL: "https://www.instagram.com/p/Cz769HjvSAT/", PublishedAt: "2023-11-22T05:16:55Z"},
+	}
+	c.Evidence = []domain.Evidence{
+		{ID: "e2", CandidateID: "ig", Type: "instagram_post", Status: "OBSERVED", Value: `{"url":"https://www.instagram.com/p/Cz769HjvSAT/","timestamp_status":"KNOWN"}`},
+	}
+	got := map[string]PostItem{}
+	for _, g := range Posts(c).Groups {
+		for _, it := range g.Items {
+			got[it.Value] = it
+		}
+	}
+	if got["Rudy"].DateStatus != "derived" {
+		t.Fatalf("date from a shortcode not marked: %+v", got["Rudy"])
+	}
+	if got["Sari"].DateStatus != "" {
+		t.Fatalf("a stated date was marked derived: %+v", got["Sari"])
+	}
+}

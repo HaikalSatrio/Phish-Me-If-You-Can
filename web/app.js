@@ -460,6 +460,12 @@ function renderPosts() {
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         source.append(link);
+        if (item.date_status === "derived" && span !== "post") {
+          const mark = node("span", "muted", " · derived");
+          mark.title =
+            "The day was read from the post's shortcode, not stated by the platform.";
+          source.append(mark);
+        }
         row.append(source);
       }
       list.append(row);
@@ -1899,6 +1905,11 @@ const GRAPH_TYPES = {
   community: "Online community",
   identifier: "ID number",
   birth_info: "Birth details",
+  family: "Family",
+  partner: "Partner",
+  friend: "Friend",
+  colleague: "Colleague",
+  other: "Other tie",
 };
 const GRAPH_RULES = {
   "headline-role-at": "“Role at Organization” in a title or snippet",
@@ -1922,6 +1933,7 @@ const GRAPH_RULES = {
     "Number written next to the name (student or member ID)",
   "member-of": "“Member of …” phrase",
   "from-organization": "Institution written right after “from”, “dari”, “at” …",
+  "caption-person": "A person named in the subject's own caption",
 };
 const GRAPH_SCOPES = {
   profile: "Read from the subject's own profile or a confirmed page.",
@@ -1935,11 +1947,14 @@ function graphBase() {
     ? state.view.graph
     : state.view.confirmed_graph;
 }
-// Facts after the derived-clue switch, before category filters.
+// Facts after the derived-clue switch, before category filters. People named
+// in the captions are entities and belong in the same column.
 function graphFacts(graph) {
   const derived = $("includeDerived").checked;
   return (graph.nodes || []).filter(
-    (n) => n.kind === "fact" && (derived || n.status !== "DERIVED"),
+    (n) =>
+      (n.kind === "fact" || n.kind === "person") &&
+      (derived || n.status !== "DERIVED"),
   );
 }
 function factRank(a, b) {
@@ -2102,7 +2117,7 @@ function renderGraph() {
     );
   }
   svg.append(edgeLayer);
-  for (const [x, label] of [[SX, "SUBJECT"], [AX, "PUBLIC ACCOUNTS"], [FX, "EVIDENCE & CLUES"]]) {
+  for (const [x, label] of [[SX, "SUBJECT"], [AX, "PUBLIC ACCOUNTS"], [FX, "EVIDENCE, CLUES & PEOPLE"]]) {
     svg.append(svgNode("text", { x, y: 28, "text-anchor": "middle", class: "graph-column-label" }, label));
   }
   const select = (id) => {
@@ -2250,9 +2265,11 @@ function renderGraphDetail(graph, byId) {
   const kicker =
     n.kind === "fact"
       ? `${(GRAPH_CATEGORIES.find((c) => c[0] === n.category) || [, "Other"])[1]} · ${GRAPH_TYPES[n.type] || n.type}`
-      : n.kind === "account"
-        ? "Account"
-        : "Subject";
+      : n.kind === "person"
+        ? `People close to you · ${GRAPH_TYPES[n.type] || "person"}`
+        : n.kind === "account"
+          ? "Account"
+          : "Subject";
   panel.append(
     node("p", "graph-detail-kicker", kicker),
     node("h4", "", n.label),
@@ -2284,28 +2301,52 @@ function renderGraphDetail(graph, byId) {
     );
     return;
   }
-  panel.append(
-    node(
-      "p",
-      "graph-badge" + (n.status === "DERIVED" ? " derived" : " ok"),
-      statusText(n),
-    ),
-  );
-  if (n.status === "DERIVED") {
-    if (n.quote) panel.append(node("blockquote", "", n.quote));
-    if (n.rule)
+  if (n.kind === "person") {
+    panel.append(
+      node("p", "graph-badge ok", "Read from the subject's own captions"),
+    );
+    if (n.aliases?.length)
       panel.append(
-        node("p", "source-meta", "Read by: " + (GRAPH_RULES[n.rule] || n.rule)),
+        node("p", "source-meta", "Also written: " + n.aliases.join(", ")),
       );
-    if (n.scope && GRAPH_SCOPES[n.scope])
-      panel.append(node("p", "source-meta", GRAPH_SCOPES[n.scope]));
+    if (n.first_date)
+      panel.append(
+        node(
+          "p",
+          "source-meta",
+          n.last_date && n.last_date !== n.first_date
+            ? `Named from ${n.first_date} to ${n.last_date}.`
+            : `Named on ${n.first_date}.`,
+        ),
+      );
+  } else {
     panel.append(
       node(
         "p",
-        "source-meta",
-        "May describe another person or the page owner. Check the source before relying on it.",
+        "graph-badge" + (n.status === "DERIVED" ? " derived" : " ok"),
+        statusText(n),
       ),
     );
+    if (n.status === "DERIVED") {
+      if (n.quote) panel.append(node("blockquote", "", n.quote));
+      if (n.rule)
+        panel.append(
+          node(
+            "p",
+            "source-meta",
+            "Read by: " + (GRAPH_RULES[n.rule] || n.rule),
+          ),
+        );
+      if (n.scope && GRAPH_SCOPES[n.scope])
+        panel.append(node("p", "source-meta", GRAPH_SCOPES[n.scope]));
+      panel.append(
+        node(
+          "p",
+          "source-meta",
+          "May describe another person or the page owner. Check the source before relying on it.",
+        ),
+      );
+    }
   }
   const owners = n.accounts || [];
   if (owners.length) {
@@ -2355,6 +2396,7 @@ function graphCounts(graph) {
   return {
     accounts: nodes.filter((n) => n.kind === "account").length,
     facts: nodes.filter((n) => n.kind === "fact"),
+    people: nodes.filter((n) => n.kind === "person").length,
   };
 }
 function plural(n, word) {
@@ -2364,13 +2406,16 @@ function renderGraphSummary(graph, facts) {
   const summary = clear($("graphSummary"));
   const { accounts } = graphCounts(graph);
   const confirmedOnly = !$("includeUnconfirmed").checked;
-  const derived = facts.filter((n) => n.status === "DERIVED").length;
+  const factCount = facts.filter((n) => n.kind === "fact").length;
+  const people = facts.filter((n) => n.kind === "person").length;
+  const derived = facts.filter((n) => n.status === "DERIVED" && n.kind === "fact").length;
   const shared = facts.filter((n) => (n.accounts || []).length > 1).length;
   summary.append(
     node(
       "strong",
       "",
-      `${plural(accounts, confirmedOnly ? "confirmed account" : "account")} · ${plural(facts.length, "fact")}`,
+      `${plural(accounts, confirmedOnly ? "confirmed account" : "account")} · ${plural(factCount, "fact")}` +
+        (people ? ` · ${plural(people, "person")}` : ""),
     ),
     node(
       "span",
