@@ -108,6 +108,40 @@ var (
 	personalRelation     = regexp.MustCompile(`(?i)\b(?:friends?|best ?friends?|sisters?|brothers?|siblings?|mothers?|moms?|fathers?|dads?|parents?|family|boyfriends?|girlfriends?|partners?|wives|wife|husbands?|cousins?|nieces?|nephews?|grandmothers?|grandfathers?|teman|sahabat|kakak|adik|ibu|ayah|ortu|keluarga|pacar|keponakan|sepupu|cucu|child(?:ren)?|sons?|daughters?|bab(?:y|ies)|anak|putra|putri|bayi)\b`)
 )
 
+// PersonRelationKind names the tie a caption states for someone close, so a
+// report or a graph can group people by kind instead of printing whatever
+// words the caption used: "bapak" and "father" are both family, "paksu" and
+// "suami" are both a partner. It returns "" when the relation names no tie,
+// such as a bare tag.
+func PersonRelationKind(relation string) string {
+	r := strings.ToLower(strings.Join(strings.Fields(relation), " "))
+	if r == "" || SelfRelation(r) || bareTag.MatchString(r) {
+		return ""
+	}
+	switch {
+	case familyWords.MatchString(r):
+		return "family"
+	case partnerWords.MatchString(r):
+		return "partner"
+	case professionalRelation.MatchString(r):
+		// "teman kerja" is a colleague, not a friend; read the more
+		// specific tie first.
+		return "colleague"
+	case friendWords.MatchString(r):
+		return "friend"
+	}
+	return "other"
+}
+
+var (
+	familyWords  = regexp.MustCompile(`\b(?:family|keluarga|child(?:ren)?|sons?|daughters?|bab(?:y|ies)|anak|putra|putri|bayi|parents?|mothers?|fathers?|moms?|dads?|ibu|ayah|bapak|ortu|siblings?|brothers?|sisters?|kakak|adik|keponakan|sepupu|cucu|grandmothers?|grandfathers?|cousins?|nieces?|nephews?)\b`)
+	partnerWords = regexp.MustCompile(`\b(?:partners?|spouses?|husbands?|wives|wife|boyfriends?|girlfriends?|suami|istri|pacar|paksu|hubby)\b`)
+	friendWords  = regexp.MustCompile(`\b(?:friends?|best ?friends?|teman|sahabat|kawan)\b`)
+	// bareTag is a relation field that names no tie at all: the person was
+	// tagged or mentioned, and the caption says nothing more.
+	bareTag = regexp.MustCompile(`^(?:person|people|relationship|tagged|tag|mention(?:ed)?|user|account|profile|someone|somebody|orang|seseorang)$`)
+)
+
 // RelationClass names whether a person fact's relation to the subject is
 // professional or personal, so the scoring policy and the report can route it
 // to the right scenario category. It returns "" for a relation that names

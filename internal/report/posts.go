@@ -33,11 +33,23 @@ type PostGroup struct {
 type PostItem struct {
 	Value    string `json:"value"`
 	Relation string `json:"relation,omitempty"`
-	Use      string `json:"use,omitempty"`
-	Quote    string `json:"quote,omitempty"`
-	Posts    int    `json:"posts"`
-	URL      string `json:"url"`
-	Date     string `json:"date,omitempty"`
+	// Kind groups a person's stated tie so a reader does not depend on the
+	// caption's wording: family, partner, friend, colleague or other. It is
+	// empty for details that are not people.
+	Kind string `json:"kind,omitempty"`
+	// Aliases are the other names and handles the posts used for this same
+	// person, such as "@asherhikaru" for "Asher".
+	Aliases []string `json:"aliases,omitempty"`
+	Use     string   `json:"use,omitempty"`
+	Quote   string   `json:"quote,omitempty"`
+	Posts   int      `json:"posts"`
+	URL     string   `json:"url"`
+	// Date is the most recent post that named the detail; FirstDate and
+	// LastDate bound every post that named it, so a detail seen over years
+	// reads as a range.
+	Date      string `json:"date,omitempty"`
+	FirstDate string `json:"first_date,omitempty"`
+	LastDate  string `json:"last_date,omitempty"`
 }
 
 var postTitles = map[string]string{
@@ -95,6 +107,17 @@ func personLetters(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// appendUnique adds a value once, so two posts that use the same handle do not
+// list it twice.
+func appendUnique(list []string, value string) []string {
+	for _, have := range list {
+		if strings.EqualFold(have, value) {
+			return list
+		}
+	}
+	return append(list, value)
 }
 
 // identityKind groups a self-stated name, which is identity material rather
@@ -178,8 +201,20 @@ func Posts(c domain.Case) *PostReading {
 			if len(date) >= 10 {
 				date = date[:10]
 			}
-			e = &entry{item: PostItem{Value: f.Value, Relation: f.Relation, Use: f.Use, Quote: f.Quote, URL: f.PostURL, Date: date}, posts: map[string]bool{}}
+			e = &entry{item: PostItem{Value: f.Value, Relation: f.Relation, Use: f.Use, Quote: f.Quote, URL: f.PostURL, Date: date, FirstDate: date, LastDate: date}, posts: map[string]bool{}}
 			groups[kind][key] = e
+		}
+		// Dates bound every post that named the detail, not just the one the
+		// quote came from: "kyoto" seen in 2022 and again last month is a
+		// recurring place, and its age is the latest sighting.
+		if date := f.PublishedAt; len(date) >= 10 {
+			date = date[:10]
+			if e.item.FirstDate == "" || date < e.item.FirstDate {
+				e.item.FirstDate = date
+			}
+			if date > e.item.LastDate {
+				e.item.LastDate, e.item.Date = date, date
+			}
 		}
 		// A model reading says more than a bare tag; prefer its words. For a
 		// person, a more specific relation wins even when the words differ:
@@ -248,6 +283,15 @@ func Posts(c domain.Case) *PostReading {
 			if relationRank(e.item.Relation, e.item.Value) > relationRank(target.item.Relation, target.item.Value) {
 				target.item.Relation, target.item.Use, target.item.Quote = e.item.Relation, e.item.Use, e.item.Quote
 			}
+			if alias := strings.TrimSpace(e.item.Value); alias != "" {
+				target.item.Aliases = appendUnique(target.item.Aliases, alias)
+			}
+			if e.item.FirstDate != "" && (target.item.FirstDate == "" || e.item.FirstDate < target.item.FirstDate) {
+				target.item.FirstDate = e.item.FirstDate
+			}
+			if e.item.LastDate > target.item.LastDate {
+				target.item.LastDate, target.item.Date = e.item.LastDate, e.item.LastDate
+			}
 			if !strings.Contains(strings.ToLower(target.item.Value), strings.ToLower(e.item.Value)) {
 				target.item.Value += " (" + e.item.Value + ")"
 			}
@@ -261,6 +305,9 @@ func Posts(c domain.Case) *PostReading {
 		}
 		if kind == domain.CaptionPerson {
 			mergeHandles(entries)
+			for _, e := range entries {
+				e.item.Kind = domain.PersonRelationKind(e.item.Relation)
+			}
 		}
 		title := postTitles[kind]
 		if kind == identityKind {

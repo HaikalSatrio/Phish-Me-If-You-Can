@@ -45,9 +45,9 @@ func TestPostsKeepsTheOwnersOwnNameOutOfPeopleCloseToYou(t *testing.T) {
 func TestPostsPrefersTheFamilyRelationAndFoldsTheHandle(t *testing.T) {
 	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
 	c.CaptionFacts = []domain.CaptionFact{
-		{ID: "f1", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Asher", Relation: "partner", Use: "scammer could pretend to be Asher", Useful: true, Source: domain.CaptionFromModel, PostURL: "p1"},
-		{ID: "f2", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Asher", Relation: "child", Use: "scammer could pretend to be Asher's parent", Useful: true, Source: domain.CaptionFromModel, PostURL: "p2"},
-		{ID: "f3", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "@asherhikaru", Relation: "person", Useful: true, Source: domain.CaptionFromModel, PostURL: "p3"},
+		{ID: "f1", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Asher", Relation: "partner", Use: "scammer could pretend to be Asher", Useful: true, Source: domain.CaptionFromModel, PostURL: "p1", PublishedAt: "2024-05-06T10:00:00Z"},
+		{ID: "f2", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Asher", Relation: "child", Use: "scammer could pretend to be Asher's parent", Useful: true, Source: domain.CaptionFromModel, PostURL: "p2", PublishedAt: "2022-01-02T10:00:00Z"},
+		{ID: "f3", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "@asherhikaru", Relation: "person", Useful: true, Source: domain.CaptionFromModel, PostURL: "p3", PublishedAt: "2025-07-08T10:00:00Z"},
 		{ID: "f4", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "@b_ivana", Relation: "person", Useful: true, Source: domain.CaptionFromModel, PostURL: "p4"},
 	}
 	p := Posts(c)
@@ -67,6 +67,14 @@ func TestPostsPrefersTheFamilyRelationAndFoldsTheHandle(t *testing.T) {
 	if first.Value != "Asher (@asherhikaru)" || first.Relation != "child" ||
 		first.Use != "scammer could pretend to be Asher's parent" || first.Posts != 3 {
 		t.Fatalf("the one Asher row: %+v", first)
+	}
+	if first.Kind != "family" || len(first.Aliases) != 1 || first.Aliases[0] != "@asherhikaru" {
+		t.Fatalf("typed tie or alias lost: %+v", first)
+	}
+	// The posts that named Asher span three years; the row shows the range and
+	// the newest sighting, not the first one.
+	if first.FirstDate != "2022-01-02" || first.LastDate != "2025-07-08" || first.Date != "2025-07-08" {
+		t.Fatalf("date range: %+v", first)
 	}
 }
 
@@ -154,6 +162,35 @@ func TestPostsMatchesTheWholeNameForSpouseContext(t *testing.T) {
 	}
 	if got["Budi"].Relation != "partner" {
 		t.Fatalf("a husband named whole was not recognised: %+v", got["Budi"])
+	}
+}
+
+// Each person carries the kind of tie the posts state, so a reader can group
+// family, partners, friends and colleagues without reading the caption wording.
+func TestPostsTypesEachPersonByTheirStatedTie(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
+	c.CaptionFacts = []domain.CaptionFact{
+		{ID: "f1", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Rudy", Relation: "suami", Useful: true, Source: domain.CaptionFromModel, PostURL: "p1"},
+		{ID: "f2", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Sari", Relation: "mother", Useful: true, Source: domain.CaptionFromModel, PostURL: "p1"},
+		{ID: "f3", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Dina", Relation: "best friend", Useful: true, Source: domain.CaptionFromModel, PostURL: "p2"},
+		{ID: "f4", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Budi", Relation: "supervisor", Useful: true, Source: domain.CaptionFromModel, PostURL: "p2"},
+		{ID: "f5", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "@mystery", Relation: "person", Useful: true, Source: domain.CaptionFromModel, PostURL: "p3"},
+		{ID: "f6", CandidateID: "ig", Kind: domain.CaptionPlace, Value: "Kyoto", Relation: "visited", Useful: true, Source: domain.CaptionFromModel, PostURL: "p4"},
+	}
+	p := Posts(c)
+	got := map[string]PostItem{}
+	for _, g := range p.Groups {
+		for _, it := range g.Items {
+			got[it.Value] = it
+		}
+	}
+	for value, want := range map[string]string{
+		"Rudy": "partner", "Sari": "family", "Dina": "friend", "Budi": "colleague",
+		"@mystery": "", "Kyoto": "",
+	} {
+		if got[value].Kind != want {
+			t.Errorf("%s kind = %q, want %q (%+v)", value, got[value].Kind, want, got[value])
+		}
 	}
 }
 

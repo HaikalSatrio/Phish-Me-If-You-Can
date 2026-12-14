@@ -429,7 +429,18 @@ function renderPosts() {
       const row = node("li", "posts-row");
       const head = node("div", "posts-row-head");
       head.append(node("strong", "", item.value));
-      if (item.relation) head.append(node("span", "tag", item.relation));
+      // A typed tie groups people by what the posts state, not by the words
+      // one caption used; the raw words stay as the chip's title.
+      if (item.kind) {
+        const chip = node("span", "tag", item.kind);
+        if (item.relation && item.relation.toLowerCase() !== item.kind)
+          chip.title = `the posts called this person “${item.relation}”`;
+        head.append(chip);
+        if (item.relation && item.relation.toLowerCase() !== item.kind)
+          head.append(node("span", "tag", item.relation));
+      } else if (item.relation) {
+        head.append(node("span", "tag", item.relation));
+      }
       head.append(
         node("span", "posts-n", item.posts > 1 ? `${item.posts} posts` : "1 post"),
       );
@@ -438,7 +449,13 @@ function renderPosts() {
       if (item.quote) {
         const source = node("p", "fact-quote");
         source.append(node("span", "", `“${item.quote}” · `));
-        const link = node("a", "", item.date ? `post of ${item.date}` : "post");
+        const span =
+          item.first_date && item.last_date && item.first_date !== item.last_date
+            ? `posts from ${item.first_date} to ${item.last_date}`
+            : item.date
+              ? `post of ${item.date}`
+              : "post";
+        const link = node("a", "", span);
         link.href = item.url;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
