@@ -194,6 +194,23 @@ func TestPostsTypesEachPersonByTheirStatedTie(t *testing.T) {
 	}
 }
 
+// An older snapshot stored no date on the caption fact, but the post's own
+// permalink says when it was published.
+func TestPostsDatesAnItemFromThePostShortcode(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
+	c.CaptionFacts = []domain.CaptionFact{
+		{ID: "f1", CandidateID: "ig", Kind: domain.CaptionPerson, Value: "Rudy", Relation: "suami", Useful: true, Source: domain.CaptionFromModel, PostURL: "https://www.instagram.com/p/CrTSrldPTGV/"},
+	}
+	p := Posts(c)
+	if len(p.Groups) != 1 || len(p.Groups[0].Items) != 1 {
+		t.Fatalf("groups: %+v", p.Groups)
+	}
+	it := p.Groups[0].Items[0]
+	if it.FirstDate != "2023-04-21" || it.LastDate != "2023-04-21" || it.Date != "2023-04-21" {
+		t.Fatalf("date from shortcode: %+v", it)
+	}
+}
+
 // The read counts are kept across all profiles, so the status sums each kind
 // of reading into one sentence and asks for another Deep Search only once.
 func TestReadingStatusSumsReadsAcrossProfiles(t *testing.T) {

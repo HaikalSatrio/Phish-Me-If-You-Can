@@ -9,6 +9,7 @@ import (
 
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/curation"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/instagram"
 )
 
 // PostReading summarises what the subject's own posts and collected pages
@@ -109,6 +110,22 @@ func personLetters(s string) string {
 	return b.String()
 }
 
+// factDate is the day the post a caption fact came from was published. An
+// older snapshot stored no date on the fact, but an Instagram post's permalink
+// still carries the publication time in its shortcode.
+func factDate(f domain.CaptionFact) string {
+	at := f.PublishedAt
+	if at == "" {
+		if derived, ok := instagram.PublishedAtFromURL(f.PostURL); ok {
+			at = derived
+		}
+	}
+	if len(at) >= 10 {
+		return at[:10]
+	}
+	return ""
+}
+
 // appendUnique adds a value once, so two posts that use the same handle do not
 // list it twice.
 func appendUnique(list []string, value string) []string {
@@ -197,18 +214,14 @@ func Posts(c domain.Case) *PostReading {
 		}
 		e, ok := groups[kind][key]
 		if !ok {
-			date := f.PublishedAt
-			if len(date) >= 10 {
-				date = date[:10]
-			}
+			date := factDate(f)
 			e = &entry{item: PostItem{Value: f.Value, Relation: f.Relation, Use: f.Use, Quote: f.Quote, URL: f.PostURL, Date: date, FirstDate: date, LastDate: date}, posts: map[string]bool{}}
 			groups[kind][key] = e
 		}
 		// Dates bound every post that named the detail, not just the one the
 		// quote came from: "kyoto" seen in 2022 and again last month is a
 		// recurring place, and its age is the latest sighting.
-		if date := f.PublishedAt; len(date) >= 10 {
-			date = date[:10]
+		if date := factDate(f); date != "" {
 			if e.item.FirstDate == "" || date < e.item.FirstDate {
 				e.item.FirstDate = date
 			}
