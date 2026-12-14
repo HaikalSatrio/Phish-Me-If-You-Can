@@ -94,6 +94,26 @@ func TestOldEventsGoStaleButLastingTiesDoNot(t *testing.T) {
 	}
 }
 
+// An event named without a year is only as old as the post that named it.
+func TestPostDateMakesAnUndatedEventStale(t *testing.T) {
+	for _, tc := range []struct {
+		published string
+		collected int
+		after     int
+		want      bool
+	}{
+		{"2016-09-28T12:00:00Z", 2026, 2, true},
+		{"2025-11-17T12:00:00Z", 2026, 2, false},
+		{"", 2026, 2, false},
+		{"2026-01-01T00:00:00Z", 0, 2, false},
+		{"2026-01-01T00:00:00Z", 2026, 0, false},
+	} {
+		if got := postStale(tc.published, tc.collected, tc.after); got != tc.want {
+			t.Errorf("postStale(%q, %d, %d) = %v, want %v", tc.published, tc.collected, tc.after, got, tc.want)
+		}
+	}
+}
+
 // A public figure's school on their encyclopedia page, or a hobby in three
 // newspapers, is known to everyone: it makes no message sound like it comes
 // from someone close. Details few pages carry still count.

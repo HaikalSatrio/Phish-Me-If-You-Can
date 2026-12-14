@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/big"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -369,6 +370,67 @@ func (c *Client) graphql(ctx context.Context, docID string, variables map[string
 
 // Recent posts can carry 39-character codes; older ones are 11.
 var shortcodePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// instagramEpochMS is the timestamp of media ID zero. Instagram media IDs are
+// time-ordered: the top 41 bits count milliseconds since this instant, so a
+// shortcode's media ID carries its publication time.
+const instagramEpochMS = int64(1314220021721)
+
+// shortcodeAlphabet is Instagram's base64 variant, in value order.
+const shortcodeAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+// MediaTimestamp reads the publication time a post's shortcode encodes, for a
+// timeline read that did not carry taken_at. The shortcode is the media ID in
+// base64: "Cz769HjvSAT" is 2023-11-22, and "CrTSrldPTGV" is 2023-04-21, the eve
+// of Idul Fitri 2023, which its caption greets. It returns false for a value
+// that is not an Instagram shortcode; a short placeholder such as "POST1" is
+// not a media ID and is rejected rather than read as a 2011 post.
+func MediaTimestamp(shortcode string) (time.Time, bool) {
+	if !shortcodePattern.MatchString(shortcode) || len(shortcode) < 8 || len(shortcode) > 15 {
+		return time.Time{}, false
+	}
+	id := new(big.Int)
+	for _, r := range shortcode {
+		v := strings.IndexRune(shortcodeAlphabet, r)
+		if v < 0 {
+			return time.Time{}, false
+		}
+		id.Mul(id, big.NewInt(64))
+		id.Add(id, big.NewInt(int64(v)))
+	}
+	if id.Sign() == 0 {
+		return time.Time{}, false
+	}
+	ms := new(big.Int).Rsh(id, 23)
+	ms.Add(ms, big.NewInt(instagramEpochMS))
+	if !ms.IsInt64() {
+		return time.Time{}, false
+	}
+	t := time.UnixMilli(ms.Int64()).UTC()
+	if t.Year() < 2010 || t.After(time.Now().Add(24*time.Hour)) {
+		return time.Time{}, false
+	}
+	return t, true
+}
+
+// PublishedAtFromURL derives a post's publication time from its permalink when
+// the collected timeline did not state one.
+func PublishedAtFromURL(raw string) (string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil || !strings.EqualFold(u.Host, "www.instagram.com") {
+		return "", false
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) != 2 || parts[0] != "p" {
+		return "", false
+	}
+	t, ok := MediaTimestamp(parts[1])
+	if !ok {
+		return "", false
+	}
+	return t.Format(time.RFC3339), true
+}
+
 var UsernamePattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.]{0,29}$`)
 
 func scalarID(value any) string {
@@ -411,7 +473,13 @@ func parsePostNode(node map[string]any, code string, timeline bool) (Post, error
 	}
 	taken := integer(node["taken_at"])
 	if taken == nil && timeline && node["taken_at"] == nil {
-		p.TimestampStatus = "UNAVAILABLE"
+		// The timeline read did not state the time. The shortcode itself
+		// carries it, so the date is derived, not guessed at collection time.
+		if t, ok := MediaTimestamp(code); ok {
+			p.PublishedAt, p.TimestampStatus = t.Format(time.RFC3339), "DERIVED"
+		} else {
+			p.TimestampStatus = "UNAVAILABLE"
+		}
 	} else if taken == nil || *taken <= 0 {
 		return p, fmt.Errorf("post timestamp missing or invalid")
 	} else {

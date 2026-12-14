@@ -415,7 +415,7 @@ func addDerived(r *domain.Report, c domain.Case, p domain.Policy, byType map[str
 			// A number or address seen next to the name on someone else's
 			// page may be theirs; only the subject can say.
 			reason = "needs_confirmation"
-		case stale(cl.Value, year, p.DerivedClues.StaleAfterYears[category]):
+		case stale(cl.Value, year, p.DerivedClues.StaleAfterYears[category]) || postStale(cl.PublishedAt, year, p.DerivedClues.StaleAfterYears[category]):
 			reason = "stale"
 		case widely:
 			// Everyone can read it, so a message that mentions it sounds no
@@ -466,6 +466,20 @@ func stale(value string, collected, after int) bool {
 		}
 	}
 	return latest > 0 && collected-latest > after
+}
+
+// postStale reports whether the post a detail was read from is older than
+// after years at the collection year. A caption often names an event without a
+// year; the post's own date is then the only age it has.
+func postStale(published string, collected, after int) bool {
+	if after <= 0 || collected == 0 || len(published) < 4 {
+		return false
+	}
+	y, err := strconv.Atoi(published[:4])
+	if err != nil || y < 2000 {
+		return false
+	}
+	return collected-y > after
 }
 
 // collectionYear is the year of the latest source observation, so that age

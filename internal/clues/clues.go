@@ -66,6 +66,9 @@ type Clue struct {
 	Rule        string   `json:"rule"`
 	Scope       string   `json:"scope"`
 	EvidenceIDs []string `json:"evidence_ids"`
+	// PublishedAt is when the post a clue was read from was published, when
+	// the source states it. Page text usually has no date.
+	PublishedAt string `json:"published_at,omitempty"`
 }
 
 // Short metadata is about the page as a whole and is read for every rule.

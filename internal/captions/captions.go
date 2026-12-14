@@ -19,6 +19,7 @@ import (
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/clues"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/curation"
 	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/domain"
+	"github.com/HaikalSatrio/Phish-Me-If-You-Can/internal/instagram"
 )
 
 // Post is one of the account's own posts as the reader sees it.
@@ -69,6 +70,13 @@ func Posts(c domain.Case, candidateID string) []Post {
 			continue
 		}
 		p := Post{EvidenceID: e.ID, CandidateID: candidateID, URL: raw.URL, PublishedAt: raw.PublishedAt, Location: raw.Location, Tagged: raw.Tagged, EvidenceType: e.Type}
+		if p.PublishedAt == "" {
+			// An older timeline read did not state the time; the shortcode in
+			// the permalink still carries it.
+			if at, ok := instagram.PublishedAtFromURL(raw.URL); ok {
+				p.PublishedAt = at
+			}
+		}
 		if raw.Caption != nil {
 			p.Caption = *raw.Caption
 		}

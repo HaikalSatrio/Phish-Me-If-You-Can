@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPythonCaptionGolden(t *testing.T) {
@@ -407,5 +408,27 @@ func TestLongCollectionStopsAtAPageAndResumes(t *testing.T) {
 	r = c.Collect(context.Background(), "testuser", 100)
 	if len(r.Posts) != 12 || r.PostsStatus != "PARTIAL" || r.NextCursor != "c1" {
 		t.Fatalf("a cut-short collection lost its place: posts=%d status=%s next=%q", len(r.Posts), r.PostsStatus, r.NextCursor)
+	}
+}
+
+// A timeline read that omits taken_at still has a date: the shortcode is the
+// media ID in Instagram's base64, and its top bits are the publication time.
+func TestShortcodeCarriesPublicationTime(t *testing.T) {
+	for code, want := range map[string]string{
+		"CrTSrldPTGV": "2023-04-21T14:24:13Z",
+		"Cz769HjvSAT": "2023-11-22T05:16:55Z",
+	} {
+		got, ok := MediaTimestamp(code)
+		if !ok || got.Format(time.RFC3339) != want {
+			t.Errorf("%s: %v %v, want %s", code, got, ok, want)
+		}
+		if at, ok := PublishedAtFromURL("https://www.instagram.com/p/" + code + "/"); !ok || at != want {
+			t.Errorf("%s permalink: %q %v", code, at, ok)
+		}
+	}
+	for _, bad := range []string{"", "abc", "POST1", "https://example.org/p/ABC/", "https://www.instagram.com/p/POST1/", "not a code!", "AAAAAAAAAAAAAA"} {
+		if at, ok := PublishedAtFromURL(bad); ok {
+			t.Errorf("%q was read as a post time: %q", bad, at)
+		}
 	}
 }

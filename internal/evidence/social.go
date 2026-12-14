@@ -113,7 +113,7 @@ func normalizeSocialPosts(c *domain.Case) error {
 				return fmt.Errorf("missing Instagram publication time for %s", e.ID)
 			}
 		} else {
-			if _, err := time.Parse(time.RFC3339, post.PublishedAt); err != nil || post.TimestampStatus != "" && post.TimestampStatus != "KNOWN" {
+			if _, err := time.Parse(time.RFC3339, post.PublishedAt); err != nil || post.TimestampStatus != "" && post.TimestampStatus != "KNOWN" && post.TimestampStatus != "DERIVED" {
 				return fmt.Errorf("invalid Instagram publication time for %s", e.ID)
 			}
 		}
@@ -133,6 +133,13 @@ func normalizeSocialPosts(c *domain.Case) error {
 		}
 		view := domain.SocialPost{EvidenceID: e.ID, CandidateID: e.CandidateID, Platform: "instagram", AccountURL: candidate.ProfileURL, PublisherUsername: post.PublisherUsername, PublisherID: post.PublisherID, URL: post.URL, PublishedAt: post.PublishedAt, Caption: post.Caption, Mentions: []string{}, Hashtags: []string{}, Status: "UNVERIFIED", Sources: e.Sources}
 		view.PublisherIDType, view.TimestampStatus = post.PublisherIDType, post.TimestampStatus
+		if view.PublishedAt == "" {
+			// An older timeline read stored no time; the post's shortcode
+			// carries it, and the stored evidence is unchanged.
+			if at, ok := ig.PublishedAtFromURL(post.URL); ok {
+				view.PublishedAt, view.TimestampStatus = at, "DERIVED"
+			}
+		}
 		if post.Caption != nil {
 			// Derive tags again, rather than trusting editable metadata in the JSON.
 			view.Mentions, view.Hashtags = ig.CaptionTags(*post.Caption)

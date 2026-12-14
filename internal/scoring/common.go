@@ -222,7 +222,7 @@ func captionClues(c domain.Case) []clues.Clue {
 					continue
 				}
 			}
-			out = append(out, clues.Clue{CandidateID: f.CandidateID, Kind: kind, Value: value, Quote: f.Quote, Rule: "caption-" + f.Source, Scope: clues.ScopeProfile, EvidenceIDs: []string{f.EvidenceID}})
+			out = append(out, clues.Clue{CandidateID: f.CandidateID, Kind: kind, Value: value, Quote: f.Quote, Rule: "caption-" + f.Source, Scope: clues.ScopeProfile, EvidenceIDs: []string{f.EvidenceID}, PublishedAt: f.PublishedAt})
 		}
 	}
 	return out
