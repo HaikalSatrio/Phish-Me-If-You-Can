@@ -228,6 +228,17 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 	if research && strings.TrimSpace(q.Name) == "" {
 		d.followResearchLinks(ctx, q, &r, attempted, seen, 3)
 	}
+	// A name search keeps a few review slots for the handles the subject's own
+	// pages carry, so the accounts they publish elsewhere can still be found
+	// instead of every slot going to namesakes from the index.
+	handleReserve := 0
+	if !q.Focused && q.DiscoverAccounts && q.Name != "" && q.Username == "" && len(q.Accounts) == 0 && q.URL == "" && q.Limit >= 6 {
+		handleReserve = 3
+	}
+	// The stages before the handle search must leave those slots empty, so a
+	// fuller name or a guessed handle cannot fill them with more namesakes.
+	handleStage := q
+	handleStage.Limit = max(1, q.Limit-handleReserve)
 	reserve := 0
 	if research {
 		reserve = min(6, (q.Budget-r.Requests)/2)
@@ -260,7 +271,7 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 				}
 				next.Budget = min(perProvider, next.Budget)
 			}
-			next.Limit = q.Limit - len(r.Profiles)
+			next.Limit = q.Limit - len(r.Profiles) - handleReserve
 			next.Limit = min(20, next.Limit)
 			if (research || biography) && q.Limit > 2 {
 				next.Limit--
@@ -305,14 +316,14 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 	// keyword, search again with that name so biography, news, and institutional
 	// pages become reachable. The keyword itself stays the search input.
 	if shortContextName(q) && !q.Focused {
-		d.expandShortName(ctx, q, &r, seen, unavailable, reserve)
+		d.expandShortName(ctx, handleStage, &r, seen, unavailable, reserve)
 	}
 	if !q.Focused {
-		d.checkNameHandles(ctx, q, &r, attempted, seen)
-		d.checkGitHubHandles(ctx, q, &r, attempted, seen)
+		d.checkNameHandles(ctx, handleStage, &r, attempted, seen)
+		d.checkGitHubHandles(ctx, handleStage, &r, attempted, seen)
 	}
 	if biography {
-		d.findBiography(ctx, q, &r, seen, unavailable)
+		d.findBiography(ctx, handleStage, &r, seen, unavailable)
 	}
 	if len(r.Profiles) > 0 {
 		status = "SUCCESS"
@@ -352,6 +363,9 @@ func (d *Discovery) Collect(ctx context.Context, q Query) Result {
 		observed := page.Profiles[0]
 		attempted[discoveryURLKey(observed.URL)] = true
 		mergeProfileFacts(p, observed)
+	}
+	if handleReserve > 0 {
+		d.searchObservedHandles(ctx, q, &r, attempted, seen)
 	}
 	// Rebuild after ranking so URL indexes still point at the right documents.
 	seen = map[string]int{}
