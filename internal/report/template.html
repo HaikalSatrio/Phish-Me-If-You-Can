@@ -309,6 +309,7 @@ footer { margin-top: 28px; font-size: .75rem; color: var(--muted); }
   <h2>What to do first</h2>
   {{if .Steps}}<ol class="todo">
     {{range .Steps}}<li><div class="todo-body">
+      {{if .Additional}}<p class="small muted">Additional privacy advice, excluded from the projected score.</p>{{end}}
       <p><strong>{{.Text}}</strong>{{if .Reason}} {{.Reason}}{{end}}</p>
       {{if .Places}}<ul class="places">{{range .Places}}<li>{{if .URL}}<a href="{{.URL}}" rel="noreferrer">{{.Name}}</a>{{else}}{{.Name}}{{end}} <span class="kind">· {{.Kind}}</span></li>{{end}}</ul>{{end}}
     </div></li>{{end}}

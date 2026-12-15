@@ -86,6 +86,30 @@ func publicAccountRoute(raw string) (domain.AccountClue, string, bool) {
 	return clue, canonical, err == nil
 }
 
+// Link-aggregator profile pages publish the account links their owner chose to
+// list. A link from such a page to a public account profile with the same
+// handle is an explicit self-link by the page owner, not a guess.
+var linkAggregatorHosts = map[string]bool{
+	"linktr.ee": true, "bio.link": true, "lnk.bio": true, "linkin.bio": true,
+	"beacons.ai": true, "carrd.co": true, "solo.to": true, "campsite.bio": true,
+	"allmylinks.com": true, "msha.ke": true, "komi.io": true, "taplink.cc": true,
+	"milkshake.app": true, "withkoji.com": true,
+}
+
+// aggregatorHandle returns the single path segment naming an aggregator
+// profile, such as "nadiagnes" in https://linktr.ee/nadiagnes.
+func aggregatorHandle(u *url.URL) string {
+	host := strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	if !linkAggregatorHosts[host] || u.RawQuery != "" {
+		return ""
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) != 1 || parts[0] == "" {
+		return ""
+	}
+	return parts[0]
+}
+
 func explicitPublicAccountLink(n *html.Node, base *url.URL) (string, bool) {
 	ref, err := url.Parse(attr(n, "href"))
 	if err != nil || attr(n, "href") == "" || strings.HasPrefix(attr(n, "href"), "#") {
@@ -108,6 +132,9 @@ func explicitPublicAccountLink(n *html.Node, base *url.URL) (string, bool) {
 			return "", false
 		}
 		profileDetails = profileDetails || hasClass(parent, "vcard-details")
+	}
+	if handle := aggregatorHandle(base); handle != "" && strings.EqualFold(handle, clue.Username) {
+		return target, true
 	}
 	for _, rel := range strings.Fields(strings.ToLower(attr(n, "rel"))) {
 		if rel == "me" {

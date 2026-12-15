@@ -118,13 +118,6 @@ test("result filter searches source clues together without using the initial que
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
 });
 
-test("node labels wrap within two lines and preserve full short names", () => {
-  const ui = setup();
-  assert.equal(ui.read('graphLabelLines("Mira Anindya Putri", 20).join(" ")'), "Mira Anindya Putri");
-  assert.equal(ui.read('graphLabelLines("Mira Anindya Putri – Security Engineering", 20).length'), 2);
-  assert.equal(ui.read('graphLabelLines("x".repeat(120), 39).every(line => Array.from(line).length <= 39)'), true);
-});
-
 test("filtering and clearing results preserves review drafts and shows the empty state", () => {
   const ui = setup();
   ui.read(`state.view = {cards: [{candidate_id:"a", name:"Mira Putri",url:"https://github.com/mira",decision:"PENDING"}],snapshot:{}};
@@ -142,7 +135,7 @@ test("filtering and clearing results preserves review drafts and shows the empty
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
 });
 
-test("exposure map renders wide rectangular nodes and category edges", () => {
+test("exposure map shows interactive pages and linked facts", () => {
   const ui = setup();
   ui.element("includeUnconfirmed").checked = true;
   ui.read(`state.view = {graph: {nodes: [
@@ -150,12 +143,10 @@ test("exposure map renders wide rectangular nodes and category edges", () => {
     {id:"a",kind:"account",label:"github.com/mira",identity_state:"ACCEPTED"},
     {id:"f",kind:"fact",label:"Orbit University",category:"affiliation",status:"OBSERVED"}
   ],edges:[{from:"s",to:"a"},{from:"a",to:"f"}]}}; renderGraph();`);
-  const svg = ui.element("graphCanvas").children[0];
-  assert.match(svg.attrs.viewBox, /^0 0 1280 /);
-  assert.ok(svg.children[0].children.some(path => path.attrs.class.includes("edge-affiliation")));
-  const rectangles = svg.children.flatMap(group => group.children).filter(child => child.attrs.width);
-  assert.deepEqual(rectangles.map(rect => rect.attrs.width), [180, 260, 360]);
-  assert.ok(rectangles.every(rect => rect.attrs.height === 56));
+  const [, pages, facts] = ui.element("graphCanvas").children;
+  assert.equal(pages.children[0].children[0].textContent, "github.com/mira");
+  assert.equal(facts.children[0].children[0].textContent, "Orbit University");
+  assert.equal(facts.children[0].attrs["aria-pressed"], "true");
 });
 
 test("first clue is required and no collection starts during onboarding", () => {
@@ -386,13 +377,13 @@ test("See my results saves unsaved choices before opening the output", async () 
 
 test("results show one menu at a time, skip empty menus and offer the next one", () => {
   const ui = setup();
-  const sections = ["outSummary","briefStepsBlock","briefFindingsBlock","outScoreParts","postsBlock","outMessages","outMap","factsBlock","outEvidence","outSearchLog","technicalDetails"];
+  const sections = ["outSummary","briefStepsBlock","briefFindingsBlock","outScoreParts","postsBlock","outMessages","outMap","factsBlock","outEvidence","technicalDetails"];
   for (const id of sections) ui.element(id).classList = { toggle(name, on) { if (name === "menu-off") this.off = on; } };
   ui.read('state.view = {cards: [], snapshot: {}, facts: [{status:"needs_confirmation"},{status:"counted"}], briefing: {steps:[{text:"a"}]}};');
   ui.element("briefStepsBlock").hidden = true;
   ui.read("renderOutputNav()");
   const tabs = () => ui.element("outputNav").children[0].children.map((item) => item.children[0]);
-  assert.deepEqual(tabs().map((t) => t.dataset.menu), ["overview","details","why","scams","map","more"]);
+  assert.deepEqual(tabs().map((t) => t.dataset.menu), ["overview","details","map","why","scams"]);
   assert.equal(tabs()[0].attrs["aria-current"], "page");
   assert.equal(tabs()[1].children.at(-1).textContent, "1");
   const visible = () => sections.filter((id) => !ui.element(id).classList.off);
@@ -401,9 +392,11 @@ test("results show one menu at a time, skip empty menus and offer the next one",
   ui.element("outputNext").events.click[0]();
   assert.deepEqual(visible(), ["factsBlock","outEvidence"]);
   ui.element("outputNext").events.click[0]();
-  assert.deepEqual(visible(), ["briefFindingsBlock","outScoreParts","postsBlock"]);
+  assert.deepEqual(visible(), ["outMap"]);
+  ui.element("outputNext").events.click[0]();
+  assert.deepEqual(visible(), ["briefFindingsBlock","outScoreParts","postsBlock","technicalDetails"]);
   tabs().at(-1).events.click[0]();
-  assert.deepEqual(visible(), ["outSearchLog","technicalDetails"]);
+  assert.deepEqual(visible(), ["outMessages"]);
   assert.equal(ui.element("outputNext").hidden, true);
 });
 
@@ -789,4 +782,47 @@ test("the overview shows a short profile with each account's own icon", () => {
   assert.deepEqual(text, ["Work: Data student","Study: Orbit University","Lives in: Bandung","Hobbies: Climbing","People: Asher, @rudys","Accounts: @mira.example | @miraex | + 1 post or page that mentions you"]);
   const icon = rows.children.at(-1).children[1].children[0].children[0];
   assert.equal(icon.className, "glance-icon instagram");
+});
+
+test("plan comparison marks only the supported account link and rejects ambiguous matches", () => {
+  const ui = setup();
+  ui.read(`
+    const shared = {id:"f", kind:"fact", type:"role", label:"Intern", accounts:["account:a","account:b"], evidence_ids:["ea","eb"]};
+    const graph = {nodes:[shared],edges:[{from:"account:a",to:"f"},{from:"account:b",to:"f"}]};
+    const action = {value:"Intern",category:"role",candidate_id:"a",evidence_ids:["ea"]};
+    const project = (...actions) => projectedLinks(graph, {actions});
+  `);
+  assert.equal(ui.read('project(action).get("f").size'), 1);
+  assert.equal(ui.read('project(action).get("f").has("account:b")'), false);
+  assert.equal(ui.read('project(action,{...action,candidate_id:"z"})'), null);
+  assert.equal(ui.read('project({...action,evidence_ids:["missing"]})'), null);
+  assert.equal(ui.read('project({...action,category:"username"})'), null);
+  assert.equal(ui.read('graph.nodes.push({...shared,id:"f2"});project(action)'), null);
+});
+
+test("details combine source search with category and status filters", () => {
+  const ui = setup();
+  ui.read(`state.view={facts:[
+    {category:"public_event",label:"Event",value:"Meetup",status:"counted",places:[{url:"https://example.com/events"}]},
+    {category:"role",label:"Role",value:"Intern",status:"counted",places:[{url:"https://example.com/team"}]},
+    {category:"role",label:"Role",value:"Student",status:"stale"}
+  ]};state.factCategory="Work & study";renderFacts()`);
+  ui.element("factQuery").value = "example.com/team";
+  ui.read("renderFacts()");
+  assert.equal(ui.element("factRest").children.length,1);
+  ui.read('state.factFilter="held";renderFacts()');
+  assert.equal(ui.element("factEmpty").hidden, false);
+  ui.element("factQuery").value = "";
+  ui.read("renderFacts()");
+  assert.equal(ui.element("factRest").children.length,1);
+});
+
+test("saved plan actions and additional advice are shown separately", () => {
+  const ui = setup();
+  ui.read(`state.view={cards:[],report:{},briefing:{headline:"Exposure",steps:[
+    {text:"Extra",additional:true},{text:"Plan"}
+  ]}};renderBriefing()`);
+  assert.equal(ui.element("extraSteps").children.length,1);
+  assert.equal(ui.element("briefSteps").children.length,1);
+  assert.equal(ui.read("outputBadges().fix.n"),1);
 });

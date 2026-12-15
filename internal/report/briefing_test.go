@@ -93,6 +93,9 @@ func TestBriefingSpeaksPlainly(t *testing.T) {
 	if len(b.Steps) != 2 || !strings.HasPrefix(b.Steps[0].Text, "Remove your phone number from 2 pages") || len(b.Steps[0].Places) != 2 || b.Steps[0].Places[0].URL == "" {
 		t.Fatalf("contact step first, with links: %+v", b.Steps)
 	}
+	if !b.Steps[0].Additional || b.Steps[1].Additional {
+		t.Fatalf("only the extra contact suggestion should be outside the projection: %+v", b.Steps)
+	}
 	if name := b.Steps[0].Places[0].Name; name != "Minat Wa:0822 2988 3567 - Facebook" {
 		t.Errorf("page title changed: %q", name)
 	}

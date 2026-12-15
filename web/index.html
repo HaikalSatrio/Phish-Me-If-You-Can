@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="/app.css" />
     <link rel="stylesheet" href="/experience.css" />
     <link rel="stylesheet" href="/output.css" />
+    <link rel="stylesheet" href="/results.css" />
     <script src="/app.js" defer></script>
     <script src="/ambient.js" defer></script>
   </head>
@@ -130,7 +131,7 @@
               </label>
             </div>
             <label class="check-line"
-              ><input id="discoverAccounts" type="checkbox" /><span
+              ><input id="discoverAccounts" type="checkbox" checked /><span
                 >Explore public accounts linked by sources<span
                   class="field-note"
                   >Links are clues for ownership review.</span
@@ -188,10 +189,10 @@
             <h2 id="caseTitle"></h2>
             <p id="caseSubtitle" class="muted"></p>
             <p id="caseCounts" class="case-counts"></p>
+            <p id="outputCounts" class="case-counts"></p>
           </div>
-          <aside id="caseDeeper" class="case-deeper" aria-labelledby="deeperTitle" hidden>
-            <h3 id="deeperTitle">Find more about you</h3>
-            <p>Deep Search follows the pages you confirmed to more public pages, such as other accounts, emails in public commits, or posts. New pages come back to your list first; new details can raise your score. You can keep reading your results while it runs.</p>
+          <aside id="caseDeeper" class="case-deeper" aria-label="Results actions" hidden>
+            <a id="openReport" class="button quiet" href="#" hidden>Back to my pages</a>
             <button id="deepSearch" class="button primary" type="button" disabled>Deep Search (0)</button>
           </aside>
         </div>
@@ -200,15 +201,29 @@
             <strong id="draftSummary">No changes</strong>
             <button id="saveReview" class="button quiet" disabled>Save</button>
           </div>
-          <a id="openReport" class="button quiet" href="#" hidden>Back to my pages</a>
         </div>
         <section id="inlineReport" class="inline-report" hidden>
           <div class="output-layout">
-            <p id="outScoreStrip" class="out-score-strip" hidden></p>
             <nav id="outputNav" class="output-nav" aria-label="Results menu"></nav>
             <div class="output-main">
               <section id="outSummary" class="out-section out-summary" aria-labelledby="briefHeadline" hidden>
-                <ul id="outOverviewCards" class="out-overview-cards"></ul>
+                <div class="profile-grid">
+                  <ul id="outOverviewCards" class="out-overview-cards"></ul>
+                  <div class="score-overview">
+                    <span class="eyebrow">Personal exposure score</span>
+                    <div id="outScoreStrip" class="out-score-strip"></div>
+                    <button id="whyScore" type="button" class="text-button">Why this score?</button>
+                  </div>
+                </div>
+                <section id="planSummary" hidden>
+                  <div><span class="eyebrow">Recommended first step</span>
+                    <h3 id="planTitle"></h3><p id="planImpact"></p>
+                  </div>
+                  <div class="plan-links">
+                    <button id="goFixPlan" class="button primary" type="button">See the fix plan →</button>
+                    <button id="viewConnections" class="text-button" type="button">View connections</button>
+                  </div>
+                </section>
                 <div id="briefVerdict" class="brief-verdict">
                   <p id="briefLevel" class="brief-level"></p>
                   <h3 id="briefHeadline" class="brief-headline"></h3>
@@ -218,7 +233,6 @@
                   <p id="briefPublic" class="brief-public" hidden></p>
                   <small id="briefCaveat" class="muted"></small>
                   <p class="brief-report-link">
-                    <button id="goFixPlan" class="button primary" type="button" hidden>See the fix plan</button>
                     <a
                       id="fullReportLink"
                       class="button quiet"
@@ -240,8 +254,13 @@
                 <div class="out-body" id="stepsBody">
                   <ol id="briefSteps" class="brief-steps"></ol>
                   <p id="briefOutcome" class="brief-outcome"></p>
+                  <div id="extraAdvice" hidden>
+                    <h4>Additional privacy advice</h4>
+                    <p class="out-hint">These actions are excluded from the projected score above.</p>
+                    <ol id="extraSteps" class="brief-steps"></ol>
+                  </div>
                   <div id="briefStagesBlock" hidden>
-                    <h4>Or go one step at a time</h4>
+                    <h4>Alternative score targets</h4>
                     <p class="out-hint">The least to hide to bring your score down to each level.</p>
                     <ol id="briefStages" class="brief-steps"></ol>
                   </div>
@@ -320,20 +339,17 @@
               </section>
 
               <section id="outMap" class="out-section" aria-labelledby="mapTitle">
-                <header class="out-head">
-                  <div class="out-title"><h3 id="mapTitle">Exposure map</h3></div>
-                  <button class="out-toggle" type="button" aria-expanded="true" aria-controls="mapBody">Hide</button>
-                </header>
-                <div class="out-body" id="mapBody">
-                <section id="graphView" class="graph-panel">
+                <div id="graphView" class="graph-panel">
                   <div class="graph-heading">
-                    <div>
-                      <h3>Connections in the evidence</h3>
-                      <p class="muted">
-                        Facts, claims and clues each account exposes, grouped by
-                        category. Select a node to see its source.
-                      </p>
+                    <h3 id="mapTitle">Exposure map</h3>
+                    <div class="map-mode" id="mapMode" role="group" aria-label="Map projection" hidden>
+                      <button type="button" id="mapCurrent">Current</button>
+                      <button type="button" id="mapCompare">Compare fix plan</button>
                     </div>
+                  </div>
+                  <p id="graphSummary" class="graph-summary"></p>
+                  <details id="mapFilters">
+                    <summary>Filter connections</summary>
                     <div class="graph-switches">
                       <label class="check-line"
                         ><input
@@ -348,14 +364,14 @@
                         ></label
                       >
                     </div>
-                  </div>
-                  <p id="graphSummary" class="graph-summary"></p>
                   <div
                     id="graphFilters"
                     class="graph-filters"
                     role="group"
                     aria-label="Filter by category"
                   ></div>
+                  </details>
+                  <p id="mapNote" role="status"></p>
                   <div class="graph-body">
                     <div id="graphCanvas" class="graph-canvas"></div>
                     <aside
@@ -364,39 +380,23 @@
                       aria-live="polite"
                     ></aside>
                   </div>
-                  <div class="graph-legend">
-                    <span><i class="legend-account"></i>Account</span
-                    ><span><i class="legend-fact"></i>Observed fact or claim</span
-                    ><span><i class="legend-derived"></i>Clue read from text</span
-                    ><span class="muted"
-                      >Dashed: unconfirmed identity, or a clue that may describe
-                      someone else. Thick: shared by several accounts.</span
-                    >
-                  </div>
-                </section>
                 </div>
               </section>
 
               <section id="factsBlock" class="out-section" aria-labelledby="factsTitle" hidden>
                 <header class="out-head">
-                  <div class="out-title"><h3 id="factsTitle">Check these details</h3><span class="out-count" id="factsBlockCount"></span></div>
+                  <div class="out-title"><h3 id="factsTitle">Your details</h3><span class="out-count" id="factsBlockCount"></span></div>
                   <button class="out-toggle" type="button" aria-expanded="true" aria-controls="factsBody">Hide</button>
-                  <p class="out-hint">
-                    Every detail the score uses, and the ones it leaves out. Mark
-                    anything that isn't yours; your answer applies on every page
-                    where the detail appears.
-                  </p>
+                  <p class="out-hint">Select a detail to inspect its sources. Your answer applies across all pages.</p>
                 </header>
                 <div class="out-body" id="factsBody">
                   <div class="list-tools">
+                    <div id="factCategories" class="filter-chips" role="group" aria-label="Filter by category"></div>
                     <div id="factFilters" class="filter-chips" role="group" aria-label="Filter details by status"></div>
-                    <input id="factQuery" class="list-filter" type="search" placeholder="Filter details…" aria-label="Filter details" autocomplete="off" />
+                    <input id="factQuery" class="list-filter" type="search" placeholder="Search details or sources" aria-label="Filter details" autocomplete="off" />
                   </div>
                   <ul id="factAsk" class="fact-list"></ul>
-                  <details id="factMore" class="fact-more">
-                    <summary id="factMoreTitle"></summary>
-                    <div id="factRest" class="fact-groups"></div>
-                  </details>
+                  <div id="factRest" class="fact-groups"></div>
                   <p id="factEmpty" class="muted list-empty" hidden>No detail matches this filter.</p>
                   <div id="factDraftBar" class="claim-draft-bar" hidden>
                     <span id="factDraftCount"></span
@@ -421,23 +421,6 @@
                   <div id="consolidatedOutput"></div>
                 </div>
               </section>
-
-              <details id="outSearchLog" class="out-section technical-details">
-                <summary>How we searched</summary>
-              <details id="collectionTrail" class="collection-trail" hidden>
-                <summary id="collectionTrailSummary">Collection trail</summary>
-                <div id="collectionTrailList"></div>
-              </details>
-              <details class="diagnostics" hidden>
-                <summary>
-                  Collection log<span
-                    id="requestCount"
-                  ></span>
-                </summary>
-                <p id="scopeText" class="muted"></p>
-                <div id="diagnosticEvents"></div>
-              </details>
-              </details>
 
               <details id="technicalDetails" class="out-section technical-details" hidden>
                 <summary>Technical details for researchers</summary>

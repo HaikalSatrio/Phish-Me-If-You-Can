@@ -105,6 +105,43 @@ func TestCompanySocialLinkIsNotAnAccountSelfLink(t *testing.T) {
 	}
 }
 
+func TestLinkAggregatorListsPublishedAccounts(t *testing.T) {
+	body := `<title>Nadia</title><main><h1>Nadia</h1><a href="https://www.tiktok.com/@nadiaagnes"><span>TikTok</span></a><a href="https://www.instagram.com/nadiaagnes">Instagram</a><a href="https://www.tiktok.com/@someone_else">TikTok</a></main>`
+	page := NewPage(time.Second)
+	page.client = mockClient(body, "text/html", 200)
+	r := page.Collect(context.Background(), Query{URL: "https://linktr.ee/nadiaagnes", Budget: 1, DiscoverAccounts: true})
+	links := researchLinks(r.Profiles[0])
+	got := map[string]bool{}
+	for _, link := range links {
+		got[link.URL] = true
+	}
+	if !got["https://www.tiktok.com/@nadiaagnes"] || !got["https://www.instagram.com/nadiaagnes"] {
+		t.Fatalf("published account links missing: %+v", links)
+	}
+	if got["https://www.tiktok.com/@someone_else"] {
+		t.Fatalf("mismatched handle treated as a self-link: %+v", links)
+	}
+}
+
+func TestAggregatorHandleRequiresASingleCleanProfilePath(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://linktr.ee/nadiaagnes":              "nadiaagnes",
+		"https://www.linktr.ee/nadiaagnes/":         "nadiaagnes",
+		"https://linktr.ee/nadiaagnes?utm_source=x": "",
+		"https://linktr.ee/nadiaagnes/links":        "",
+		"https://example.com/nadiaagnes":            "",
+		"https://linktr.ee":                         "",
+	} {
+		u, err := cleanURL(raw)
+		if err != nil {
+			t.Fatalf("clean %s: %v", raw, err)
+		}
+		if got := aggregatorHandle(u); got != want {
+			t.Fatalf("aggregatorHandle(%s) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
 func TestAccountDiscoveryBoundsChainsAndPreservesOrigins(t *testing.T) {
 	for _, tc := range []struct{ budget, limit, want int }{{1, 5, 1}, {2, 5, 2}, {3, 5, 3}, {5, 2, 2}} {
 		calls := 0

@@ -117,7 +117,7 @@ func (p emailPlaces) contactSteps(t *findingTotals, places func([]string) []Plac
 		}
 		out = append(out, Step{
 			Text:   fmt.Sprintf("Remove %s from %s, or make %s private.", strings.ToLower(title[:1])+title[1:], pages(len(t.pageIDs)), them(len(t.pageIDs))),
-			Reason: "Strangers then can't contact you directly with a scam.",
+			Reason: "This limits where people can find your email address.",
 			Places: places(t.pageIDs),
 		})
 	}

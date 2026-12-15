@@ -14,6 +14,8 @@ const state = {
   factDraft: new Map(),
   // Output list filter for "Check these details": all, needs, counted or held.
   factFilter: "all",
+  factCategory: "All",
+  comparePlan: false,
   job: null,
   pending: null,
   story: { step: 0, values: ["", "", ""] },
@@ -307,6 +309,7 @@ function renderBriefing() {
   $("briefMessagesBlock").hidden = !messages.children.length;
 
   const steps = clear($("briefSteps"));
+  const additional = clear($("extraSteps"));
   for (const s of b.steps || []) {
     const li = node("li");
     const text = node("p");
@@ -324,8 +327,9 @@ function renderBriefing() {
       }
       li.append(places);
     }
-    steps.append(li);
+    (s.additional ? additional : steps).append(li);
   }
+  $("extraAdvice").hidden = !additional.children.length;
   $("briefOutcome").textContent = (state.output?.scenarios_generated ? b.outcome : b.score_outcome || b.outcome) || "";
   $("briefOutcome").hidden = !$("briefOutcome").textContent;
   // Smaller first steps: the least to hide to reach each lower level.
@@ -339,7 +343,7 @@ function renderBriefing() {
     stages.append(li);
   }
   $("briefStagesBlock").hidden = !stages.children.length;
-  $("briefStepsBlock").hidden = !steps.children.length && $("briefOutcome").hidden && !stages.children.length;
+  $("briefStepsBlock").hidden = !steps.children.length && !additional.children.length && $("briefOutcome").hidden && !stages.children.length;
   renderFacts();
   renderPosts();
 }
@@ -373,13 +377,34 @@ function factRow(f) {
     "li",
     `fact-row status-${f.status}${current === "NOT_MINE" ? " rejected" : ""}`,
   );
-  const head = node("div", "brief-row-head");
-  head.append(node("strong", "", f.value), node("span", "muted", f.label));
-  li.append(head);
-  if (f.note) li.append(node("p", "", f.note));
+  const fold = node("details", "detail-fold");
+  fold.open = Boolean(draft) || f.status === "needs_confirmation";
+  const head = node("summary", "detail-line");
+  const sources = [...new Set((f.places || []).map((p) => p.url ? sourceLabel(p.url) : p.kind || p.name))];
+  const status = { needs: "Needs review", counted: "Counted", held: "Not counted" }[factFilterKey(f)];
+  head.append(node("span", "muted", f.label), node("strong", "", f.value),
+    node("span", "detail-sources", sources.join(" · ")), node("small", "", draft ? "Draft" : status));
+  const body = node("div", "detail-expanded");
+  fold.append(head, body);
+  li.append(fold);
+  if (f.note) body.append(node("p", "", f.note));
   if (f.quote && f.quote !== f.value)
-    li.append(node("small", "muted fact-quote", `“${f.quote}”`));
-  if (f.places?.length) li.append(placeList(f.places));
+    body.append(node("small", "muted fact-quote", `“${f.quote}”`));
+  if (f.places?.length) body.append(placeList(f.places, f.places.length));
+  const match = f.status !== "not_mine" && graphFactMatch(state.view?.confirmed_graph, f);
+  if (match) {
+    const map = node("button", "text-button", "View in Map ↗");
+    map.type = "button";
+    map.addEventListener("click", () => {
+      $("includeUnconfirmed").checked = false;
+      $("includeDerived").checked = true;
+      state.graphHidden.delete(match.category);
+      state.graphSelected = match.id;
+      state.comparePlan = false;
+      showOutputMenu("map");
+    });
+    body.append(map);
+  }
   const choices = node("div", "claim-decisions");
   choices.setAttribute("aria-label", `Is ${f.value} yours?`);
   const options =
@@ -405,7 +430,7 @@ function factRow(f) {
     choices.append(button);
   }
   if (draft) choices.append(node("small", "muted", "draft"));
-  li.append(choices);
+  body.append(choices);
   return li;
 }
 function renderPosts() {
@@ -486,27 +511,62 @@ const FACT_FILTERS = [
   ["counted", "Counted"],
   ["held", "Not counted"],
 ];
-const FACT_GROUP_OPEN = 4;
+const DETAIL_GROUPS = {
+  "Identity": ["name", "username", "profile_display_name", "alias", "identifier", "birth_info", "birth_place"],
+  "Work & study": ["workplace", "role", "employment", "occupation", "public_office", "education", "organization_label"],
+  "Interests & events": ["hobby", "community", "membership", "public_event", "event_label", "hashtag"],
+  "Contact": ["email", "page_email", "phone", "website", "messaging_account", "direct_message"],
+  "Places": ["location", "location_label", "place_visited"],
+  "Relationships": ["professional_relationship", "personal_relationship"],
+};
+function detailGroup(f) {
+  return Object.keys(DETAIL_GROUPS).find((g) => DETAIL_GROUPS[g].includes(f.category)) || "Other";
+}
+function detailCategories(facts) {
+  const counts = new Map();
+  for (const f of facts) {
+    const key = detailGroup(f);
+    counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  const tabs = clear($("factCategories"));
+  for (const key of ["All", ...Object.keys(DETAIL_GROUPS), "Other"]) {
+    if (key !== "All" && !counts.has(key)) continue;
+    const active = key === state.factCategory;
+    const button = node("button", "filter-chip" + (active ? " chosen" : ""), key);
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(active));
+    button.append(node("span", "count-pill", String(key === "All" ? facts.length : counts.get(key))));
+    button.addEventListener("click", () => {
+      state.factCategory = key;
+      renderFacts();
+    });
+    tabs.append(button);
+  }
+}
+
 function factFilterKey(f) {
   if (f.status === "needs_confirmation") return "needs";
   return f.status === "counted" || f.status === "mine" ? "counted" : "held";
 }
 function factMatches(f, query) {
   if (!query) return true;
-  return [f.value, f.label, f.note, f.quote, ...(f.places || []).map((p) => p.name)]
+  return [f.value, f.label, f.note, f.quote, ...(f.places || []).flatMap((p) => [p.name, p.url, p.kind])]
     .filter(Boolean)
     .join(" ")
     .toLowerCase()
     .includes(query);
 }
 function renderFacts() {
-  const facts = state.view?.facts || [];
+  const all = state.view?.facts || [];
+  detailCategories(all);
+  const facts = state.factCategory === "All" ? all : all.filter((f) => detailGroup(f) === state.factCategory);
   const query = ($("factQuery").value || "").trim().toLowerCase();
   const filter = state.factFilter;
   const chips = clear($("factFilters"));
+  chips.hidden = filter === "all" && new Set(facts.map(factFilterKey)).size < 2;
   for (const [key, label] of FACT_FILTERS) {
     const n = key === "all" ? facts.length : facts.filter((f) => factFilterKey(f) === key).length;
-    if (key !== "all" && !n) continue;
+    if (key !== "all" && !n && key !== filter) continue;
     const chip = node("button", `filter-chip${filter === key ? " chosen" : ""}`);
     chip.type = "button";
     chip.setAttribute("aria-pressed", String(filter === key));
@@ -530,21 +590,15 @@ function renderFacts() {
       ask.append(factRow(f));
       continue;
     }
-    const kind = f.label || "Other";
+    const kind = detailGroup(f);
     if (!groups.has(kind)) groups.set(kind, []);
     groups.get(kind).push(f);
   }
-  let others = 0;
-  for (const [kind, items] of groups) {
-    others += items.length;
-    // Short groups stay open; long ones fold under their count, and open for
-    // a filter or an unsaved answer inside them.
+  for (const kind of [...Object.keys(DETAIL_GROUPS), "Other"]) {
+    const items = groups.get(kind);
+    if (!items) continue;
     const group = node("details", "fact-group");
-    group.open =
-      items.length <= FACT_GROUP_OPEN ||
-      !!query ||
-      filter !== "all" ||
-      items.some((f) => state.factDraft.has(factKey(f)));
+    group.open = true;
     const title = node("summary", "fact-group-title");
     title.append(node("span", "", kind), node("span", "count-pill", String(items.length)));
     const list = node("ul", "fact-list");
@@ -552,23 +606,8 @@ function renderFacts() {
     group.append(title, list);
     rest.append(group);
   }
-  $("factMoreTitle").textContent = ask.children.length
-    ? `All other details (${others})`
-    : `All details (${others})`;
-  $("factMore").hidden = !others;
-  // With nothing to ask, a closed fold under the heading looks like an empty
-  // section; show the list itself. A filter shows what it found.
-  if (
-    !ask.children.length ||
-    query ||
-    filter !== "all" ||
-    [...state.factDraft.keys()].some((k) =>
-      facts.some((f) => factKey(f) === k && f.status !== "needs_confirmation"),
-    )
-  )
-    $("factMore").open = true;
-  $("factEmpty").hidden = !facts.length || shown.length > 0;
-  $("factsBlock").hidden = !facts.length;
+  $("factEmpty").hidden = !all.length || shown.length > 0;
+  $("factsBlock").hidden = !all.length;
   const n = state.factDraft.size;
   $("factDraftBar").hidden = !n;
   $("factDraftCount").textContent = n ? `${plural(n, "answer")} not saved yet` : "";
@@ -901,6 +940,7 @@ async function showInlineReport(show) {
   $("openReport").hidden = !show;
   // Deep Search sits beside the case title on the results, in plain view.
   $("caseDeeper").hidden = !show;
+  if (!show) mapObserver?.disconnect();
   if (show) {
     const id = state.view.id;
     $("consolidatedOutput").textContent = "Loading output…";
@@ -939,6 +979,8 @@ async function openCase(id) {
   clear($("generatedScenarios")).hidden = true;
   $("generateScenarios").hidden = true;
   state.factFilter = "all";
+  state.factCategory = "All";
+  state.comparePlan = false;
   $("factQuery").value = "";
   $("evidenceQuery").value = "";
   state.freshFacts = new Set();
@@ -993,8 +1035,6 @@ async function openCase(id) {
   $("resultQuery").value = "";
   renderCandidates();
   renderDetail();
-  renderGraph();
-  renderDiagnostics();
   updateDraftBar();
   showInlineReport(false);
   await refreshHistoryCount();
@@ -1808,39 +1848,6 @@ async function startDeeperSearch() {
     [name, company].filter(Boolean).join(" · ") || deeper.url;
   watchJob(job);
 }
-function renderDiagnostics() {
-  const s = state.view.snapshot.search;
-  const steps = s?.research || [];
-  $("collectionTrail").hidden = !steps.length;
-  const visited = steps.filter((step) => ["fetch_seed", "fetch_result", "follow_link"].includes(step.action));
-  const blocked = visited.filter((step) => step.status === "BLOCKED").length;
-  $("collectionTrailSummary").textContent = `Collection trail · ${visited.length} page checks${blocked ? ` · ${blocked} blocked` : ""}`;
-  const trail = clear($("collectionTrailList"));
-  for (const step of steps) {
-    const row = node("div", "collection-step");
-    row.append(node("span", "collection-status " + step.status.toLowerCase(), step.status), node("strong", "", step.action.replaceAll("_", " ")));
-    if (step.url) row.append(safeLink(step.url));
-    if (step.query) row.append(node("p", "", step.query));
-    row.append(node("p", "muted", step.reason));
-    if (step.from_url) row.append(node("small", "muted", "Linked from " + step.from_url));
-    trail.append(row);
-  }
-  $("requestCount").textContent = "";
-  $("scopeText").textContent =
-    s?.scope || "Scope follows the evidence in the imported snapshot.";
-  const list = clear($("diagnosticEvents"));
-  for (const e of s?.events || []) {
-    const row = node("div", "diagnostic-event");
-    row.append(
-      node("span", "", e.operation),
-      node("span", "", e.status),
-      node("span", "", e.detail),
-    );
-    list.append(row);
-  }
-  if (!list.children.length)
-    list.append(node("p", "muted", "No collection events in this snapshot."));
-}
 function svgNode(tag, attrs, text) {
   const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
   for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
@@ -1923,30 +1930,20 @@ const GRAPH_SCOPES = {
   "near-name": "Read from text right next to the subject's name.",
   page: "Read elsewhere on a page that mentions the subject; describes the setting, not necessarily the subject.",
 };
-const GRAPH_FACT_LIMIT = 90;
-const GRAPH_CATEGORY_LIMIT = 18;
 function graphBase() {
-  return $("includeUnconfirmed").checked
+  return !state.comparePlan && $("includeUnconfirmed").checked
     ? state.view.graph
     : state.view.confirmed_graph;
 }
 // Facts after the derived-clue switch, before category filters. People named
 // in the captions are entities and belong in the same column.
 function graphFacts(graph) {
-  const derived = $("includeDerived").checked;
+  const derived = state.comparePlan || $("includeDerived").checked;
   return (graph.nodes || []).filter(
     (n) =>
       (n.kind === "fact" || n.kind === "person") &&
       (derived || n.status !== "DERIVED"),
   );
-}
-function factRank(a, b) {
-  const shared = (b.accounts || []).length - (a.accounts || []).length;
-  if (shared) return shared;
-  const derived =
-    (a.status === "DERIVED" ? 1 : 0) - (b.status === "DERIVED" ? 1 : 0);
-  if (derived) return derived;
-  return a.label.localeCompare(b.label);
 }
 function statusText(n) {
   if (n.status === "DERIVED") return "Clue read from text";
@@ -1976,261 +1973,158 @@ function renderGraphFilters(facts) {
     box.append(b);
   }
 }
-function graphLabelLines(label, limit) {
-  const chars = Array.from(label);
-  if (chars.length <= limit) return [label];
-  let split = chars.slice(0, limit + 1).lastIndexOf(" ");
-  if (split < limit / 2) split = limit;
-  const rest = chars.slice(split).join("").trim();
-  return [chars.slice(0, split).join(""), Array.from(rest).length > limit ? Array.from(rest).slice(0, limit - 1).join("") + "…" : rest];
+// A merged fact may have multiple owners. Match only unambiguous actions
+// and mark the specific account link, never all sources of the same value.
+function graphFactMatch(graph, fact, owner) {
+  const aliases = { public_event: "event_label", workplace: "organization_label", email: "page_email", location: "location_label" };
+  const matches = (graph?.nodes || []).filter((n) =>
+    n.kind === "fact" && n.label.toLowerCase() === fact.value.toLowerCase() &&
+    (n.type === fact.category || n.type === aliases[fact.category]) &&
+    (!owner || (n.accounts?.includes(owner) &&
+      fact.evidence_ids?.some((id) => n.evidence_ids?.includes(id)))));
+  return matches.length === 1 ? matches[0] : null;
 }
+function projectedLinks(graph, option) {
+  if (!option?.actions?.length) return null;
+  const links = new Map();
+  for (const a of option.actions) {
+    const owner = "account:" + a.candidate_id;
+    const fact = graphFactMatch(graph, a, owner);
+    if (!fact || !graph.edges?.some(e => e.from === owner && e.to === fact.id)) return null;
+    if (!links.has(fact.id)) links.set(fact.id, new Set());
+    links.get(fact.id).add(owner);
+  }
+  return links;
+}
+
+let mapObserver;
+function drawConnections(canvas, svg, connections) {
+  if (!svg.clientWidth) return;
+  const rect = canvas.getBoundingClientRect();
+  const points = new Map();
+  for (const [source, target] of connections) {
+    for (const el of [source, target]) {
+      if (!points.has(el)) points.set(el, el.getBoundingClientRect());
+    }
+  }
+  svg.replaceChildren();
+  for (const [source, target, style] of connections) {
+    const a = points.get(source), b = points.get(target);
+    const x = a.right - rect.left, y = a.top + a.height / 2 - rect.top;
+    const X = b.left - rect.left, Y = b.top + b.height / 2 - rect.top;
+    const mid = (x + X) / 2;
+    svg.append(svgNode("path", { class: style, d: `M${x},${y} C${mid},${y} ${mid},${Y} ${X},${Y}` }));
+  }
+}
+
 function renderGraph() {
   if (!state.view) return;
-  const graph = graphBase();
+  mapObserver?.disconnect();
+  const graph = graphBase() || { nodes: [], edges: [] };
   const canvas = clear($("graphCanvas"));
   const nodes = graph.nodes || [];
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const accounts = nodes.filter((n) => n.kind === "account").slice(0, 24);
-  const allFacts = graphFacts(graph);
-  renderGraphSummary(graph, allFacts);
-  renderGraphFilters(allFacts);
-  if (state.graphSelected && !byId.has(state.graphSelected))
-    state.graphSelected = null;
-  if (!accounts.length) {
-    canvas.append(
-      node(
-        "p",
-        "empty-detail",
-        "No accounts match this view. Confirm identities or include unconfirmed candidates.",
-      ),
-    );
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  const option = state.view.report?.remediation?.options?.[0];
+  const plan = projectedLinks(state.view.confirmed_graph, option);
+  $("mapMode").hidden = !plan;
+  const compare = !!plan && state.comparePlan;
+  $("mapCurrent").setAttribute("aria-pressed", String(!compare));
+  $("mapCompare").setAttribute("aria-pressed", String(compare));
+  $("mapFilters").hidden = compare;
+  const all = graphFacts(graph);
+  renderGraphFilters(all);
+  const facts = all.filter(n => compare || !state.graphHidden.has(n.category));
+  renderGraphSummary(graph, facts);
+  const note = $("mapNote");
+  note.textContent = compare
+    ? `Projected PES ${state.view.report.remediation.pes_before} → ${option.pes_after}. “Hide” marks proposed removals. The snapshot stays unchanged.`
+    : option?.actions?.length && !plan
+      ? "Some actions could not be linked to specific evidence. Comparison unavailable."
+      : "Select a page or detail to see its sources.";
+  const accounts = nodes.filter(n => n.kind === "account");
+  const visible = new Set([...accounts, ...facts].map(n => n.id));
+  if (!visible.has(state.graphSelected)) state.graphSelected = null;
+  if (!accounts.length || !facts.length) {
+    canvas.append(node("p", "empty-detail", !accounts.length ? "No confirmed pages. Review pages or include unconfirmed candidates." : "No details match these filters."));
     renderGraphDetail(graph, byId);
     return;
   }
-  // Rows: a header per category, then its facts, best first.
-  const rows = [];
-  let shown = 0;
-  for (const [cat, label] of GRAPH_CATEGORIES) {
-    if (state.graphHidden.has(cat)) continue;
-    const group = allFacts.filter((n) => n.category === cat).sort(factRank);
-    if (!group.length) continue;
-    const room = Math.max(
-      0,
-      Math.min(GRAPH_CATEGORY_LIMIT, GRAPH_FACT_LIMIT - shown),
-    );
-    const visible = group.slice(0, room);
-    shown += visible.length;
-    rows.push({ header: label, cat, total: group.length });
-    for (const n of visible) rows.push({ fact: n });
-    if (group.length > visible.length)
-      rows.push({ more: group.length - visible.length, cat });
-  }
-  const rowY = [];
-  let y = 58;
-  for (const r of rows) {
-    y += r.header ? 48 : r.more ? 32 : 92;
-    rowY.push(y);
-  }
-  const height = Math.max(460, y + 60, accounts.length * 104 + 140);
-  const W = 1280,
-    SX = 110,
-    AX = 450,
-    FX = 980;
-  const svg = svgNode("svg", {
-    viewBox: `0 0 ${W} ${height}`,
-    role: "img",
-    "aria-label": "Map of accounts and the facts and clues they expose",
-    class: state.graphSelected ? "has-selection" : "",
-  });
-  const pos = new Map();
-  const root = nodes.find((n) => n.kind === "subject");
-  if (root) pos.set(root.id, { x: SX, y: 150 });
-  const targets = new Map(rows.flatMap((r,i) => r.fact ? [[r.fact.id,rowY[i]]] : []));
-  const center = (n) => {
-    const ys = (graph.edges || []).filter((e) => e.from === n.id && targets.has(e.to)).map((e) => targets.get(e.to));
-    return ys.length ? ys.reduce((a,b) => a+b,0) / ys.length : height / 2;
-  };
-  accounts.sort((a,b) => center(a)-center(b));
-  accounts.forEach((n, i) =>
-    pos.set(n.id, { x: AX, y: 150 + i * 104 }),
-  );
-  rows.forEach((r, i) => {
-    if (r.fact) pos.set(r.fact.id, { x: FX, y: rowY[i] });
-  });
-  const sel = state.graphSelected;
-  const linked = new Set(sel ? [sel] : []);
-  for (const e of graph.edges || [])
-    if (sel && (e.from === sel || e.to === sel)) {
-      linked.add(e.from);
-      linked.add(e.to);
+  const selected = state.graphSelected || facts.find(n => plan?.has(n.id))?.id || facts[0].id;
+  state.graphSelected = selected;
+  const related = new Set([selected]);
+  const edges = (graph.edges || []).filter(e => visible.has(e.from) && visible.has(e.to));
+  for (const e of edges) {
+    if (e.from === selected || e.to === selected) {
+      related.add(e.from);
+      related.add(e.to);
     }
-  const edgeLayer = svgNode("g", {});
-  for (const e of graph.edges || []) {
-    const a = pos.get(e.from),
-      b = pos.get(e.to);
-    if (!a || !b) continue;
-    const fromNode = byId.get(e.from),
-      toNode = byId.get(e.to);
-    const pending =
-      (fromNode?.kind === "account" &&
-        fromNode.identity_state !== "ACCEPTED") ||
-      (toNode?.kind === "account" && toNode.identity_state !== "ACCEPTED");
-    let d;
-    if (fromNode?.kind === "fact" && toNode?.kind === "fact") {
-      // A post revealing a caption clue: a loop on the right of the column.
-      const x = FX + 180;
-      d = `M${x} ${a.y} C${x + 55} ${a.y} ${x + 55} ${b.y} ${x} ${b.y}`;
-    } else {
-      const x1 = a.x + (fromNode?.kind === "subject" ? 90 : 130),
-        x2 = b.x - (toNode?.kind === "fact" ? 180 : 130),
-        mid = (x1 + x2) / 2;
-      d = `M${x1} ${a.y} C${mid} ${a.y} ${mid} ${b.y} ${x2} ${b.y}`;
-    }
-    const active = sel && (e.from === sel || e.to === sel);
-    edgeLayer.append(
-      svgNode("path", {
-        d,
-        class:
-          "graph-edge" +
-          " edge-" + (toNode?.category || fromNode?.category || "account") +
-          (e.kind === "suggests" ? " derived" : "") +
-          (pending ? " pending" : "") +
-          (active ? " active" : ""),
-      }),
-    );
   }
-  svg.append(edgeLayer);
-  for (const [x, label] of [[SX, "SUBJECT"], [AX, "PUBLIC ACCOUNTS"], [FX, "EVIDENCE, CLUES & PEOPLE"]]) {
-    svg.append(svgNode("text", { x, y: 28, "text-anchor": "middle", class: "graph-column-label" }, label));
-  }
-  const select = (id) => {
-    state.graphSelected = state.graphSelected === id ? null : id;
-    renderGraph();
-    // When the panel sits under the map, bring the details into view.
-    const panel = $("graphDetail");
-    if (state.graphSelected && panel.offsetTop > $("graphCanvas").offsetTop)
-      panel.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  };
-  const box = (n, p, w, cls, labelCls, max) => {
-    const g = svgNode("g", {
-      class:
-        "graph-node" +
-        (sel === n.id ? " selected" : "") +
-        (sel && !linked.has(n.id) ? " dim" : ""),
-      tabindex: "0",
-      role: "button",
-      "aria-label": `${n.label}${n.category ? ", " + n.category : ""}${n.status ? ", " + statusText(n) : ""}`,
+  const svg = svgNode("svg", { "aria-hidden": "true" });
+  const left = node("div", "map-sites"), right = node("div", "map-facts");
+  const buttons = new Map();
+  const siteLabel = (n) => n?.url ? host(n.url) : n?.label || "Unknown page";
+  const siteCounts = new Map();
+  const edgeCounts = new Map();
+  for (const n of accounts) siteCounts.set(siteLabel(n), (siteCounts.get(siteLabel(n)) || 0) + 1);
+  for (const e of edges) edgeCounts.set(e.from, (edgeCounts.get(e.from) || 0) + 1);
+  for (const n of [...accounts, ...facts]) {
+    const site = n.kind === "account";
+    const affected = compare && plan.get(n.id);
+    const active = related.has(n.id);
+    const button = node("button", "map-node" + (active ? " linked" : "") + (affected ? " projected" : ""));
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(n.id === selected));
+    const owners = n.accounts || [];
+    const text = node("span", "map-name", site && siteCounts.get(siteLabel(n)) === 1 ? siteLabel(n) : n.label);
+    if (!site) text.append(node("small", "map-mobile", owners.map(id => byId.get(id)).filter(Boolean).map(siteLabel).join(" · ")));
+    if (site && n.identity_state !== "ACCEPTED") text.append(node("small", "", "Unconfirmed"));
+    if (!site && n.status !== "OBSERVED") text.title = statusText(n);
+    if (state.freshFacts.has(n.id)) text.append(node("small", "", "New"));
+    const count = site ? String(edgeCounts.get(n.id) || 0) : affected ? `Hide ${affected.size}/${owners.length}` : "×" + owners.length;
+    button.append(text, node("small", "", count));
+    button.title = n.label;
+    button.addEventListener("click", () => {
+      state.graphSelected = n.id;
+      renderGraph();
+      const selectedButton = canvas.querySelector('[aria-pressed="true"]');
+      selectedButton?.focus({ preventScroll: true });
+      if (window.matchMedia?.("(max-width: 760px)").matches) $("graphDetail").scrollIntoView({block:"nearest"});
     });
-    g.append(
-      svgNode("rect", {
-        x: p.x - w / 2,
-        y: p.y - 28,
-        width: w,
-        height: 56,
-        rx: 10,
-        class: cls,
-      }),
-    );
-    if (n.kind === "fact")
-      g.append(
-        svgNode("circle", {
-          cx: p.x - w / 2 + 16,
-          cy: p.y,
-          r: 4.5,
-          class: "cat-dot cat-" + n.category,
-        }),
-      );
-    // Leave room for the "×2" shared badge.
-    if ((n.accounts || []).length > 1) max -= 4;
-    const lines = graphLabelLines(n.label, max);
-    lines.forEach((text, i) => g.append(
-      svgNode(
-        "text",
-        {
-          x: n.kind === "fact" ? p.x - w / 2 + 32 : p.x,
-          y: p.y + (lines.length === 1 ? 5 : -4 + i * 19),
-          "text-anchor": n.kind === "fact" ? "start" : "middle",
-          class: labelCls,
-        },
-        text,
-      ),
-    ));
-    if ((n.accounts || []).length > 1)
-      g.append(
-        svgNode(
-          "text",
-          {
-            x: p.x + w / 2 - 10,
-            y: p.y + 4,
-            "text-anchor": "end",
-            class: "graph-count",
-          },
-          "×" + n.accounts.length,
-        ),
-      );
-    g.append(svgNode("title", {}, n.label));
-    g.addEventListener("click", () => select(n.id));
-    g.addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter" || ev.key === " ") {
-        ev.preventDefault();
-        select(n.id);
-      }
-    });
-    svg.append(g);
-  };
-  if (root)
-    box(root, pos.get(root.id), 180, "graph-subject", "graph-root-label", 20);
-  for (const n of accounts)
-    box(
-      n,
-      pos.get(n.id),
-      260,
-      "graph-account" + (n.identity_state !== "ACCEPTED" ? " pending" : ""),
-      "graph-label",
-      30,
-    );
-  rows.forEach((r, i) => {
-    const yy = rowY[i];
-    if (r.header) {
-      svg.append(
-        svgNode(
-          "text",
-          { x: FX - 180, y: yy + 4, class: "graph-group cat-text-" + r.cat },
-          `${r.header.toUpperCase()} · ${r.total}`,
-        ),
-      );
-    } else if (r.more) {
-      svg.append(
-        svgNode(
-          "text",
-          { x: FX - 180, y: yy + 2, class: "graph-more" },
-          `+${r.more} more in the JSON export`,
-        ),
-      );
-    } else {
-      const n = r.fact;
-      box(
-        n,
-        { x: FX, y: yy },
-        360,
-        "graph-fact" +
-          (n.status === "DERIVED" ? " derived" : "") +
-          (n.status !== "DERIVED" &&
-          n.status !== "OBSERVED" &&
-          n.status !== "ACCEPTED"
-            ? " unverified"
-            : "") +
-          ((n.accounts || []).length > 1 ? " shared" : "") +
-          (state.freshFacts.has(n.id) ? " fresh" : ""),
-        "graph-label",
-        39,
-      );
-    }
-  });
-  canvas.append(svg);
+    buttons.set(n.id, button);
+    (site ? left : right).append(button);
+  }
+  canvas.append(svg, left, right);
+  const connections = edges.map(e => [
+    buttons.get(e.from), buttons.get(e.to),
+    compare && plan.get(e.to)?.has(e.from) ? "projected" : e.from === selected || e.to === selected ? "linked" : "",
+  ]);
+  if (typeof ResizeObserver !== "undefined") {
+    const draw = () => drawConnections(canvas, svg, connections);
+    mapObserver = new ResizeObserver(draw);
+    mapObserver.observe(canvas);
+    mapObserver.observe(left);
+    draw();
+  }
   renderGraphDetail(graph, byId);
+  const affected = plan?.get(selected);
+  if (affected) $("graphDetail").append(node("p", "muted", `Proposed removal from ${plural(affected.size, "page")}.`));
+  if (option && !$("briefStepsBlock").hidden) {
+    const go = node("button", "text-button", "See the fix plan →");
+    go.type = "button";
+    go.addEventListener("click", () => showOutputMenu("fix"));
+    $("graphDetail").append(go);
+  }
   persistWorkspace();
 }
+
+$("mapCurrent").addEventListener("click", () => {
+  state.comparePlan = false;
+  renderGraph();
+});
+$("mapCompare").addEventListener("click", () => {
+  state.comparePlan = true;
+  renderGraph();
+});
 function renderGraphDetail(graph, byId) {
   const panel = clear($("graphDetail"));
   const n = state.graphSelected && byId.get(state.graphSelected);
@@ -2388,7 +2282,7 @@ function plural(n, word) {
 function renderGraphSummary(graph, facts) {
   const summary = clear($("graphSummary"));
   const { accounts } = graphCounts(graph);
-  const confirmedOnly = !$("includeUnconfirmed").checked;
+  const confirmedOnly = state.comparePlan || !$("includeUnconfirmed").checked;
   const factCount = facts.filter((n) => n.kind === "fact").length;
   const people = facts.filter((n) => n.kind === "person").length;
   const derived = facts.filter((n) => n.status === "DERIVED" && n.kind === "fact").length;
@@ -3012,6 +2906,8 @@ $("factForm").addEventListener("submit", async (event) => {
     const count = state.factDraft.size;
     await saveFactAnswers($("factReason").value.trim());
     $("factDialog").close();
+    await showInlineReport(true);
+    showOutputMenu("details");
     toast(`Answers saved as a new snapshot (${plural(count, "detail")} updated).`);
   } catch (e) {
     toast(e.message, true);
@@ -3159,7 +3055,7 @@ function persistWorkspace() {
       caseId:state.view?.id || null, selected:state.selected, draft:[...state.draft], claims:[...state.claimDraft], facts:[...state.factDraft.values()],
       query:$("resultQuery").value, filter:$("candidateFilter").value,
       graphHidden:[...state.graphHidden], graphSelected:state.graphSelected,
-      unconfirmed:$("includeUnconfirmed").checked, derived:$("includeDerived").checked,
+      unconfirmed:$("includeUnconfirmed").checked, derived:$("includeDerived").checked, discover:$("discoverAccounts").checked,
       output:state.view ? !$("inlineReport").hidden : false, jobId:state.job?.id || null, story:state.story,
     }));
     return true;
@@ -3189,7 +3085,8 @@ async function restoreWorkspace() {
       state.graphSelected = saved.graphSelected || null;
       $("includeUnconfirmed").checked = saved.unconfirmed ?? true;
       $("includeDerived").checked = saved.derived ?? true;
-      renderCandidates(); renderDetail(); renderGraph(); updateDraftBar(); showTab();
+      $("discoverAccounts").checked = saved.discover ?? true;
+      renderCandidates(); renderDetail(); updateDraftBar(); showTab();
       if (saved.output && !changed()) await showInlineReport(true);
     } else if (!saved.caseId && saved.story?.values?.length === 3) {
       state.story = saved.story;
@@ -3491,10 +3388,9 @@ const OUTPUT_MENUS = [
   ["overview", "Overview", ["outSummary"]],
   ["details", "Your details", ["factsBlock", "outEvidence"]],
   ["fix", "Fix plan", ["briefStepsBlock"]],
-  ["why", "Why", ["briefFindingsBlock", "outScoreParts", "postsBlock"]],
-  ["scams", "Scam examples", ["outMessages"]],
   ["map", "Map", ["outMap"]],
-  ["more", "More", ["outSearchLog", "technicalDetails"]],
+  ["why", "Why", ["briefFindingsBlock", "outScoreParts", "postsBlock", "technicalDetails"]],
+  ["scams", "Scam examples", ["outMessages"]],
 ];
 function availableMenus() {
   return OUTPUT_MENUS.filter(([, , ids]) => ids.some((id) => !$(id).hidden));
@@ -3512,7 +3408,8 @@ function outputBadges() {
     const fit = (b.messages || []).filter((m) => m.possible).length;
     if (fit) badges.scams = { n: fit };
   }
-  if ((b.steps || []).length) badges.fix = { n: b.steps.length };
+  const mainSteps = (b.steps || []).filter((s) => !s.additional);
+  if (mainSteps.length) badges.fix = { n: mainSteps.length };
   return badges;
 }
 function renderOutputNav() {
@@ -3567,6 +3464,13 @@ function showOutputMenu(key, sectionId) {
   renderOutputNav();
   // The map is laid out while visible, so it fits the column it opens in.
   if (key === "map" && state.view?.graph) renderGraph();
+  else mapObserver?.disconnect();
+  const active = $("outputNav").querySelector?.('[aria-current="page"]');
+  if (active) {
+    const bar = $("outputNav");
+    if (active.offsetLeft < bar.scrollLeft || active.offsetLeft + active.offsetWidth > bar.scrollLeft + bar.clientWidth)
+      bar.scrollLeft = active.offsetLeft - 10;
+  }
   const target = sectionId ? $(sectionId) : $("inlineReport");
   if (sectionId || (target.getBoundingClientRect?.().top ?? 0) < 0) {
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -3577,19 +3481,43 @@ $("outputNext").addEventListener("click", () => {
   if ($("outputNext").dataset.menu) showOutputMenu($("outputNext").dataset.menu);
 });
 $("goFixPlan").addEventListener("click", () => showOutputMenu("fix"));
-// The score stays above every menu, small, so no menu loses its context.
+$("whyScore").addEventListener("click", () => showOutputMenu("why"));
+$("viewConnections").addEventListener("click", () => showOutputMenu("map"));
+
 function renderScoreStrip() {
   const strip = clear($("outScoreStrip"));
-  const b = state.view?.briefing || {};
-  if (b.scored && !changed()) {
-    strip.append(
-      node("span", `out-score level-${b.level_key}`, String(b.score_text || `${b.score} out of 100`).replace(" out of ", " / ")),
-      node("span", `badge level-${b.level_key}`, `${b.level} exposure`),
-    );
+  const { report, cards, facts } = state.view;
+  const b = state.view.briefing || {};
+  const confirmed = (cards || []).filter((c) => c.decision === "CONFIRM").length;
+  const plan = report?.remediation;
+  const option = plan?.options?.[0];
+  const scored = b.scored && !changed();
+  if (scored) {
+    const value = node("div", "score-value");
+    const scale = b.vector ? 10 : 100;
+    const [number, denominator] = (b.score_text || `${b.score} out of ${scale}`).split(" out of ");
+    value.append(node("strong", "", number), node("span", "", "/ " + denominator),
+      node("b", "level-" + b.level_key, b.level));
+    const meter = node("progress");
+    meter.max = scale;
+    meter.value = b.score;
+    meter.setAttribute("aria-label", "Personal exposure score");
+    strip.append(value, meter);
+    if (plan) strip.append(node("p", "muted", plural(plan.open_scenarios?.length || 0, "open scenario")));
+  } else {
+    strip.append(node("p", "", $("pesNote").textContent || "Not scored yet"));
   }
-  const confirmed = (state.view?.cards || []).filter((c) => c.decision === "CONFIRM").length;
-  if (confirmed) strip.append(node("span", "muted", `${confirmed} confirmed ${confirmed === 1 ? "page" : "pages"}`));
-  strip.hidden = !strip.children.length;
+  $("whyScore").hidden = !scored || !availableMenus().some(([key]) => key === "why");
+  $("outputCounts").textContent = plural(confirmed, "confirmed page") + " · " + plural((facts || []).length, "detail");
+  $("planSummary").hidden = !scored || !option?.actions?.length;
+  if (!$("planSummary").hidden) {
+    const labels = option.categories.map((c) => ({
+      role: "job role", public_event: "event details", workplace: "workplace",
+      email: "email address", hobby: "interests", education: "education details",
+    }[c] || typeName(c).toLowerCase()));
+    $("planTitle").textContent = "Hide your " + new Intl.ListFormat("en").format(labels) + ".";
+    $("planImpact").textContent = `${plural(option.actions.length, "edit")} across ${plural(new Set(option.actions.map(a => a.candidate_id)).size, "page")} · Projected PES ${plan.pes_before} → ${option.pes_after} · Cost ${option.cost}`;
+  }
 }
 // The overview's profile: who the pages say you are, in a few short rows.
 // Only details you haven't rejected are used; contacts found away from your
@@ -3658,7 +3586,7 @@ function renderOverviewCards() {
   const p = state.view?.profile || {};
   const card = node("li", "glance-card");
   const head = node("div", "glance-head");
-  head.append(node("p", "eyebrow", "YOU, FROM YOUR PUBLIC PAGES"), node("h4", "glance-name", glanceName()));
+  head.append(node("h3", "glance-title", "You, from your public pages"), node("h4", "glance-name", glanceName()));
   const line = glanceLine(p);
   if (line) head.append(node("p", "glance-line", line));
   card.append(head);
@@ -3705,14 +3633,13 @@ function renderOverviewCards() {
     rows.append(row);
   }
   if (rows.children.length) card.append(rows);
-  const go = node("button", "text-button glance-go", "See all your details →");
+  const go = node("button", "text-button glance-go", "Your details →");
   go.type = "button";
   go.addEventListener("click", () => showOutputMenu("details"));
   card.append(go);
   box.append(card);
   box.hidden = !rows.children.length && !line;
-  const b = state.view?.briefing || {};
-  $("goFixPlan").hidden = !(b.steps || []).length;
+  $("goFixPlan").hidden = $("briefStepsBlock").hidden;
 }
 // The username a confirmed profile shows, from the server's clues for it.
 function deeperHandle(card) {

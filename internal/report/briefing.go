@@ -100,9 +100,10 @@ type Message struct {
 
 // Step is one concrete action, with the pages where it applies.
 type Step struct {
-	Text   string  `json:"text"`
-	Reason string  `json:"reason,omitempty"`
-	Places []Place `json:"places,omitempty"`
+	Additional bool    `json:"additional,omitempty"`
+	Text       string  `json:"text"`
+	Reason     string  `json:"reason,omitempty"`
+	Places     []Place `json:"places,omitempty"`
 }
 
 // Place is a page where a step applies.
@@ -532,6 +533,11 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 	}
 	if contact != "" && !covered[contact] {
 		b.Steps = append(b.Steps, emails.contactSteps(totals[contact], places)...)
+		if cut != nil {
+			for i := range b.Steps {
+				b.Steps[i].Additional = true
+			}
+		}
 	}
 	if cut != nil {
 		byBucket := map[string]*findingTotals{}
