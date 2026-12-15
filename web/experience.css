@@ -600,21 +600,6 @@ body.has-case .workspace {
 .brief-messages > li.possible .brief-status {
   color: #ccc;
 }
-.graph-subject {
-  fill: #d0d0d0;
-  stroke: #ddd;
-}
-.graph-account,
-.graph-fact {
-  fill: #171719;
-  stroke: #777;
-}
-.graph-label {
-  fill: #ccc;
-}
-.graph-root-label {
-  fill: #111;
-}
 .inline-report iframe {
   background: transparent;
   border-radius: 18px;
@@ -647,45 +632,15 @@ body.has-case .workspace {
   border-color: #ffffff18;
   color: #bbb;
 }
-.graph-account,
-.graph-account.confirmed,
-.graph-fact,
-.graph-fact.derived,
-.graph-edge,
-.graph-edge.confirmed {
-  stroke: #777;
-}
 .cat-identity { fill: #8ab4ff; background: #8ab4ff; }
 .cat-contact { fill: #ff9b9b; background: #ff9b9b; }
 .cat-affiliation { fill: #86d5bd; background: #86d5bd; }
 .cat-routine { fill: #e8c07c; background: #e8c07c; }
 .cat-social { fill: #c0a1f0; background: #c0a1f0; }
 .cat-other { fill: #bdc7d5; background: #bdc7d5; }
-.cat-text-identity { fill: #8ab4ff; }
-.cat-text-contact { fill: #ff9b9b; }
-.cat-text-affiliation { fill: #86d5bd; }
-.cat-text-routine { fill: #e8c07c; }
-.cat-text-social { fill: #c0a1f0; }
-.cat-text-other { fill: #bdc7d5; }
-.graph-body { grid-template-columns: minmax(0, 1fr); }
-.graph-canvas { max-height: 720px; margin-top: 12px; border: 1px solid #ffffff12; border-radius: 14px; background: #0a0c10b3; }
-.graph-canvas svg { min-width: 1120px; }
+.graph-canvas { margin-top: 12px; border: 1px solid #ffffff12; border-radius: 14px; background: #0a0c10b3; }
 .graph-detail { position: static; margin-top: 0; }
-.graph-label { fill: #edf0f5; font-size: 14px; }
-.graph-column-label { fill: #9da8ba; font-size: 11px; letter-spacing: 0.12em; }
-.graph-account, .graph-fact, .graph-fact.derived { fill: #171d28; stroke: #65758e; }
-.graph-subject { fill: #d8e5fb; stroke: #a6c6fa; }
-.graph-edge { opacity: 0.65; stroke-width: 1.6; }
-.graph-edge.edge-identity { stroke: #8ab4ff; }
-.graph-edge.edge-contact { stroke: #ff9b9b; }
-.graph-edge.edge-affiliation { stroke: #86d5bd; }
-.graph-edge.edge-routine { stroke: #e8c07c; }
-.graph-edge.edge-social { stroke: #c0a1f0; }
-.graph-edge.edge-other, .graph-edge.edge-account { stroke: #a0b3d0; }
-.graph-canvas svg.has-selection .graph-edge.active { stroke: #e1eaff; stroke-width: 2.4; }
-.graph-node:focus-visible rect, .graph-node.selected rect { stroke: #c3d8ff; stroke-width: 2; }
 .graph-detail blockquote { background: #ffffff06; color: #d4dae5; border-color: #86d5bd; }
-.legend-derived { background: #171d28; border-color: #a0b3d0; }
 .results-search { display: grid; grid-template-columns: auto minmax(200px, 1fr) auto; gap: 16px; align-items: center; margin: 0 0 22px; }
 .results-search > label { color: #dbdbe0; font-size: 0.86rem; }
 .results-search-field { position: relative; }
@@ -697,7 +652,6 @@ body.has-case .workspace {
 @media (max-width: 650px) {
   .results-search { grid-template-columns: 1fr auto; gap: 10px; }
   .results-search-field { grid-column: 1 / -1; grid-row: 2; }
-  .graph-canvas { max-height: 65vh; }
 }
 
 .source-note,
@@ -744,9 +698,6 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 .candidate-pick { position: absolute; right: 14px; bottom: 12px; width: 28px; height: 28px; display: grid; place-items: center; padding: 0; border: 1px solid #ffffff30; border-radius: 50%; color: #bfc9da; background: #ffffff06; font-size: 20px; line-height: 1; cursor: pointer; }
 .candidate-pick.picked { color: #b3e5d2; background: #86d5bd15; border-color: #86d5bd60; }
 .candidate-pick:focus-visible { outline: 2px solid #b4c8ee; outline-offset: 3px; }
-.graph-canvas svg { min-width: 1120px; }
-.graph-edge { opacity: 0.42; }
-.graph-node.dim { opacity: 0.45; }
 #nextQuestion { display: none !important; }
 
 #pesNote { display: none; }
@@ -891,10 +842,6 @@ dialog label input:not([type="checkbox"]):not([type="radio"]) {
 #outSearchLog > summary { cursor: pointer; }
 #outSearchLog .collection-trail { margin-top: 12px; }
 #outScoreParts .pes-breakdown { margin: 0; }
-/* In the results the map fits the column instead of scrolling sideways; it
-   only scrolls on screens too narrow to read it. */
-#outMap .graph-canvas { max-height: none; }
-#outMap .graph-canvas svg { min-width: 760px; }
 #outScoreParts .pes-breakdown-head { flex-wrap: wrap; gap: 4px 16px; }
 #outScoreParts #pesMethod { min-width: 0; overflow-wrap: anywhere; }
 

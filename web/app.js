@@ -22,6 +22,10 @@ const state = {
   freshFacts: new Set(),
   graphHidden: new Set(),
   graphSelected: null,
+  // Map groups the reader expanded past the first screenful, and the ones they
+  // folded away.
+  mapLimit: {},
+  mapClosed: new Set(),
   output: null,
   restoring: false,
   // Candidate list: which relevance groups are open and how many rows each shows.
@@ -940,7 +944,6 @@ async function showInlineReport(show) {
   $("openReport").hidden = !show;
   // Deep Search sits beside the case title on the results, in plain view.
   $("caseDeeper").hidden = !show;
-  if (!show) mapObserver?.disconnect();
   if (show) {
     const id = state.view.id;
     $("consolidatedOutput").textContent = "Loading output…";
@@ -1997,117 +2000,315 @@ function projectedLinks(graph, option) {
   return links;
 }
 
-let mapObserver;
-function drawConnections(canvas, svg, connections) {
-  if (!svg.clientWidth) return;
-  const rect = canvas.getBoundingClientRect();
-  const points = new Map();
-  for (const [source, target] of connections) {
-    for (const el of [source, target]) {
-      if (!points.has(el)) points.set(el, el.getBoundingClientRect());
-    }
+// The map is a grouped list, not a node-link diagram: one row per detail,
+// grouped by the kind of exposure it is, with the pages it was found on and
+// the points it contributes to the score. A caption is a source, so posts fold
+// into one group instead of competing with the details they produced.
+const MAP_GROUP_LIMIT = 8;
+const MAP_STATUS_RANK = { OBSERVED: 0, ACCEPTED: 0, UNVERIFIED: 1, DERIVED: 2 };
+
+// Shapley values name each scored fact by value and evidence ID; a map row
+// takes the strongest match so "+0.42 pts" is that detail's own contribution.
+function graphShapley() {
+  const byEvidence = new Map(),
+    byValue = new Map();
+  for (const f of state.view?.report?.attributions?.facts || []) {
+    const v = Number(f.shapley);
+    if (!Number.isFinite(v) || v <= 0) continue;
+    const key = `${f.category}|${(f.value || "").trim().toLowerCase()}`;
+    if (v > (byValue.get(key) || 0)) byValue.set(key, v);
+    for (const id of f.evidence_ids || [])
+      if (v > (byEvidence.get(id) || 0)) byEvidence.set(id, v);
   }
-  svg.replaceChildren();
-  for (const [source, target, style] of connections) {
-    const a = points.get(source), b = points.get(target);
-    const x = a.right - rect.left, y = a.top + a.height / 2 - rect.top;
-    const X = b.left - rect.left, Y = b.top + b.height / 2 - rect.top;
-    const mid = (x + X) / 2;
-    svg.append(svgNode("path", { class: style, d: `M${x},${y} C${mid},${y} ${mid},${Y} ${X},${Y}` }));
+  return { byEvidence, byValue };
+}
+function mapPoints(n, points) {
+  let best =
+    points.byValue.get(`${n.category}|${(n.label || "").trim().toLowerCase()}`) ||
+    0;
+  for (const id of n.evidence_ids || []) {
+    const v = points.byEvidence.get(id) || 0;
+    if (v > best) best = v;
   }
+  return best;
+}
+function mapSiteLabel(n) {
+  return n?.url ? host(n.url) : n?.label || "Unknown page";
+}
+// "reveals" edges run from a post to a detail read out of its caption. A
+// detail a page also exposes stays with the page; only post-only rows are
+// labelled as read from a caption.
+function mapOrigins(graph) {
+  const reveals = new Set(),
+    exposed = new Set();
+  for (const e of graph.edges || []) {
+    if (e.kind === "reveals") reveals.add(e.to);
+    else if (e.kind === "exposes" || e.kind === "suggests") exposed.add(e.to);
+  }
+  return (n) => (reveals.has(n.id) && !exposed.has(n.id) ? "post" : "page");
+}
+function graphGroups(facts, graph, points) {
+  const origin = mapOrigins(graph);
+  const groups = new Map();
+  for (const n of facts) {
+    const from = origin(n);
+    const key = `${n.category || "other"}|${from}`;
+    if (!groups.has(key))
+      groups.set(key, {
+        key,
+        category: n.category || "other",
+        origin: from,
+        items: [],
+      });
+    groups.get(key).items.push(n);
+  }
+  const rank = (c) => {
+    const i = GRAPH_CATEGORIES.findIndex(([k]) => k === c);
+    return i < 0 ? GRAPH_CATEGORIES.length : i;
+  };
+  // What the score counts leads; unverified readings and clues follow.
+  const sortKey = (n) => [
+    -(mapPoints(n, points) || 0),
+    MAP_STATUS_RANK[n.status] ?? 1,
+    (n.label || "").toLowerCase(),
+  ];
+  const cmp = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2].localeCompare(b[2]);
+  for (const g of groups.values())
+    g.items.sort((a, b) => cmp(sortKey(a), sortKey(b)));
+  return [...groups.values()].sort(
+    (a, b) =>
+      (a.origin === "post") - (b.origin === "post") ||
+      rank(a.category) - rank(b.category) ||
+      b.items.length - a.items.length,
+  );
+}
+function selectMapNode(id) {
+  state.graphSelected = id;
+  renderGraph();
+  const button = $("graphCanvas").querySelector?.('[aria-pressed="true"]');
+  button?.focus?.({ preventScroll: true });
+}
+function mapFactRow(n, ctx) {
+  const { byId, points, plan, selected } = ctx;
+  const button = node("button", "map-fact");
+  button.type = "button";
+  button.setAttribute("aria-pressed", String(n.id === selected));
+  button.append(node("span", "map-fact-name", n.label));
+  const owners = (n.accounts || []).map((id) => byId.get(id)).filter(Boolean);
+  const meta = node("span", "map-fact-meta");
+  meta.append(
+    node(
+      "span",
+      "map-owners",
+      owners.length
+        ? owners.map(mapSiteLabel).join(" · ")
+        : "No page in this view",
+    ),
+  );
+  const affected = plan?.get(n.id);
+  if (affected)
+    meta.append(
+      node(
+        "span",
+        "map-flag projected",
+        affected.size === owners.length
+          ? `Hide from ${plural(affected.size, "page")}`
+          : `Hide from ${affected.size} of ${owners.length} pages`,
+      ),
+    );
+  if (n.kind === "person")
+    meta.append(node("span", "map-flag", GRAPH_TYPES[n.type] || "person"));
+  else if (n.status === "DERIVED")
+    meta.append(node("span", "map-flag clue", "clue from text"));
+  else if (n.status === "UNVERIFIED")
+    meta.append(node("span", "map-flag", "unverified"));
+  if (state.freshFacts.has(n.id)) meta.append(node("span", "map-flag", "New"));
+  const pts = mapPoints(n, points);
+  if (pts >= 0.005)
+    meta.append(node("span", "map-points", `+${pts.toFixed(2)} pts`));
+  button.append(meta);
+  button.title = [n.label, statusText(n)].filter(Boolean).join(" — ");
+  button.addEventListener("click", () => selectMapNode(n.id));
+  return button;
+}
+function mapGroup(group, ctx) {
+  const fold = node("details", "map-group");
+  fold.open = !state.mapClosed.has(group.key);
+  fold.addEventListener("toggle", () => {
+    if (fold.open) state.mapClosed.delete(group.key);
+    else state.mapClosed.add(group.key);
+  });
+  const head = node("summary", "map-group-head");
+  const title = node("span", "map-group-title");
+  const category =
+    (GRAPH_CATEGORIES.find(([c]) => c === group.category) || [, "Other"])[1] ||
+    "Other";
+  title.append(
+    node("i", "cat-dot cat-" + group.category),
+    node(
+      "span",
+      "",
+      category + (group.origin === "post" ? " · read from your posts" : ""),
+    ),
+  );
+  head.append(
+    title,
+    node("span", "map-group-count", plural(group.items.length, "detail")),
+  );
+  const list = node("ul", "map-list");
+  const limit = state.mapLimit[group.key]
+    ? group.items.length
+    : MAP_GROUP_LIMIT;
+  for (const n of group.items.slice(0, limit)) {
+    const li = node("li");
+    li.append(mapFactRow(n, ctx));
+    list.append(li);
+  }
+  fold.append(head, list);
+  if (group.items.length > limit) {
+    const more = node(
+      "button",
+      "map-more",
+      `Show ${group.items.length - limit} more`,
+    );
+    more.type = "button";
+    more.addEventListener("click", () => {
+      state.mapLimit[group.key] = true;
+      renderGraph();
+    });
+    fold.append(more);
+  }
+  return fold;
+}
+// A post is where several details were read, not another disclosure. It stays
+// folded: the caption is one line and the details it produced already sit in
+// their own groups above it.
+function mapPostGroup(posts, ctx) {
+  const fold = node("details", "map-group map-posts");
+  fold.open = state.mapClosed.has("posts") ? false : !!state.mapLimit.posts;
+  fold.addEventListener("toggle", () => {
+    if (fold.open) state.mapClosed.delete("posts");
+    else state.mapClosed.add("posts");
+  });
+  const head = node("summary", "map-group-head");
+  head.append(
+    node("span", "map-group-title", `Posts read (${posts.length})`),
+    node("span", "map-group-count", "source, not a detail"),
+  );
+  const list = node("ul", "map-list");
+  const limit = state.mapLimit.posts ? posts.length : MAP_GROUP_LIMIT;
+  for (const p of posts.slice(0, limit)) {
+    const owner = ctx.byId.get((p.accounts || [])[0]);
+    const button = node("button", "map-post");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(p.id === ctx.selected));
+    button.append(
+      node("span", "map-post-caption", p.label),
+      node("span", "map-fact-meta", mapSiteLabel(owner)),
+    );
+    button.addEventListener("click", () => selectMapNode(p.id));
+    const li = node("li");
+    li.append(button);
+    list.append(li);
+  }
+  fold.append(head, list);
+  if (posts.length > limit) {
+    const more = node(
+      "button",
+      "map-more",
+      `Show ${posts.length - limit} more`,
+    );
+    more.type = "button";
+    more.addEventListener("click", () => {
+      state.mapLimit.posts = true;
+      renderGraph();
+    });
+    fold.append(more);
+  }
+  return fold;
 }
 
 function renderGraph() {
   if (!state.view) return;
-  mapObserver?.disconnect();
   const graph = graphBase() || { nodes: [], edges: [] };
   const canvas = clear($("graphCanvas"));
   const nodes = graph.nodes || [];
-  const byId = new Map(nodes.map(n => [n.id, n]));
+  const byId = new Map(nodes.map((n) => [n.id, n]));
   const option = state.view.report?.remediation?.options?.[0];
   const plan = projectedLinks(state.view.confirmed_graph, option);
-  $("mapMode").hidden = !plan;
   const compare = !!plan && state.comparePlan;
+  $("mapMode").hidden = !plan;
   $("mapCurrent").setAttribute("aria-pressed", String(!compare));
   $("mapCompare").setAttribute("aria-pressed", String(compare));
-  $("mapFilters").hidden = compare;
-  const all = graphFacts(graph);
+  $("mapTools").hidden = compare;
+  // Captions are sources: they never join the detail groups, and the rows the
+  // score never counts are counted separately in the summary.
+  const posts = nodes.filter((n) => n.kind === "fact" && n.type === "post");
+  const all = graphFacts(graph).filter((n) => n.type !== "post");
   renderGraphFilters(all);
-  const facts = all.filter(n => compare || !state.graphHidden.has(n.category));
-  renderGraphSummary(graph, facts);
+  const facts = all.filter((n) => compare || !state.graphHidden.has(n.category));
+  const points = graphShapley();
+  renderGraphSummary(graph, facts, posts);
   const note = $("mapNote");
   note.textContent = compare
     ? `Projected PES ${state.view.report.remediation.pes_before} → ${option.pes_after}. “Hide” marks proposed removals. The snapshot stays unchanged.`
     : option?.actions?.length && !plan
       ? "Some actions could not be linked to specific evidence. Comparison unavailable."
-      : "Select a page or detail to see its sources.";
-  const accounts = nodes.filter(n => n.kind === "account");
-  const visible = new Set([...accounts, ...facts].map(n => n.id));
-  if (!visible.has(state.graphSelected)) state.graphSelected = null;
-  if (!accounts.length || !facts.length) {
-    canvas.append(node("p", "empty-detail", !accounts.length ? "No confirmed pages. Review pages or include unconfirmed candidates." : "No details match these filters."));
-    renderGraphDetail(graph, byId);
+      : "Select a detail to see where it was found. “pts” is the part of the score that detail accounts for.";
+  const accounts = nodes.filter((n) => n.kind === "account");
+  if (!accounts.length) {
+    canvas.append(
+      node(
+        "p",
+        "empty-detail",
+        "No pages yet. Review pages or include unconfirmed candidates.",
+      ),
+    );
+    renderGraphDetail(graph, byId, points);
     return;
   }
-  const selected = state.graphSelected || facts.find(n => plan?.has(n.id))?.id || facts[0].id;
-  state.graphSelected = selected;
-  const related = new Set([selected]);
-  const edges = (graph.edges || []).filter(e => visible.has(e.from) && visible.has(e.to));
-  for (const e of edges) {
-    if (e.from === selected || e.to === selected) {
-      related.add(e.from);
-      related.add(e.to);
-    }
+  const visible = new Set([...facts, ...posts].map((n) => n.id));
+  if (
+    state.graphSelected &&
+    !visible.has(state.graphSelected) &&
+    !accounts.some((a) => a.id === state.graphSelected)
+  )
+    state.graphSelected = null;
+  // The first view leads with the detail that carries the most points, so the
+  // panel explains the score instead of an arbitrary row.
+  const top = facts
+    .slice()
+    .sort((a, b) => mapPoints(b, points) - mapPoints(a, points))[0];
+  state.graphSelected = state.graphSelected || top?.id || accounts[0].id;
+  const pages = node("div", "map-pages");
+  for (const a of accounts) {
+    const count = facts.filter((n) => (n.accounts || []).includes(a.id)).length;
+    const chip = node("button", "map-page");
+    chip.type = "button";
+    chip.setAttribute("aria-pressed", String(a.id === state.graphSelected));
+    chip.append(node("span", "", mapSiteLabel(a)), node("b", "", String(count)));
+    chip.title = a.label;
+    chip.addEventListener("click", () => selectMapNode(a.id));
+    pages.append(chip);
   }
-  const svg = svgNode("svg", { "aria-hidden": "true" });
-  const left = node("div", "map-sites"), right = node("div", "map-facts");
-  const buttons = new Map();
-  const siteLabel = (n) => n?.url ? host(n.url) : n?.label || "Unknown page";
-  const siteCounts = new Map();
-  const edgeCounts = new Map();
-  for (const n of accounts) siteCounts.set(siteLabel(n), (siteCounts.get(siteLabel(n)) || 0) + 1);
-  for (const e of edges) edgeCounts.set(e.from, (edgeCounts.get(e.from) || 0) + 1);
-  for (const n of [...accounts, ...facts]) {
-    const site = n.kind === "account";
-    const affected = compare && plan.get(n.id);
-    const active = related.has(n.id);
-    const button = node("button", "map-node" + (active ? " linked" : "") + (affected ? " projected" : ""));
-    button.type = "button";
-    button.setAttribute("aria-pressed", String(n.id === selected));
-    const owners = n.accounts || [];
-    const text = node("span", "map-name", site && siteCounts.get(siteLabel(n)) === 1 ? siteLabel(n) : n.label);
-    if (!site) text.append(node("small", "map-mobile", owners.map(id => byId.get(id)).filter(Boolean).map(siteLabel).join(" · ")));
-    if (site && n.identity_state !== "ACCEPTED") text.append(node("small", "", "Unconfirmed"));
-    if (!site && n.status !== "OBSERVED") text.title = statusText(n);
-    if (state.freshFacts.has(n.id)) text.append(node("small", "", "New"));
-    const count = site ? String(edgeCounts.get(n.id) || 0) : affected ? `Hide ${affected.size}/${owners.length}` : "×" + owners.length;
-    button.append(text, node("small", "", count));
-    button.title = n.label;
-    button.addEventListener("click", () => {
-      state.graphSelected = n.id;
-      renderGraph();
-      const selectedButton = canvas.querySelector('[aria-pressed="true"]');
-      selectedButton?.focus({ preventScroll: true });
-      if (window.matchMedia?.("(max-width: 760px)").matches) $("graphDetail").scrollIntoView({block:"nearest"});
-    });
-    buttons.set(n.id, button);
-    (site ? left : right).append(button);
+  canvas.append(pages);
+  if (!facts.length && !posts.length) {
+    canvas.append(node("p", "empty-detail", "No details match these filters."));
+    renderGraphDetail(graph, byId, points);
+    return;
   }
-  canvas.append(svg, left, right);
-  const connections = edges.map(e => [
-    buttons.get(e.from), buttons.get(e.to),
-    compare && plan.get(e.to)?.has(e.from) ? "projected" : e.from === selected || e.to === selected ? "linked" : "",
-  ]);
-  if (typeof ResizeObserver !== "undefined") {
-    const draw = () => drawConnections(canvas, svg, connections);
-    mapObserver = new ResizeObserver(draw);
-    mapObserver.observe(canvas);
-    mapObserver.observe(left);
-    draw();
-  }
-  renderGraphDetail(graph, byId);
-  const affected = plan?.get(selected);
-  if (affected) $("graphDetail").append(node("p", "muted", `Proposed removal from ${plural(affected.size, "page")}.`));
+  const groups = node("div", "map-groups");
+  const ctx = { byId, points, plan, selected: state.graphSelected };
+  for (const g of graphGroups(facts, graph, points))
+    groups.append(mapGroup(g, ctx));
+  if (posts.length) groups.append(mapPostGroup(posts, ctx));
+  canvas.append(groups);
+  renderGraphDetail(graph, byId, points);
+  const affected = plan?.get(state.graphSelected);
+  if (affected)
+    $("graphDetail").append(
+      node("p", "muted", `Proposed removal from ${plural(affected.size, "page")}.`),
+    );
   if (option && !$("briefStepsBlock").hidden) {
     const go = node("button", "text-button", "See the fix plan →");
     go.type = "button";
@@ -2116,7 +2317,6 @@ function renderGraph() {
   }
   persistWorkspace();
 }
-
 $("mapCurrent").addEventListener("click", () => {
   state.comparePlan = false;
   renderGraph();
@@ -2125,7 +2325,7 @@ $("mapCompare").addEventListener("click", () => {
   state.comparePlan = true;
   renderGraph();
 });
-function renderGraphDetail(graph, byId) {
+function renderGraphDetail(graph, byId, points) {
   const panel = clear($("graphDetail"));
   const n = state.graphSelected && byId.get(state.graphSelected);
   if (!n) {
@@ -2134,23 +2334,37 @@ function renderGraphDetail(graph, byId) {
       node(
         "p",
         "muted",
-        "Select an account or a fact to see where it came from. Clues read from titles and snippets are leads for review, not verified facts.",
+        "Select a page or a detail to see where it came from. Clues read from titles and snippets are leads for review, not verified facts.",
       ),
     );
     return;
   }
   const kicker =
-    n.kind === "fact"
-      ? `${(GRAPH_CATEGORIES.find((c) => c[0] === n.category) || [, "Other"])[1]} · ${GRAPH_TYPES[n.type] || n.type}`
-      : n.kind === "person"
-        ? `People close to you · ${GRAPH_TYPES[n.type] || "person"}`
-        : n.kind === "account"
-          ? "Account"
-          : "Subject";
+    n.type === "post"
+      ? "Post · a caption you published"
+      : n.kind === "fact"
+        ? `${(GRAPH_CATEGORIES.find((c) => c[0] === n.category) || [, "Other"])[1]} · ${GRAPH_TYPES[n.type] || n.type}`
+        : n.kind === "person"
+          ? `People close to you · ${GRAPH_TYPES[n.type] || "person"}`
+          : n.kind === "account"
+            ? "Page"
+            : "Subject";
   panel.append(
     node("p", "graph-detail-kicker", kicker),
     node("h4", "", n.label),
   );
+  if (n.type === "post") {
+    panel.append(
+      node("p", "graph-badge", "A source, not a detail"),
+      node(
+        "p",
+        "muted",
+        "A caption is where several details were read. Those details sit in their own groups in the map.",
+      ),
+    );
+    if (n.url) panel.append(safeLink(n.url, host(n.url) || n.url));
+    return;
+  }
   if (n.kind === "account") {
     panel.append(
       node(
@@ -2161,11 +2375,42 @@ function renderGraphDetail(graph, byId) {
           : "Not confirmed",
       ),
     );
-    const count = (graph.edges || []).filter((e) => e.from === n.id).length;
-    panel.append(
-      node("p", "muted", `${plural(count, "fact")} linked to this account.`),
-    );
     if (n.url) panel.append(safeLink(n.url, host(n.url) || n.url));
+    const facts = (graph.nodes || []).filter(
+      (x) =>
+        (x.kind === "fact" || x.kind === "person") &&
+        x.type !== "post" &&
+        (x.accounts || []).includes(n.id),
+    );
+    const posts = (graph.nodes || []).filter(
+      (x) => x.type === "post" && (x.accounts || []).includes(n.id),
+    ).length;
+    panel.append(
+      node(
+        "p",
+        "muted",
+        posts
+          ? `${plural(facts.length, "detail")} and ${plural(posts, "post")} read on this page.`
+          : `${plural(facts.length, "detail")} on this page.`,
+      ),
+    );
+    if (facts.length) {
+      panel.append(node("p", "graph-detail-label", "Details on this page"));
+      const list = node("ul", "graph-detail-list map-jumps");
+      for (const f of facts.slice(0, 8)) {
+        const li = node("li");
+        const jump = node("button", "text-button", f.label);
+        jump.type = "button";
+        jump.addEventListener("click", () => selectMapNode(f.id));
+        li.append(jump);
+        list.append(li);
+      }
+      if (facts.length > 8)
+        list.append(
+          node("li", "muted", `+${facts.length - 8} more, grouped in the map`),
+        );
+      panel.append(list);
+    }
     return;
   }
   if (n.kind === "subject") {
@@ -2173,7 +2418,7 @@ function renderGraphDetail(graph, byId) {
       node(
         "p",
         "muted",
-        `${plural(graphCounts(graph).accounts, "account")} in this view.`,
+        `${plural(graphCounts(graph).accounts, "page")} in this view.`,
       ),
     );
     return;
@@ -2208,11 +2453,7 @@ function renderGraphDetail(graph, byId) {
       if (n.quote) panel.append(node("blockquote", "", n.quote));
       if (n.rule)
         panel.append(
-          node(
-            "p",
-            "source-meta",
-            "Read by: " + (GRAPH_RULES[n.rule] || n.rule),
-          ),
+          node("p", "source-meta", "Read by: " + (GRAPH_RULES[n.rule] || n.rule)),
         );
       if (n.scope && GRAPH_SCOPES[n.scope])
         panel.append(node("p", "source-meta", GRAPH_SCOPES[n.scope]));
@@ -2224,27 +2465,46 @@ function renderGraphDetail(graph, byId) {
         ),
       );
     }
+    if (n.status === "UNVERIFIED" && mapOrigins(graph)(n) === "post")
+      panel.append(
+        node(
+          "p",
+          "source-meta",
+          "Read from the caption of a post, not stated as a profile field.",
+        ),
+      );
   }
+  const pts = points ? mapPoints(n, points) : 0;
+  if (pts >= 0.005)
+    panel.append(
+      node(
+        "p",
+        "source-meta",
+        `Adds +${pts.toFixed(2)} points to the exposure score.`,
+      ),
+    );
   const owners = n.accounts || [];
   if (owners.length) {
     panel.append(
       node(
         "p",
         "graph-detail-label",
-        owners.length > 1
-          ? `Shared by ${owners.length} accounts`
-          : "Exposed by",
+        owners.length > 1 ? `Shared by ${owners.length} pages` : "Found on",
       ),
     );
-    const list = node("ul", "graph-detail-list");
+    const list = node("ul", "graph-detail-list map-jumps");
     for (const id of owners.slice(0, 6)) {
       const owner = byId.get(id);
       const li = node("li");
-      li.append(
-        owner?.url
-          ? safeLink(owner.url, owner.label)
-          : node("span", "", owner?.label || id),
+      const jump = node(
+        "button",
+        "text-button",
+        owner ? mapSiteLabel(owner) : id,
       );
+      jump.type = "button";
+      jump.title = owner?.label || id;
+      jump.addEventListener("click", () => selectMapNode(id));
+      li.append(jump);
       list.append(li);
     }
     if (owners.length > 6)
@@ -2279,26 +2539,44 @@ function graphCounts(graph) {
 function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
-function renderGraphSummary(graph, facts) {
+function renderGraphSummary(graph, facts, posts = []) {
   const summary = clear($("graphSummary"));
   const { accounts } = graphCounts(graph);
   const confirmedOnly = state.comparePlan || !$("includeUnconfirmed").checked;
+  const origin = mapOrigins(graph);
   const factCount = facts.filter((n) => n.kind === "fact").length;
   const people = facts.filter((n) => n.kind === "person").length;
-  const derived = facts.filter((n) => n.status === "DERIVED" && n.kind === "fact").length;
+  const fromPost = facts.filter(
+    (n) => n.kind === "fact" && origin(n) === "post",
+  ).length;
+  const derived = facts.filter(
+    (n) =>
+      n.kind === "fact" && n.status === "DERIVED" && origin(n) !== "post",
+  ).length;
   const shared = facts.filter((n) => (n.accounts || []).length > 1).length;
   summary.append(
     node(
       "strong",
       "",
-      `${plural(accounts, confirmedOnly ? "confirmed account" : "account")} · ${plural(factCount, "fact")}` +
-        (people ? ` · ${plural(people, "person")}` : ""),
+      [
+        plural(accounts, confirmedOnly ? "confirmed page" : "page"),
+        plural(factCount, "detail"),
+        people ? plural(people, "person") : "",
+        posts.length ? `${plural(posts.length, "post")} read` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     ),
+  );
+  const notes = [];
+  if (fromPost) notes.push(`${fromPost} read from your posts`);
+  if (derived) notes.push(`${derived} read from titles and snippets`);
+  if (shared) notes.push(`${shared} shared by several pages`);
+  summary.append(
     node(
       "span",
       "",
-      (derived ? ` (${derived} read from titles and snippets)` : "") +
-        (shared ? `, ${shared} shared by several accounts` : "") +
+      (notes.length ? ` (${notes.join(", ")})` : "") +
         (confirmedOnly
           ? ". Linked to the subject through your review."
           : ". Includes candidates that are not confirmed yet."),
@@ -2310,7 +2588,7 @@ function renderGraphSummary(graph, facts) {
       node(
         "span",
         "",
-        ` ${plural(fresh, "fact")} added by the last review ${fresh === 1 ? "is" : "are"} highlighted.`,
+        ` ${plural(fresh, "detail")} added by the last review ${fresh === 1 ? "is" : "are"} highlighted.`,
       ),
     );
 }
@@ -3503,7 +3781,6 @@ function showOutputMenu(key, sectionId) {
   renderOutputNav();
   // The map is laid out while visible, so it fits the column it opens in.
   if (key === "map" && state.view?.graph) renderGraph();
-  else mapObserver?.disconnect();
   const active = $("outputNav").querySelector?.('[aria-current="page"]');
   if (active) {
     const bar = $("outputNav");

@@ -120,20 +120,20 @@ body:has(#inlineReport:not([hidden])) .case-heading { align-items: center; gap: 
 .detail-expanded > * { margin: 8px 0; }
 #inlineReport .detail-expanded .claim-decisions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-/* Connections share one coordinate system with the two columns of buttons. */
+/* The map is a grouped list: pages along the top, details under their kind.
+   A caption is a source, so posts fold into one group of their own. */
 #graphView .graph-heading { align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 #graphView .graph-summary { margin: 6px 0; color: #aaa; }
-#mapFilters { font-size: .87rem; margin: 10px 0; }
-#mapFilters summary { cursor: pointer; color: #ddd; }
 #graphView #mapMode { padding: 3px; background: #111; border: 1px solid #ffffff22; border-radius: 10px; }
 #mapMode button { color: #bbb; font: inherit; font-size: .89rem; background: none; border: 0; padding: 8px 14px; border-radius: 7px; }
 #mapMode button[aria-pressed=true] { background: #eee; color: #111; }
-#graphView .graph-body { display: grid; grid-template-columns: minmax(0,1fr) 274px; gap: 26px; align-items: start; margin-top: 18px; }
+.map-tools { display: grid; gap: 8px; margin: 12px 0 6px; }
+.map-tools .graph-filters { margin: 0; }
+#mapFilters { font-size: .87rem; }
+#mapFilters summary { cursor: pointer; color: #ddd; }
+#graphView .graph-body { display: grid; grid-template-columns: minmax(0,1fr) 274px; gap: 26px; align-items: start; margin-top: 14px; }
 #outMap #graphCanvas {
-  position: relative;
-  display: grid;
-  grid-template-columns: 31% 42%;
-  justify-content: space-between;
+  display: block;
   background: none;
   border: 0;
   margin: 0;
@@ -141,41 +141,77 @@ body:has(#inlineReport:not([hidden])) .case-heading { align-items: center; gap: 
   min-height: 0;
   overflow: visible;
 }
-#outMap #graphCanvas svg { position: absolute; inset: 0; width: 100%; min-width: 0; height: 100%; pointer-events: none; }
-#graphCanvas path { fill: none; stroke: #ffffff29; }
-#graphCanvas path.linked { stroke: #eee; stroke-width: 1.6; }
-#graphCanvas path.projected { stroke: #99dabd; stroke-width: 1.8; stroke-dasharray: 5 4; }
-#graphCanvas .empty-detail { grid-column: 1 / -1; }
-.map-sites, .map-facts { display: flex; flex-direction: column; gap: 6px; justify-content: space-around; min-width: 0; }
-.map-node {
-  position: relative;
-  display: flex;
+.map-pages { display: flex; flex-wrap: wrap; gap: 6px; }
+.map-page {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  text-align: left;
   gap: 8px;
   border: 1px solid #303033;
   background: #101011;
-  border-radius: 9px;
-  padding: 9px 12px;
+  border-radius: 999px;
+  padding: 6px 12px;
   color: #c5c5c7;
   font: inherit;
-  font-size: .9rem;
-  min-height: 42px;
+  font-size: .84rem;
+  cursor: pointer;
 }
-.map-sites .map-node { min-height: 54px; font-weight: 600; }
-.map-name { overflow-wrap: anywhere; min-width: 0; }
-.map-node small { color: #aaa; flex: none; }
-.map-name small { display: block; }
-.map-name .map-mobile { display: none; }
-.map-node.linked, .map-node:hover { border-color: #aaa; color: white; }
-.map-node[aria-pressed=true] { background: #242426; border-color: white; }
-.map-node.projected { border-color: #99dabd; border-style: dashed; color: #bbead5; }
-#graphView #graphDetail { position: sticky; top: 60px; max-height: 75vh; overflow: auto; overflow-wrap: anywhere; background: #101011; }
+.map-page b { color: #eee; font-weight: 600; }
+.map-page[aria-pressed=true], .map-page:hover { border-color: #eee; color: #fff; }
+.map-groups { display: grid; gap: 12px; margin-top: 16px; }
+.map-group { border: 1px solid #ffffff12; border-radius: 12px; background: #0d0d0e; }
+.map-group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; cursor: pointer; list-style: none; }
+.map-group-head::-webkit-details-marker { display: none; }
+.map-group-title { display: flex; align-items: center; gap: 8px; font-size: .76rem; letter-spacing: .06em; text-transform: uppercase; color: #aaa; }
+.map-group-count { font-size: .73rem; color: #8b8b8e; }
+.map-list { display: grid; gap: 3px; list-style: none; margin: 0; padding: 0 8px 6px; }
+.map-fact {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: #e3e3e3;
+  font: inherit;
+  text-align: left;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.map-fact:hover,
+.map-fact[aria-pressed=true],
+.map-post:hover,
+.map-post[aria-pressed=true] { background: #17181a; border-color: #ffffff1f; }
+.map-fact-name { font-size: .9rem; overflow-wrap: anywhere; }
+.map-fact-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: .74rem; color: #8d8d90; }
+.map-owners { overflow-wrap: anywhere; }
+.map-flag { border: 1px solid #ffffff1f; border-radius: 999px; padding: 1px 7px; font-size: .68rem; color: #b9b9bc; }
+.map-flag.clue { border-color: #cdbf9555; color: #d9c98d; }
+.map-flag.projected { border-color: #99dabd; color: #bbead5; }
+.map-points { margin-left: auto; color: #9fe6c0; font-variant-numeric: tabular-nums; }
+.map-more { margin: 0 14px 8px; padding: 4px 0; border: 0; background: none; color: #a9d3ba; font: inherit; font-size: .78rem; text-align: left; cursor: pointer; }
+.map-posts .map-group-count { text-transform: none; letter-spacing: 0; }
+.map-post {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: #c9c9cb;
+  font: inherit;
+  font-size: .82rem;
+  text-align: left;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.map-post-caption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-post .map-fact-meta { flex: none; }
+.map-jumps { display: grid; gap: 3px; }
 @media (min-width: 761px) and (max-width: 960px) {
   #graphView .graph-body { grid-template-columns: minmax(0,1fr) 225px; gap: 14px; }
-  #outMap #graphCanvas { grid-template-columns: 34% 46%; }
-  .map-sites .map-node { padding: 8px; }
   #graphView #graphDetail { padding: 14px; }
   #inlineReport .profile-grid { gap: 20px; }
   #inlineReport .score-overview { padding-left: 18px; }
@@ -201,11 +237,9 @@ body:has(#inlineReport:not([hidden])) .case-heading { align-items: center; gap: 
   .detail-line small { grid-area: 1 / 2; }
   .detail-line::after { grid-area: 1 / 3; }
   .detail-expanded { padding: 0 10px 12px; }
-  #graphView .graph-body, #outMap #graphCanvas { display: block; }
-  #graphCanvas svg { display: none; }
-  .map-sites { flex-direction: row; flex-wrap: wrap; margin-bottom: 12px; gap: 6px; justify-content: flex-start; }
-  .map-sites .map-node { min-height: 40px; max-width: 100%; }
-  .map-name .map-mobile { display: block; }
+  #graphView .graph-body { display: block; }
+  .map-flag, .map-owners { font-size: .78rem; }
+  .map-points { margin-left: 0; }
   #graphView #graphDetail { position: static; max-height: none; margin-top: 12px; }
 }
 @media print {
