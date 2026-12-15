@@ -368,12 +368,25 @@ body.searching:not(.has-case) #intro {
   background: transparent;
   text-align: center;
 }
-#jobStatus { margin: 0; color: #dbdbde; font-size: 1rem; }
+#jobStatus { margin: 0; color: #dbdbde; font-size: 1rem; overflow-wrap: anywhere; }
+#jobElapsed { margin: 5px 0 0; color: #aaa; font: .84rem/1.5 "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+#jobPanel .spinner { width: 28px; height: 28px; border-top-color: #eee; }
+.job-actions { display: flex; align-items: center; justify-content: center; gap: 8px; }
+body.searching.has-case .query-zone { position: sticky; top: 0; z-index: 7; }
+body.searching.has-case #jobPanel {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  text-align: left;
+  border: 1px solid #ffffff24;
+  border-radius: 14px;
+  background: #101011;
+}
+body.searching.has-case .job-copy { flex: 1 1 200px; }
+body.searching.has-case #inlineReport .output-nav { position: static; }
 #cancelJob { padding: 8px 12px; color: #aaa; font: inherit; font-size: 0.84rem; }
 #cancelJob:hover { color: #eee; }
-@media (prefers-reduced-motion: reduce) {
-  #jobPanel .spinner { animation: none; }
-}
 .spinner {
   border-color: #ffffff12;
   border-top-color: #aaa;
@@ -412,12 +425,6 @@ body.searching:not(.has-case) #intro {
   }
   dialog {
     padding: 24px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .search-bar,
-  .search-bar:focus-within {
-    transform: none;
   }
 }
 
@@ -623,11 +630,6 @@ body.has-case .workspace {
 @media (hover: hover) {
   .candidate-card:hover {
     transform: perspective(1200px) translateY(-2px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .candidate-card:hover {
-    transform: none;
   }
 }
 

@@ -160,8 +160,13 @@
         </div>
         <section id="jobPanel" class="job-panel" aria-label="Search progress" hidden>
           <span class="spinner" aria-hidden="true"></span>
-          <p id="jobStatus" role="status">Searching public sources</p>
-          <button id="cancelJob" type="button">Cancel</button>
+          <div class="job-copy">
+            <p id="jobStatus" role="status">Searching public sources</p>
+            <p id="jobElapsed" role="timer"></p>
+          </div>
+          <div class="job-actions">
+            <button id="cancelJob" type="button">Cancel</button>
+          </div>
         </section>
       </section>
       <section class="empty-notes" id="emptyNotes">

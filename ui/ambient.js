@@ -61,7 +61,6 @@ function mount() {
   const stars = new Points(starGeometry, starMaterial);
   scene.add(stars);
 
-  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const pointer = { x: 0, y: 0 };
   const target = { x: 0, y: 0 };
   let frame = 0;
@@ -82,9 +81,7 @@ function mount() {
     stars.rotation.y = Math.sin(time * 0.012) * 0.018;
     stars.rotation.z = Math.sin(time * 0.008) * 0.012;
     camera.lookAt(camera.position.x * 0.2, camera.position.y * 0.2, -110);
-    starMaterial.uniforms.activity.value = motion.matches
-      ? 0
-      : pulse + (focused ? 0.1 : 0);
+    starMaterial.uniforms.activity.value = pulse + (focused ? 0.1 : 0);
     renderer.render(scene, camera);
   }
 
@@ -92,7 +89,7 @@ function mount() {
     camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
     const stop = journeyStop(step, camera.aspect);
     destination.set(stop.x, stop.y, stop.z);
-    if (!initialized || motion.matches) camera.position.copy(destination);
+    if (!initialized) camera.position.copy(destination);
     initialized = true;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight, false);
@@ -125,15 +122,11 @@ function mount() {
     frame = 0;
     previous = 0;
     if (disposed || lost || !visible()) return;
-    if (motion.matches) {
-      pointer.x = pointer.y = 0;
-      camera.position.copy(destination);
-      render();
-    } else frame = requestAnimationFrame(tick);
+    frame = requestAnimationFrame(tick);
   }
 
   function move(event) {
-    if (motion.matches || event.pointerType === "touch") return;
+    if (event.pointerType === "touch") return;
     target.x = (event.clientX / window.innerWidth - 0.5) * 2;
     target.y = (event.clientY / window.innerHeight - 0.5) * 2;
   }
@@ -153,7 +146,6 @@ function mount() {
   function activity(event) {
     if (event.detail.focused !== undefined) focused = event.detail.focused;
     if (event.detail.typing) pulse = 0.45;
-    if (motion.matches && visible() && !lost) render();
   }
 
   function lose(event) {
@@ -179,7 +171,6 @@ function mount() {
   window.addEventListener("pointermove", move, { passive: true });
   document.addEventListener("pointerleave", reset);
   document.addEventListener("visibilitychange", sync);
-  motion.addEventListener("change", sync);
   canvas.addEventListener("webglcontextlost", lose);
   canvas.addEventListener("webglcontextrestored", restore);
   window.addEventListener("pageshow", sync);
@@ -197,7 +188,6 @@ function mount() {
     window.removeEventListener("pmiyc:activity", activity);
     document.removeEventListener("pointerleave", reset);
     document.removeEventListener("visibilitychange", sync);
-    motion.removeEventListener("change", sync);
     canvas.removeEventListener("webglcontextlost", lose);
     canvas.removeEventListener("webglcontextrestored", restore);
     starGeometry.dispose();

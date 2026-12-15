@@ -1846,7 +1846,7 @@ async function startDeeperSearch() {
   state.draft = new Map(state.original);
   state.story.values[0] =
     [name, company].filter(Boolean).join(" · ") || deeper.url;
-  watchJob(job);
+  watchJob(job, "Deep Search in progress");
 }
 function svgNode(tag, attrs, text) {
   const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -2384,19 +2384,44 @@ function home() {
   $("query").focus();
   showTab();
 }
-function watchJob(job) {
+let jobClock;
+function elapsedTime(ms) {
+  const seconds = Math.max(0, Math.floor(ms / 1000));
+  return [Math.floor(seconds / 60), seconds % 60].map(n => String(n).padStart(2, "0")).join(":");
+}
+function updateJobProgress(now = Date.now()) {
+  const job = state.job;
+  if (!job) return;
+  const age = now - job.lastReply;
+  const stage = job.stage?.trim();
+  const label = stage ? stage[0].toUpperCase() + stage.slice(1) : job.label;
+  const status = job.loading ? "Loading results…"
+    : job.retrying ? "Connection lost. Retrying…"
+    : age >= 5000 ? "Waiting for the server…"
+    : $("cancelJob").disabled ? "Stopping active requests…" : label;
+  if ($("jobStatus").textContent !== status) $("jobStatus").textContent = status;
+  const reply = job.loading ? "Search finished"
+    : job.retrying || age >= 5000 ? "Last response " + elapsedTime(age) + " ago"
+    : "Server responding";
+  $("jobElapsed").textContent = elapsedTime(now - job.started) + " elapsed · " + reply;
+}
+function watchJob(job, label = "Searching public sources") {
   if (state.job?.id === job.id) return;
-  state.job = job;
+  clearInterval(jobClock);
+  const now = Date.now();
+  state.job = { ...job, label, started: Date.parse(job.started_at) || now, lastReply: now };
   document.body.classList.add("searching");
   $("query").readOnly = true;
   $("clearQuery").disabled = true;
   $("query").value = state.story.values[0];
   $("storyActions").hidden = true;
   $("storyNote").hidden = true;
-  $("jobStatus").textContent = "Searching public sources";
   $("jobPanel").hidden = false;
   $("searchSubmit").disabled = true;
   $("cancelJob").disabled = false;
+  updateJobProgress();
+  jobClock = setInterval(updateJobProgress, 1000);
+  $("jobPanel").scrollIntoView?.({block: "nearest"});
   pollJob(job.id);
   if (state.view) { renderCandidates(); renderDetail(); }
   updateDraftBar();
@@ -2418,6 +2443,7 @@ async function startSearch() {
   watchJob(job);
 }
 function releaseJob() {
+  clearInterval(jobClock);
   document.body.classList.remove("searching");
   state.job = null;
   $("query").readOnly = false;
@@ -2437,7 +2463,7 @@ async function pollJob(id) {
   if (state.job?.id !== id) return;
   let job;
   try {
-    job = await api(`/api/jobs/${encodeURIComponent(id)}`);
+    job = await api(`/api/jobs/${encodeURIComponent(id)}`, { signal: globalThis.AbortSignal?.timeout?.(8000) });
   } catch (e) {
     if (state.job?.id !== id) return;
     if (e.status === 404) {
@@ -2448,18 +2474,23 @@ async function pollJob(id) {
       );
       return;
     }
-    $("jobStatus").textContent = "Connection lost. Retrying...";
+    state.job.retrying = true;
+    updateJobProgress();
     setTimeout(() => pollJob(id), 3000);
     return;
   }
   if (state.job?.id !== id) return;
   if (job.status === "running") {
-    if (!$("cancelJob").disabled) $("jobStatus").textContent = "Searching public sources";
+    Object.assign(state.job, { stage: job.stage, lastReply: Date.now(), retrying: false });
+    updateJobProgress();
     setTimeout(() => pollJob(id), 1000);
     return;
   }
   try {
     if (job.case_id) {
+      state.job.loading = true;
+      $("cancelJob").disabled = true;
+      updateJobProgress();
       if (!(await openCase(job.case_id))) return;
       if (job.merge?.new_candidates) {
         $("candidateFilter").value = "PENDING";
@@ -2663,11 +2694,14 @@ $("permissionForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = event.submitter;
   button.disabled = true;
+  const label = button.textContent;
+  button.textContent = "Starting search…";
   try {
     await startSearch();
   } catch (e) {
     toast(e.message, true);
   } finally {
+    button.textContent = label;
     button.disabled = false;
   }
 });
@@ -2675,11 +2709,14 @@ $("deeperForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = event.submitter || event.target.querySelector("[type=submit]");
   button.disabled = true;
+  const label = button.textContent;
+  button.textContent = "Starting Deep Search…";
   try {
     await startDeeperSearch();
   } catch (e) {
     toast(e.message, true);
   } finally {
+    button.textContent = label;
     button.disabled = false;
   }
 });
@@ -2687,15 +2724,17 @@ $("cancelJob").addEventListener("click", async () => {
   if (!state.job) return;
   const id = state.job.id;
   $("cancelJob").disabled = true;
+  updateJobProgress();
   try {
     await api(`/api/jobs/${id}/cancel`, {
+      signal: globalThis.AbortSignal?.timeout?.(8000),
       method: "POST",
       body: "{}",
     });
-    if (state.job?.id === id) $("jobStatus").textContent = "Stopping active requests…";
   } catch (e) {
-    if (state.job?.id !== id) return;
+    if (state.job?.id !== id || state.job.loading) return;
     $("cancelJob").disabled = false;
+    updateJobProgress();
     toast(e.message, true);
   }
 });
@@ -3473,8 +3512,7 @@ function showOutputMenu(key, sectionId) {
   }
   const target = sectionId ? $(sectionId) : $("inlineReport");
   if (sectionId || (target.getBoundingClientRect?.().top ?? 0) < 0) {
-    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    target.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "start" });
+    target.scrollIntoView?.({ behavior: "smooth", block: "start" });
   }
 }
 $("outputNext").addEventListener("click", () => {

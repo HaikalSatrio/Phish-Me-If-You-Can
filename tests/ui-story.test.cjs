@@ -540,6 +540,23 @@ function savedPageReview() {
   };
 }
 
+test("progress separates elapsed time, stage and server availability", () => {
+  const ui = setup();
+  ui.read('state.job = {started:1000, lastReply:62000, stage:"reading saved pages"}; updateJobProgress(64000)');
+  assert.equal(ui.element("jobStatus").textContent, "Reading saved pages");
+  assert.equal(ui.element("jobElapsed").textContent, "01:03 elapsed · Server responding");
+  ui.read("updateJobProgress(68000)");
+  assert.equal(ui.element("jobStatus").textContent, "Waiting for the server…");
+  assert.match(ui.element("jobElapsed").textContent, /Last response 00:06 ago/);
+  ui.read("state.job.retrying=true; updateJobProgress(71000)");
+  assert.match(ui.element("jobStatus").textContent, /Retrying/);
+  ui.read("state.job.retrying=false; state.job.lastReply=72000; updateJobProgress(72000)");
+  assert.equal(ui.element("jobStatus").textContent, "Reading saved pages");
+  ui.element("cancelJob").disabled = true;
+  ui.read("updateJobProgress(72000)");
+  assert.match(ui.element("jobStatus").textContent, /Stopping/);
+});
+
 test("a failed or cancelled round releases the case for another review", async () => {
   for (const status of ["error", "cancelled"]) {
     const ui = setup();

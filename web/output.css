@@ -17,10 +17,8 @@
   margin: 8px auto 48px;
   color: var(--out-text);
 }
-@media (prefers-reduced-motion: no-preference) {
-  html:has(.inline-report:not([hidden])) {
-    scroll-behavior: smooth;
-  }
+html:has(.inline-report:not([hidden])) {
+  scroll-behavior: smooth;
 }
 
 /* Layout: table of contents beside the content */
