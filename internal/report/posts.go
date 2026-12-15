@@ -101,7 +101,46 @@ var (
 	// anniversary, a prewedding, "couplelife", or "paksu" for a husband. A
 	// guest's "happy wedding" caption does not mark the person it tags.
 	spouseContext = regexp.MustCompile(`(?i)wedding\s*anniversar(?:y|ies)|pre-?wedding|prewed\b|#?couplelife|\bpaksu\b|\bsuami(?:ku|mu|nya)?\b|\bistri(?:ku|mu|nya)?\b|\bhubby\b|\bhusband\b|\bwife\b`)
+	// childContext is wording that names someone as the subject's own child.
+	// Only the possessive forms count: a bare "anak" is also "anak kucing" or
+	// "anak sekolah", and a model often copies the name or handle but leaves
+	// the tie as a bare "person".
+	childContext = regexp.MustCompile(`(?i)\b(?:anak(?:ku|nya|mu)|putra(?:ku|nya|mu)|putri(?:ku|nya|mu)|bayi(?:ku|nya|mu)|bab(?:y|ies)(?:nya|ku|mu)|(?:my|our)\s+(?:sons?|daughters?|child(?:ren)?|bab(?:y|ies)))\b`)
 )
+
+// relationWindow bounds how far from the name the tie may sit. A short caption
+// names both in one sentence; a long one should not lend a child word from
+// another part of the text to every tagged friend.
+const relationWindow = 240
+
+// nearContext reports whether token appears whole in text with re matching
+// within relationWindow characters of it, so "Ana" does not borrow wording
+// about "banana" and a name in one corner of a long caption does not borrow a
+// detail from another.
+func nearContext(text, token string, re *regexp.Regexp) bool {
+	token = strings.TrimSpace(token)
+	if len(token) < 3 {
+		return false
+	}
+	whole, err := regexp.Compile(`(?i)(?:^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(token) + `(?:[^\p{L}\p{N}_]|$)`)
+	if err != nil {
+		return false
+	}
+	for _, loc := range whole.FindAllStringIndex(text, 3) {
+		lo := loc[0] - relationWindow
+		if lo < 0 {
+			lo = 0
+		}
+		hi := loc[1] + relationWindow
+		if hi > len(text) {
+			hi = len(text)
+		}
+		if re.MatchString(text[lo:hi]) {
+			return true
+		}
+	}
+	return false
+}
 
 // personLetters reduces a name or an @handle to lowercase letters, so "Asher"
 // and "@asherhikaru" can be compared as the same person.
@@ -225,6 +264,24 @@ func readGroups(c domain.Case) (map[string]map[string]*postEntry, int) {
 		spouseSeen[key] = found
 		return found
 	}
+	childSeen := map[string]bool{}
+	childContextFor := func(value string) bool {
+		key := strings.ToLower(strings.TrimSpace(value))
+		if found, ok := childSeen[key]; ok {
+			return found
+		}
+		found := false
+		if token := strings.TrimPrefix(key, "@"); len(token) >= 3 {
+			for _, text := range evidenceText {
+				if nearContext(text, token, childContext) {
+					found = true
+					break
+				}
+			}
+		}
+		childSeen[key] = found
+		return found
+	}
 	// relationRank promotes a partner reading to a marriage when the posts
 	// that name that person include a wedding or anniversary, so "bapak" read
 	// from one travel caption does not leave a husband labelled as a father.
@@ -307,6 +364,15 @@ func readGroups(c domain.Case) (map[string]map[string]*postEntry, int) {
 	// one row: fold a handle into the name it spells out and keep the more
 	// specific relation.
 	if entries := groups[domain.CaptionPerson]; len(entries) > 0 {
+		// A bare tag ("person") says no tie, but the post that names the
+		// person may still call the baby "anak" or "babynya". Read that tie
+		// before folding handles, so the row that spells the name out keeps
+		// the more specific relation. A stated tie is never overridden.
+		for _, e := range entries {
+			if domain.PersonRelationKind(e.item.Relation) == "" && childContextFor(e.item.Value) {
+				e.item.Relation = "anak"
+			}
+		}
 		mergeHandles(entries, relationRank)
 		for _, e := range entries {
 			e.item.Kind = domain.PersonRelationKind(e.item.Relation)

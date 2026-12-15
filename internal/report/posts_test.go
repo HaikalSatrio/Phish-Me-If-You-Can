@@ -78,6 +78,50 @@ func TestPostsPrefersTheFamilyRelationAndFoldsTheHandle(t *testing.T) {
 	}
 }
 
+// A handle the model only tagged ("person") is the subject's child when the
+// post that names it also calls the baby or child by that name: the model
+// copies the handle but leaves the tie as a bare tag.
+func TestPostsReadsAChildFromTheTaggedPost(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
+	c.Evidence = []domain.Evidence{
+		{ID: "e1", CandidateID: "ig", Type: "instagram_post", Status: "OBSERVED", Value: `{"caption":"Ketika @asherhikaru masih di dalem perut.. Setelah babynya keluar baru berasa : oh dulu anak segede ini ada didalem perut"}`},
+	}
+	c.CaptionFacts = []domain.CaptionFact{
+		{ID: "f1", CandidateID: "ig", EvidenceID: "e1", Kind: domain.CaptionPerson, Value: "Asher", Relation: "person", Useful: true, Source: domain.CaptionFromModel, PostURL: "p1"},
+		{ID: "f2", CandidateID: "ig", EvidenceID: "e1", Kind: domain.CaptionPerson, Value: "@asherhikaru", Relation: "person", Useful: true, Source: domain.CaptionFromModel, PostURL: "p1"},
+	}
+	people := People(c)
+	if len(people) != 1 || people[0].Name != "Asher (@asherhikaru)" {
+		t.Fatalf("the handle and the name are not one person: %+v", people)
+	}
+	if people[0].Relation != "anak" || people[0].Kind != "family" {
+		t.Fatalf("child tie not read from the post: %+v", people[0])
+	}
+}
+
+// A stated tie is not overridden by child wording elsewhere in a post, and a
+// tagged friend with no child wording stays a bare tag.
+func TestPostsDoesNotForceAChildTie(t *testing.T) {
+	c := domain.Case{Candidates: []domain.Candidate{{ID: "ig", Decision: "CONFIRM"}}}
+	c.Evidence = []domain.Evidence{
+		{ID: "e1", CandidateID: "ig", Type: "instagram_post", Status: "OBSERVED", Value: `{"caption":"anak segede ini ikut acara kampus, foto sama @temanbaik dan @dosen"}`},
+	}
+	c.CaptionFacts = []domain.CaptionFact{
+		{ID: "f1", CandidateID: "ig", EvidenceID: "e1", Kind: domain.CaptionPerson, Value: "@temanbaik", Relation: "best friend", Useful: true, Source: domain.CaptionFromModel, PostURL: "p1"},
+		{ID: "f2", CandidateID: "ig", EvidenceID: "e1", Kind: domain.CaptionPerson, Value: "@dosen", Relation: "person", Useful: true, Source: domain.CaptionFromModel, PostURL: "p1"},
+	}
+	got := map[string]Person{}
+	for _, p := range People(c) {
+		got[p.Name] = p
+	}
+	if got["@temanbaik"].Kind != "friend" {
+		t.Fatalf("a stated friendship was changed: %+v", got["@temanbaik"])
+	}
+	if got["@dosen"].Kind != "" || got["@dosen"].Relation != "person" {
+		t.Fatalf("a tagged colleague borrowed the child wording: %+v", got["@dosen"])
+	}
+}
+
 // A relation is judged across every post naming the person: a wedding or
 // anniversary caption makes the partner reading beat "bapak", which one travel
 // caption used for a husband.
