@@ -3,6 +3,7 @@ package scenario
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -462,6 +463,43 @@ func TestGenerateDropsWhenRequiredFieldEmptyAfterFilter(t *testing.T) {
 	out, trace := Generate(context.Background(), Config{URL: srv.URL, Model: "m"}, "Mira", scenarios(), facts())
 	if len(out) != 0 || trace.Status != "REJECTED_ALL" {
 		t.Fatalf("unsafe-only narrative was kept: %+v %+v", out, trace)
+	}
+}
+
+func TestGenerateSendsFactTextureAndSampledWriter(t *testing.T) {
+	// The writer must see the public sentence behind a value, and it must
+	// sample above zero so it is not forced into the flattest phrasing every
+	// run. Both are what keep a scenario from reading like a fill-in template.
+	bodies := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(body))
+		_ = json.NewEncoder(w).Encode(map[string]any{"message": map[string]string{"content": `{"scenarios":[]}`}, "done": true})
+	}))
+	defer srv.Close()
+
+	textured := []Fact{
+		{Category: "education", Label: "Education", Value: "Universitas Orbit", Quote: "kuliah di Universitas Orbit jurusan informatika"},
+		{Category: "email", Label: "Email", Value: "mira@mira.example"},
+	}
+	Generate(context.Background(), Config{URL: srv.URL, Model: "m"}, "Mira", scenarios(), textured)
+	if len(bodies) == 0 {
+		t.Fatal("no request reached the model")
+	}
+	var sawQuote, sawWarm bool
+	for _, b := range bodies {
+		if strings.Contains(b, "kuliah di Universitas Orbit") {
+			sawQuote = true
+		}
+		if strings.Contains(b, `"temperature":0.5`) {
+			sawWarm = true
+		}
+	}
+	if !sawQuote {
+		t.Error("the writer never received the fact's public quote")
+	}
+	if !sawWarm {
+		t.Error("the writer was not sampling above zero")
 	}
 }
 

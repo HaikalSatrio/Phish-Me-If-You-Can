@@ -410,6 +410,13 @@ type FactSeed struct {
 	// "Instagram post". It tells the narrator what a stranger searching the
 	// name would plausibly have read.
 	Where string
+	// Quote is the exact public text the value was read from, such as the
+	// sentence of a caption. It is the difference between a bare tag and a
+	// detail a narrator can make concrete, so it travels with the fact.
+	Quote string
+	// Use says how a scammer could name the value to sound like someone who
+	// knows the person. It is already written by the caption reader.
+	Use string
 }
 
 // NarrationSeeds returns the subject, the open scenarios and the scored
@@ -451,6 +458,11 @@ func NarrationSeeds(in Input) (subject string, scenarios []ScenarioSeed, facts [
 	}
 	name := accountNamer(cardMap(in.Case))
 	cards := cardMap(in.Case)
+	// Texture is the public sentence a value came from and the reader's note on
+	// how a scammer would use it. Both are what make a scenario specific, so
+	// they are indexed here and attached to the matching fact row. Without them
+	// the narrator only sees short tags and writes a template.
+	byCategoryValue, byValue := factTextures(in.Case, r)
 	{
 		// The same value usually appears on several confirmed accounts or in
 		// several snippets. Give the narrator one row per value so repeated
@@ -480,10 +492,96 @@ func NarrationSeeds(in Input) (subject string, scenarios []ScenarioSeed, facts [
 				continue
 			}
 			index[key] = len(facts)
-			facts = append(facts, FactSeed{Category: f.Category, Label: category(f.Category), Value: value, Account: name(f.CandidateID), Where: kind})
+			seed := FactSeed{Category: f.Category, Label: category(f.Category), Value: value, Account: name(f.CandidateID), Where: kind}
+			// Prefer the caption's own sentence and use note; fall back to the
+			// derived clue's quote keyed by category so a school and a place
+			// never borrow each other's sentences.
+			t := byValue[lowerFold(value)]
+			if d, ok := byCategoryValue[textureKey(f.Category, value)]; ok && t.quote == "" {
+				t.quote = d.quote
+			}
+			seed.Quote = clipRunes(clean(t.quote), 240)
+			seed.Use = clipRunes(clean(t.use), 200)
+			facts = append(facts, seed)
 		}
 	}
 	return subject, scenarios, facts
+}
+
+// factTexture is the public sentence a value was read from and the reader's
+// note on how a scammer would name it.
+type factTexture struct{ quote, use string }
+
+// textureKey pairs a category with its value so a school and a place that
+// happen to share a word never borrow each other's sentence.
+func textureKey(category, value string) string {
+	return strings.ToLower(category) + "|" + lowerFold(value)
+}
+
+// factTextures indexes the quotes and use notes a report already holds. Derived
+// clues carry a quote keyed by category; caption facts carry both a quote and a
+// use note keyed by value. Both the narrator and the deterministic briefing
+// read from this one index so they describe the same public text.
+func factTextures(c domain.Case, r domain.Report) (byCategoryValue, byValue map[string]factTexture) {
+	byCategoryValue = map[string]factTexture{}
+	byValue = map[string]factTexture{}
+	for _, f := range r.DerivedFacts {
+		if strings.TrimSpace(f.Quote) == "" {
+			continue
+		}
+		k := textureKey(f.Category, f.Value)
+		if _, ok := byCategoryValue[k]; !ok {
+			byCategoryValue[k] = factTexture{quote: f.Quote}
+		}
+	}
+	for _, f := range c.CaptionFacts {
+		v := lowerFold(f.Value)
+		if v == "" {
+			continue
+		}
+		t := byValue[v]
+		if t.quote == "" {
+			t.quote = f.Quote
+		}
+		if t.use == "" {
+			t.use = f.Use
+		}
+		byValue[v] = t
+	}
+	return byCategoryValue, byValue
+}
+
+// textureFor finds the best texture for one fact: the caption's own quote and
+// use first, then the derived clue's quote keyed by category.
+func textureFor(category, value string, byCategoryValue, byValue map[string]factTexture) factTexture {
+	t := byValue[lowerFold(value)]
+	if d, ok := byCategoryValue[textureKey(category, value)]; ok {
+		if t.quote == "" {
+			t.quote = d.quote
+		}
+		if t.use == "" {
+			t.use = d.use
+		}
+	}
+	return t
+}
+
+// lowerFold lowercases and collapses whitespace for a lookup key. It is not as
+// thorough as the narrator's accent folding, but a value and its quote come
+// from the same source, so case and spacing are the only differences that
+// matter here.
+func lowerFold(s string) string {
+	return strings.Join(strings.Fields(strings.ToLower(s)), " ")
+}
+
+// clipRunes keeps at most n runes of s, so one long quote cannot crowd the
+// model's input budget.
+func clipRunes(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return strings.TrimSpace(string(r[:n]))
 }
 
 // withoutHashtags drops the #tags from a value and keeps the words around

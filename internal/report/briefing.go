@@ -177,6 +177,46 @@ var messageNames = map[string][2]string{
 	"reunion_alumni":         {"A message from the alumni office", "It names your school or university and a reunion, a directory, or a donation drive."},
 }
 
+// messageAngle finishes a sentence about the public details a type of scam
+// message would lean on. It replaces the flat "A scammer could mention X, Y,
+// Z." list with a line that says how the message would actually read, so the
+// rules-only report is specific even without a local model.
+var messageAngle = map[string]string{
+	"campus_request":         "A message that named %s would read as ordinary business from the campus.",
+	"community_event":        "A message that named %s would sound like a fellow member or an organizer from that community.",
+	"work_related_request":   "A message that named %s would sound like a colleague, client, or employer already in the picture.",
+	"personal_trust_request": "A message that named %s could pass as a friend or relative asking for help.",
+	"marketplace_request":    "A message that named %s would fit a routine buyer or seller conversation.",
+	"courier_parcel":         "A message that named %s would sound like a routine delivery notice.",
+	"job_recruiter":          "A message that named %s would sound like a recruiter who already knows the field.",
+	"account_security":       "A message that named %s would sound like a routine security check from a service in use.",
+	"it_helpdesk":            "A message that named %s would sound like the helpdesk at work.",
+	"reunion_alumni":         "A message that named %s would sound like the alumni office or an old classmate.",
+}
+
+// messageWhy composes the deterministic reason line for one open message.
+func messageWhy(id string, hooks []string) string {
+	phrase := joinHuman(hooks)
+	if format, ok := messageAngle[id]; ok {
+		return fmt.Sprintf(format, phrase)
+	}
+	return "A message that named " + phrase + " would sound like it comes from someone who already knows the person."
+}
+
+// quoteFragment trims a public sentence to a short, safe fragment for the
+// rules-only briefing. Hashtags, links and very short or very long text are
+// skipped: they add noise rather than a recognisable detail.
+func quoteFragment(s string) string {
+	s = clean(withoutHashtags(strings.ReplaceAll(s, "\n", " ")))
+	if s == "" || strings.Contains(strings.ToLower(s), "http") {
+		return ""
+	}
+	if len([]rune(s)) < 12 {
+		return ""
+	}
+	return strings.TrimSpace(clipRunes(s, 140))
+}
+
 func bucketByKey(key string) bucket {
 	for _, b := range buckets {
 		if b.key == key {
@@ -409,7 +449,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 			b.Next = fmt.Sprintf("Only %d%% of the searches finished, which is too few to judge. Run the search again later.", percent(r.Coverage))
 			facts := exposedFacts(c, r)
 			var open []string
-			b.Messages, open = messages(r, facts, threshold)
+			b.Messages, open = messages(c, r, facts, threshold)
 			if len(open) > 0 {
 				b.Next += " This assessment is based only on the pages read so far."
 			}
@@ -493,7 +533,7 @@ func Brief(c domain.Case, r domain.Report, threshold float64) Briefing {
 	}
 
 	var open []string
-	b.Messages, open = messages(r, exposedFacts(c, r), threshold)
+	b.Messages, open = messages(c, r, exposedFacts(c, r), threshold)
 
 	switch {
 	case len(open) > 0 && contact != "":
@@ -731,7 +771,8 @@ func them(n int) string {
 // messages says, for each kind of scam message, whether the public facts are
 // enough to write it, and which facts a scammer would use. Messages that can
 // be written come first; open lists their ids.
-func messages(r domain.Report, facts []domain.Attribution, threshold float64) (out []Message, open []string) {
+func messages(c domain.Case, r domain.Report, facts []domain.Attribution, threshold float64) (out []Message, open []string) {
+	byCategoryValue, byValue := factTextures(c, r)
 	for _, s := range r.Scenarios {
 		names, ok := messageNames[s.ID]
 		if !ok {
@@ -748,6 +789,8 @@ func messages(r domain.Report, facts []domain.Attribution, threshold float64) (o
 				met[cat] = true
 			}
 			seen := map[string]bool{}
+			first := domain.Attribution{}
+			haveFirst := false
 			for _, f := range facts {
 				value := clean(f.Value)
 				k := f.Category + "|" + dedupeKey(f.Category, value, bucketFor(f.Category))
@@ -756,10 +799,20 @@ func messages(r domain.Report, facts []domain.Attribution, threshold float64) (o
 				}
 				seen[k] = true
 				hooks = append(hooks, value)
+				if !haveFirst {
+					first, haveFirst = f, true
+				}
 			}
 			m.Why = "The details it needs are public."
 			if len(hooks) > 0 {
-				m.Why = "A scammer could mention " + joinHuman(hooks) + "."
+				m.Why = messageWhy(s.ID, hooks)
+				// Add the public sentence behind the strongest hook when there
+				// is one. It is the person's own text, so it makes the warning
+				// concrete instead of listing tags.
+				t := textureFor(first.Category, clean(first.Value), byCategoryValue, byValue)
+				if quote := quoteFragment(t.quote); quote != "" {
+					m.Why += " A public page already says \u201c" + quote + "\u201d, which is the kind of detail such a message would lean on."
+				}
 			}
 		} else {
 			m.Status = "Hard to write yet"

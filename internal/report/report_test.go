@@ -233,7 +233,7 @@ func TestPartialSearchStillShowsScamMessages(t *testing.T) {
 	in := Input{ID: "demo", Demo: true, Case: c, Report: r, Policy: p, GeneratedAt: time.Unix(0, 0)}
 
 	b := Brief(c, r, scenarioThreshold(in))
-	if b.Scored || len(b.Messages) == 0 || !b.Messages[0].Possible || !strings.HasPrefix(b.Messages[0].Why, "A scammer could mention ") {
+	if b.Scored || len(b.Messages) == 0 || !b.Messages[0].Possible || !strings.Contains(b.Messages[0].Why, "Universitas Orbit") {
 		t.Fatalf("partial search briefing: %+v", b)
 	}
 	if !strings.Contains(b.Next, "based only on the pages read so far") {
@@ -248,6 +248,62 @@ func TestPartialSearchStillShowsScamMessages(t *testing.T) {
 	in.Report = r
 	if _, seeds, _ := NarrationSeeds(in); seeds != nil {
 		t.Error("nothing confirmed, yet the narrator was asked")
+	}
+}
+
+// A narrator given only bare tags writes a template. The public sentence a
+// value came from, and the reader's note on how a scammer would name it, must
+// travel with the fact so the story can be concrete.
+func TestNarrationSeedsCarryFactTexture(t *testing.T) {
+	c, p := demo(t, "CONFIRM")
+	r, err := scoring.Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const value = "Trading card games"
+	r.DerivedFacts = append(r.DerivedFacts, domain.DerivedFact{Category: "hobby", Value: value, Quote: "weekendnya main " + value + " bareng komunitas", Scope: "profile"})
+	c.CaptionFacts = append(c.CaptionFacts, domain.CaptionFact{Kind: domain.CaptionHobby, Value: value, Quote: "weekendnya main " + value + " bareng komunitas", Use: "ask about the next meetup", Useful: true})
+	in := Input{ID: "demo", Demo: true, Case: c, Report: r, Policy: p, GeneratedAt: time.Unix(0, 0)}
+
+	_, seeds, facts := NarrationSeeds(in)
+	if len(seeds) == 0 {
+		t.Fatal("demo should open at least one scenario")
+	}
+	for _, f := range facts {
+		if !strings.EqualFold(f.Value, value) {
+			continue
+		}
+		if f.Quote == "" || f.Use == "" {
+			t.Fatalf("fact texture not attached: %+v", f)
+		}
+		return
+	}
+	t.Fatalf("texture fact %q never reached the narrator: %+v", value, facts)
+}
+
+// Even without a local model, an open scenario must read like a sentence about
+// this person, not a list of tags: it names how the message would read and,
+// when available, quotes the public text behind a detail.
+func TestBriefingWithoutModelComposesScenarioSentence(t *testing.T) {
+	c, p := demo(t, "CONFIRM")
+	r, err := scoring.Calculate(c, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Input{ID: "demo", Demo: true, Case: c, Report: r, Policy: p, GeneratedAt: time.Unix(0, 0)}
+	b := Brief(c, r, scenarioThreshold(in))
+	if len(b.Messages) == 0 || !b.Messages[0].Possible {
+		t.Fatalf("no open message: %+v", b.Messages)
+	}
+	why := b.Messages[0].Why
+	if strings.HasPrefix(why, "A scammer could mention ") {
+		t.Fatalf("deterministic briefing is still a flat tag list: %q", why)
+	}
+	if !strings.Contains(why, "would read as") && !strings.Contains(why, "would sound like") {
+		t.Errorf("open message does not describe how the message reads: %q", why)
+	}
+	if !strings.Contains(why, "A public page already says") {
+		t.Errorf("open message dropped the public quote behind a hook: %q", why)
 	}
 }
 

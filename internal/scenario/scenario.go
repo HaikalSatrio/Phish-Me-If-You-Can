@@ -108,6 +108,12 @@ type Fact struct {
 	Value    string
 	Account  string
 	Where    string
+	// Quote is the exact public sentence the value was read from. It gives
+	// the narrator texture that a bare tag lacks, so the story can sound like
+	// this person's life instead of a fill-in-the-blank.
+	Quote string
+	// Use is the caption reader's note on how a scammer could name the value.
+	Use string
 }
 
 // hookCategories names the fact categories that make a scenario specific, in
@@ -260,14 +266,17 @@ Fields:
 - "mitigations": 2 to 3 short sentences on how this person specifically could recognise or prevent it.
 - "facts_used": ids (f1, f2, ...) of this scenario's facts you relied on.
 
+Each supplied fact may also carry "quote", the exact public sentence it was read from, and "use", a note on how a scammer could name it. Read them for texture: a quote shows what this person actually wrote or had written about them, so a story built on it sounds like their life. Never copy a platform name, URL, hashtag, greeting or emoji out of a quote, and never quote it as a delivered message. Use it only to make your own sentence about this person more concrete.
+
 Shape every story field as an attacker action, never as a delivered message. The reader is being warned, not shown a message that already arrived.
 
-Use this sentence shape for personalized_example, filling the brackets with exact supplied values:
-"An attacker posing as [a routine role with an affiliation] could approach [subject] about [exact hook value], naming [exact second value] to sound familiar. [One short sentence saying why this request would feel routine to this person.]"
-
-That last sentence must be specific to this scenario and these values, and must be worded differently in every scenario. Never reuse "Both public listings make the request look routine", "would not raise a question", or any other stock closing line, and do not copy the wording of the example below.
+Use the facts, not a fixed script. Open the personalized_example with a different angle each time, choosing whichever the facts best support: a shared event or interest, a role or affiliation, a routine the footprint implies, or someone close. The only fixed requirements are that it names the subject, copies the exact required values, names the role with its affiliation, and ends with a reason this specific request would feel routine.
 
 Good: "An attacker posing as a teaching assistant at Binus University could approach Haikal about the Red Campus Futurist Informatics Competition, naming TECHCOMFEST 2026 to sound familiar. Both events sit on the same faculty calendar, so the question reads as ordinary coordination."
+
+Another good opening shape, so not every story starts the same way: "Because Haikal's public pages tie him to the Red Campus Futurist Informatics Competition at Binus University, an attacker could pose as an organizer chasing a TECHCOMFEST 2026 registration detail. The overlap makes the ask look like follow-up on work he is already known for."
+
+Never reuse "Both public listings make the request look routine", "would not raise a question", or any other stock closing line, and do not copy the wording of either example.
 
 Bad: "Haikal might receive a message from a teaching assistant about the competition, referencing his participation in TECHCOMFEST 2026." This is wrong twice: it narrates a message arriving, and it claims the person took part in something.
 
@@ -380,6 +389,19 @@ func cleanText(s string, max int) string {
 		return ""
 	}
 	return s
+}
+
+// clipRunes keeps at most n runes of s and collapses whitespace, so one long
+// quote cannot crowd the input budget. It does not reject the value: a quote
+// that reads like a message is still just context for the writer, which is
+// told never to copy it as a message.
+func clipRunes(s string, n int) string {
+	s = strings.Join(strings.Fields(strings.TrimSpace(s)), " ")
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return strings.TrimSpace(string(r[:n]))
 }
 
 // fold lowercases, removes accents and collapses whitespace so "Pokémon" and
@@ -1024,6 +1046,12 @@ type wireFact struct {
 	Category string `json:"category"`
 	Value    string `json:"value"`
 	Where    string `json:"where,omitempty"`
+	// Quote is the sentence the value was read from. It is what lets the writer
+	// build a detail instead of repeating a tag. The prompt tells the model not
+	// to copy platform names, URLs or greetings out of it.
+	Quote string `json:"quote,omitempty"`
+	// Use is the reader's note on how a scammer would name the value.
+	Use string `json:"use,omitempty"`
 	// Account is kept for deduplication but not sent: page titles and
 	// post headers are not personal facts and invite invented details.
 	Account string `json:"-"`
@@ -1040,6 +1068,15 @@ type wireFact struct {
 // Plain models ignore the field.
 func options(numPredict int) map[string]any {
 	return map[string]any{"temperature": 0, "num_predict": numPredict, "num_ctx": 8192}
+}
+
+// writerOptions is the writer's sampling profile. A temperature of exactly 0
+// made every run pick the safest, flattest phrasing, so scenarios read like
+// one template filled in. Some warmth gives the writer room to vary the angle
+// and the wording while the grounding gates still hold it to the supplied
+// facts. The ranking pass keeps options(), where determinism is wanted.
+func writerOptions(numPredict int) map[string]any {
+	return map[string]any{"temperature": 0.5, "num_predict": numPredict, "num_ctx": 8192}
 }
 
 // maxRepairs bounds the repair attempts for one run, so a bad model cannot
@@ -1090,7 +1127,7 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 		}
 		id := fmt.Sprintf("f%d", len(prepared)+1)
 		byKey[key] = len(prepared)
-		prepared = append(prepared, preparedFact{wire: wireFact{ID: id, Category: f.Label, Value: value, Where: f.Where, Account: f.Account}, data: f})
+		prepared = append(prepared, preparedFact{wire: wireFact{ID: id, Category: f.Label, Value: value, Where: f.Where, Account: f.Account, Quote: clipRunes(f.Quote, 240), Use: clipRunes(f.Use, 160)}, data: f})
 		factIDs = append(factIDs, id)
 		factData[id] = f
 		label := f.Label
@@ -1126,7 +1163,9 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 	// The model needs its client during assembly, because the fact pool is
 	// ranked before the writer sees it. The write pass below reuses it.
 	endpoint, _ := loopbackChatURL(cfg.URL)
-	options := options(900)
+	// The writer samples above zero; only the writer, not the ranker or the
+	// caption readers, uses this profile.
+	writeOptions := writerOptions(900)
 	// Each model call gets its own deadline. A shared context let the ranking
 	// pass spend the writer's budget, so one slow phase starved the other and a
 	// deadline hit aborted a run that was still making progress, dropping every
@@ -1413,7 +1452,7 @@ func Generate(ctx context.Context, cfg Config, subject string, scenarios []Scena
 		if hint != "" {
 			system += "\n\nThe previous attempt was rejected for this reason: " + hint + " Rewrite it and satisfy every field check."
 		}
-		body, _ := json.Marshal(map[string]any{"model": cfg.Model, "stream": false, "format": narrativeSchema(batchIDs, factIDs, len(batch)), "options": options, "think": false, "messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": string(batchInput)}}})
+		body, _ := json.Marshal(map[string]any{"model": cfg.Model, "stream": false, "format": narrativeSchema(batchIDs, factIDs, len(batch)), "options": writeOptions, "think": false, "messages": []map[string]string{{"role": "system", "content": system}, {"role": "user", "content": string(batchInput)}}})
 		// Each write call carries its own deadline. A shared one let a slow
 		// ranking pass or an earlier scenario consume the budget and abort a
 		// run that was still making progress.
