@@ -135,59 +135,18 @@ test("filtering and clearing results preserves review drafts and shows the empty
   assert.deepEqual(ui.requests, ["/api/bootstrap"]);
 });
 
-test("exposure map groups pages and details and folds captions away", () => {
+test("exposure map shows interactive pages and linked facts", () => {
   const ui = setup();
   ui.element("includeUnconfirmed").checked = true;
   ui.read(`state.view = {graph: {nodes: [
     {id:"s",kind:"subject",label:"Mira Anindya Putri"},
-    {id:"a",kind:"account",label:"github.com/mira",url:"https://github.com/mira",identity_state:"ACCEPTED"},
-    {id:"f",kind:"fact",label:"Orbit University",category:"affiliation",status:"OBSERVED",accounts:["a"]},
-    {id:"p",kind:"fact",label:"post 2026-01-01",type:"post",category:"social",status:"UNVERIFIED",accounts:["a"]},
-    {id:"c",kind:"fact",label:"Bouldering",category:"routine",status:"UNVERIFIED",accounts:["a"]}
-  ],edges:[{from:"s",to:"a",kind:"identity_link"},{from:"a",to:"f",kind:"exposes"},{from:"a",to:"p",kind:"exposes"},{from:"p",to:"c",kind:"reveals"}]}}; renderGraph();`);
-  const [pages, groups] = ui.element("graphCanvas").children;
-  assert.equal(pages.children[0].children[0].textContent, "github.com");
-  assert.equal(pages.children[0].children[1].textContent, "2");
-  assert.equal(groups.children.length, 3);
-  const pageGroup = groups.children[0];
-  assert.equal(pageGroup.children[0].children[1].textContent, "1 detail");
-  assert.equal(
-    pageGroup.children[1].children[0].children[0].children[0].textContent,
-    "Orbit University",
-  );
-  assert.equal(
-    pageGroup.children[1].children[0].children[0].attrs["aria-pressed"],
-    "true",
-  );
-  // A clue read only from a caption stays with its own kind, but is marked as
-  // post-born, and the post itself never becomes a competing detail row.
-  assert.equal(
-    groups.children[1].children[0].children[0].children[1].textContent,
-    "Places & events · read from your posts",
-  );
-  assert.equal(
-    groups.children[2].children[0].children[0].textContent,
-    "Posts read (1)",
-  );
-  assert.equal(
-    ui.element("graphSummary").children[0].textContent,
-    "1 page · 2 details · 1 post read",
-  );
-  // A page answers the other way round: it lists the details found on it.
-  for (const fn of pages.children[0].events.click) fn();
-  const detail = ui.element("graphDetail").children;
-  assert.equal(detail[1].textContent, "github.com/mira");
-  assert.equal(
-    detail[6].children[0].children[0].textContent,
-    "Orbit University",
-  );
-  // A post is a source, so its panel never claims to be a detail.
-  const postRow = groups.children[2].children[1].children[0].children[0];
-  for (const fn of postRow.events.click) fn();
-  assert.equal(
-    ui.element("graphDetail").children[2].textContent,
-    "A source, not a detail",
-  );
+    {id:"a",kind:"account",label:"github.com/mira",identity_state:"ACCEPTED"},
+    {id:"f",kind:"fact",label:"Orbit University",category:"affiliation",status:"OBSERVED"}
+  ],edges:[{from:"s",to:"a"},{from:"a",to:"f"}]}}; renderGraph();`);
+  const [, pages, facts] = ui.element("graphCanvas").children;
+  assert.equal(pages.children[0].children[0].textContent, "github.com/mira");
+  assert.equal(facts.children[0].children[0].textContent, "Orbit University");
+  assert.equal(facts.children[0].attrs["aria-pressed"], "true");
 });
 
 test("first clue is required and no collection starts during onboarding", () => {

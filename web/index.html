@@ -353,31 +353,29 @@
                     </div>
                   </div>
                   <p id="graphSummary" class="graph-summary"></p>
-                  <div id="mapTools" class="map-tools">
-                    <div
-                      id="graphFilters"
-                      class="graph-filters"
-                      role="group"
-                      aria-label="Filter by category"
-                    ></div>
-                    <details id="mapFilters">
-                      <summary>More filters</summary>
-                      <div class="graph-switches">
-                        <label class="check-line"
-                          ><input
-                            id="includeUnconfirmed"
-                            type="checkbox"
-                            checked
-                          /><span>Include unconfirmed candidates</span></label
-                        >
-                        <label class="check-line"
-                          ><input id="includeDerived" type="checkbox" checked /><span
-                            >Show clues read from titles and snippets</span
-                          ></label
-                        >
-                      </div>
-                    </details>
-                  </div>
+                  <details id="mapFilters">
+                    <summary>Filter connections</summary>
+                    <div class="graph-switches">
+                      <label class="check-line"
+                        ><input
+                          id="includeUnconfirmed"
+                          type="checkbox"
+                          checked
+                        /><span>Include unconfirmed candidates</span></label
+                      >
+                      <label class="check-line"
+                        ><input id="includeDerived" type="checkbox" checked /><span
+                          >Show clues read from titles and snippets</span
+                        ></label
+                      >
+                    </div>
+                  <div
+                    id="graphFilters"
+                    class="graph-filters"
+                    role="group"
+                    aria-label="Filter by category"
+                  ></div>
+                  </details>
                   <p id="mapNote" role="status"></p>
                   <div class="graph-body">
                     <div id="graphCanvas" class="graph-canvas"></div>
